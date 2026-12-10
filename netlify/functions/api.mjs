@@ -1118,6 +1118,33 @@ async function handle(req) {
     return json({ ok: true });
   }
 
+  if (path === '/flashcards' && method === 'GET') {
+    const childId = url.searchParams.get('childId');
+    const child = childById(db, childId);
+    if (!child) return bad('Profil nicht gefunden.', 404);
+    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
+    const entry = db.flashcards?.[child.id] || { groups: [], cards: [], stats: { rounds: 0, stars: 0 }, updatedAt: null };
+    return json(entry);
+  }
+
+  if (path === '/flashcards' && method === 'PUT') {
+    const body = await req.json().catch(() => ({}));
+    const child = childById(db, body.childId);
+    if (!child) return bad('Profil nicht gefunden.', 404);
+    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
+    const groups = Array.isArray(body.groups) ? body.groups.slice(0, 200) : [];
+    const cards = Array.isArray(body.cards) ? body.cards.slice(0, 5000) : [];
+    const stats = body.stats && typeof body.stats === 'object'
+      ? { rounds: Number(body.stats.rounds) || 0, stars: Number(body.stats.stars) || 0 }
+      : { rounds: 0, stars: 0 };
+    const updatedAt = new Date().toISOString();
+    await store.update((d) => {
+      d.flashcards ||= {};
+      d.flashcards[child.id] = { groups, cards, stats, updatedAt };
+    });
+    return json({ ok: true, updatedAt });
+  }
+
   /* ---------- flashcards AI helpers ---------- */
   if (path === '/flashcards/scan' && method === 'POST') return handleFlashcardScan(req, db, store);
   if (path === '/flashcards/extract' && method === 'POST') return handleFlashcardExtract(req, db, store);
@@ -1664,6 +1691,7 @@ async function handle(req) {
       d.children = d.children.filter((c) => c.id !== childMatch[1]);
       d.conversations = d.conversations.filter((c) => c.childId !== childMatch[1]);
       d.flags = d.flags.filter((f) => f.childId !== childMatch[1]);
+      if (d.flashcards) delete d.flashcards[childMatch[1]];
     });
     return json({ ok: true });
   }

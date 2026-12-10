@@ -105,9 +105,10 @@ Damit noch nicht gelernte Vokabeln oft geprüft werden und beherrschte seltener:
 
 ## 6. Datenhaltung & Persistenz (Punkt 6 & Architektur)
 
-- **Lokal (`localStorage`) pro Kind:**
-  - Speicherung lokal im Browser pro Kinderprofil (`ks_flashcards_<childId>`), analog zu den gespeicherten BASIC-Programmen.
-  - Vollständiger **CSV-Import & CSV-Export** (sowie JSON-Backup/Übertragung), damit Kartensets jederzeit gesichert oder auf ein anderes Gerät übertragen werden können.
+- **Zentral pro Kind (`.data/db.json` / Netlify Blobs) + `localStorage`-Cache:**
+  - Speicherung zentral pro Kinderprofil über `GET/PUT /api/flashcards` in `db.json` bzw. Netlify Blobs, damit Eltern am Mac/iPhone scannen und Kinder am iPad sofort üben können.
+  - `localStorage` (`ks_flashcards_v1_<childId>`) dient als schneller Offline-Cache; vorhandene lokale Karten werden beim ersten Laden automatisch auf den Server übertragen.
+  - Vollständiger **CSV-Import & CSV-Export** (sowie JSON-Backup/Übertragung).
 - **Scannen für Kinder & Eltern:**
   - Kinder können direkt in `/lernkarten` Buchseiten scannen (mit Bildverkleinerung & EXIF-Entfernung, zählt gegen das Tagesbudget).
   - Eltern können ebenfalls im Elternbereich (`/admin`) oder direkt in `/lernkarten` Buchseiten scannen und als CSV oder direkt ins lokale Profil übernehmen.

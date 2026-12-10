@@ -273,10 +273,32 @@ function loadLocalData() {
   return { groups: [], cards: [], stats: { rounds: 0, stars: 0 } };
 }
 
-function saveLocalData() {
+let syncTimer = null;
+
+async function pushFlashcardsToServer() {
+  if (!state.child?.id || state.child.id === 'default') return;
+  try {
+    await fetch('/api/flashcards', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        childId: state.child.id,
+        groups: state.data.groups,
+        cards: state.data.cards,
+        stats: state.data.stats,
+      }),
+    });
+  } catch {}
+}
+
+function saveLocalData(sync = true) {
   try {
     localStorage.setItem(storageKey(), JSON.stringify(state.data));
   } catch {}
+  if (sync && state.child?.id && state.child.id !== 'default') {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushFlashcardsToServer, 350);
+  }
 }
 
 function showBanner(msg, warn = true) {
@@ -315,6 +337,28 @@ async function boot() {
   const emoji = AVATARS[state.child.avatar] || '🦊';
   $('#childBadge').textContent = `${emoji} ${state.child.name || 'Kind'}`;
   state.data = loadLocalData();
+
+  if (state.child.id && state.child.id !== 'default') {
+    try {
+      const fcRes = await fetch(`/api/flashcards?childId=${encodeURIComponent(state.child.id)}`);
+      if (fcRes.ok) {
+        const remote = await fcRes.json();
+        const remoteHas = (remote.groups?.length || 0) > 0 || (remote.cards?.length || 0) > 0;
+        const localHas = (state.data.groups?.length || 0) > 0 || (state.data.cards?.length || 0) > 0;
+        if (remoteHas) {
+          state.data = {
+            groups: remote.groups || [],
+            cards: remote.cards || [],
+            stats: remote.stats || { rounds: 0, stars: 0 },
+          };
+          saveLocalData(false);
+        } else if (localHas) {
+          await pushFlashcardsToServer();
+        }
+      }
+    } catch {}
+  }
+
   renderGroups();
 
   const params = new URLSearchParams(location.search);
