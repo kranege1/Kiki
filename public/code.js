@@ -1,0 +1,1808 @@
+/* Turtle + editor for /programmieren */
+import { runBasic, BasicError, COLORS, validateBasic } from '/basic.js';
+import { buildEditPrompt, splitAnswer, diffLines, hasLineNumbers, stripLineNumbers, SYNTAX_REFERENCE } from '/code-assist.js';
+
+const W = 640;
+const H = 440;
+
+let audioCtx = null;
+function playBeep() {
+  try {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    audioCtx = audioCtx || new AudioCtor();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    const now = audioCtx.currentTime;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  } catch {}
+}
+
+const canvas = document.getElementById('turtle');
+const ctx = canvas.getContext('2d');
+const editor = document.getElementById('code');
+const output = document.getElementById('out');
+const statusEl = document.getElementById('status');
+const gutter = document.getElementById('gutter');
+const editorArea = document.querySelector('.editor-area');
+const highlight = document.getElementById('highlight');
+const suggestEl = document.getElementById('suggest');
+const paramEl = document.getElementById('paramhint');
+const aiPrompt = document.getElementById('aiPrompt');
+const aiHistory = document.getElementById('aiHistory');
+const aiExamples = document.getElementById('aiExamples');
+const aiSend = document.getElementById('aiSend');
+const aiStatus = document.getElementById('aiStatus');
+const aiPreview = document.getElementById('aiPreview');
+const aiCode = document.getElementById('aiCode');
+const aiExplain = document.getElementById('aiExplain');
+const saveName = document.getElementById('saveName');
+const saveProgram = document.getElementById('saveProgram');
+const savedPrograms = document.getElementById('savedPrograms');
+const aiApply = document.getElementById('aiApply');
+const aiRetry = document.getElementById('aiRetry');
+const aiDiscard = document.getElementById('aiDiscard');
+const dbgContinue = document.getElementById('dbgContinue');
+const dbgStep = document.getElementById('dbgStep');
+const dbgPause = document.getElementById('dbgPause');
+const dbgStop = document.getElementById('dbgStop');
+const dbgMark = document.getElementById('dbgMark');
+const dbgStatus = document.getElementById('dbgStatus');
+const debugVars = document.getElementById('debugVars');
+const debugVarList = document.getElementById('debugVarList');
+const bpLayer = document.getElementById('bpLayer');
+const varTip = document.getElementById('varTip');
+const proposalBanner = document.getElementById('proposalBanner');
+const aiExplainTitle = document.getElementById('aiExplainTitle');
+const aiSplit = document.querySelector('.ai-split');
+
+let debugSession = null;
+let debugRunning = false;
+let debugPauseRequested = false;
+let debugLine = null;
+const breakpoints = new Set();
+
+/* ------------------------------ tokens ------------------------------ */
+
+const CONTROL = new Set([
+  'IF', 'THEN', 'ELSE', 'ELSEIF', 'END', 'FOR', 'TO', 'STEP', 'NEXT',
+  'SUB', 'FUNCTION', 'CALL', 'RETURN', 'EXIT', 'GOTO', 'LET', 'DIM', 'AS', 'CONST',
+  'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN', 'REM',
+  'AND', 'OR', 'NOT', 'MOD', 'STOP',
+]);
+const COMMANDS = new Set([
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
+  'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
+]);
+const BUILTINS = new Set([
+  'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
+  'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
+  'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER',
+]);
+
+const DESCRIPTIONS = {
+  PRINT: 'gibt Text oder Zahlen aus',
+  IF: 'Bedingung – Tab fügt END IF ein',
+  THEN: 'gehört zu IF',
+  ELSE: 'sonst-Zweig',
+  ELSEIF: 'weitere Bedingung',
+  END: 'beendet IF, SUB oder FUNCTION',
+  FOR: 'Schleife – Tab fügt NEXT ein',
+  TO: 'bis wohin die Schleife läuft',
+  STEP: 'Schrittweite, z. B. STEP 2',
+  NEXT: 'Schleife wiederholen',
+  SUB: 'Unterprogramm – Tab fügt END SUB ein',
+  FUNCTION: 'Funktion – Tab fügt END FUNCTION ein',
+  CALL: 'Unterprogramm aufrufen',
+  RETURN: 'Wert zurückgeben',
+  EXIT: 'vorzeitig verlassen (EXIT SUB / EXIT FOR)',
+  GOTO: 'springt zu einer Zeilennummer',
+  LET: 'Variable setzen',
+  DIM: 'Variable mit Typ anlegen, z. B. DIM x AS INTEGER',
+  AS: 'gehört zu DIM und zu Parametern',
+  INTEGER: 'ganze Zahl (wird gerundet)',
+  LONG: 'große ganze Zahl',
+  SINGLE: 'Kommazahl',
+  DOUBLE: 'Kommazahl mit mehr Stellen',
+  STRING: 'Text',
+  BOOLEAN: 'wahr (1) oder falsch (0)',
+  HOME: 'Zeichner in die Mitte',
+  FD: 'vorwärts, z. B. FD 50',
+  BK: 'rückwärts',
+  RT: 'rechts drehen, z. B. RT 90',
+  LT: 'links drehen',
+  PU: 'Stift hoch (nicht zeichnen)',
+  PD: 'Stift runter (zeichnen)',
+  UP: 'Abkürzung für PU – Stift hoch',
+  DOWN: 'Abkürzung für PD – Stift runter',
+  HOCH: 'STIFT HOCH – nicht mehr zeichnen',
+  RUNTER: 'STIFT RUNTER – wieder zeichnen',
+  STIFT: 'STIFT HOCH oder STIFT RUNTER',
+  COLOR: 'Farbe, z. B. COLOR "rot"',
+  CIRCLE: 'Kreis am Punkt oder CIRCLE x, y, r',
+  SETXY: 'an eine Position springen: SETXY x, y',
+  CLS: 'Bildschirm leeren',
+  ABS: 'Betrag einer Zahl',
+  INT: 'abrunden',
+  ROUND: 'runden',
+  SQR: 'Quadratwurzel',
+  SIN: 'Sinus (in Grad)',
+  COS: 'Cosinus (in Grad)',
+  RND: 'Zufallszahl',
+  LEN: 'Länge eines Textes',
+  RGB: 'Farbe aus Rot/Grün/Blau (0–255), z. B. RGB(0, 0, 255)',
+  PENWIDTH: 'Stiftdicke, z. B. PENWIDTH 8',
+  FILL: 'Kreise ab jetzt füllen',
+  NOFILL: 'Kreise wieder nur als Umriss',
+  TEXT: 'Text auf die Fläche, z. B. TEXT "Hallo", 0, 40',
+  INPUT: 'fragt nach einer Eingabe, z. B. INPUT "Name"; n',
+  CONST: 'unveränderliche Zahl, z. B. CONST PI = 3.14',
+  PSET: 'einen Punkt setzen: PSET x, y',
+  LINE: 'Linie zeichnen: LINE x1, y1, x2, y2',
+  BEEP: 'kurzer Ton',
+  TRIM: 'Leerzeichen am Rand entfernen',
+  REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
+  SPACE: 'Leerzeichen erzeugen: SPACE(5)',
+  TIMER: 'Sekunden seit Programmstart (ohne Klammern)',
+  UCASE: 'Text in Großbuchstaben',
+  LCASE: 'Text in Kleinbuchstaben',
+  LEFT: 'erste Zeichen eines Textes',
+  RIGHT: 'letzte Zeichen eines Textes',
+  MID: 'Teil eines Textes',
+  INSTR: 'Position eines Textes in einem anderen',
+  VAL: 'Text in eine Zahl umwandeln',
+  STR: 'Zahl in Text umwandeln',
+  CHR: 'Zeichen aus einer Zahl',
+  ASC: 'Zahl eines Zeichens',
+  SGN: 'Vorzeichen: -1, 0 oder 1',
+  TAN: 'Tangens (in Grad)',
+  ATN: 'Arkustangens (in Grad)',
+  EXP: 'e hoch x',
+  LOG: 'natürlicher Logarithmus',
+  FIX: 'Nachkommastellen abschneiden',
+  UBOUND: 'höchster Index eines Feldes, z. B. UBOUND(a)',
+  LBOUND: 'kleinster Index eines Feldes (0)',
+  UBOUND: 'höchster Index eines Feldes, z. B. UBOUND(a)',
+  LBOUND: 'kleinster Index eines Feldes (0)',
+  AND: 'beides muss stimmen',
+  OR: 'eines muss stimmen',
+  NOT: 'Gegenteil',
+  MOD: 'Rest beim Teilen',
+};
+
+const BUILTIN_SIGS = {
+  ABS: ['zahl'],
+  INT: ['zahl'],
+  ROUND: ['zahl'],
+  SQR: ['zahl'],
+  SIN: ['grad'],
+  COS: ['grad'],
+  RND: ['bis'],
+  LEN: ['text'],
+};
+
+/* ------------------------------ canvas ------------------------------ */
+
+let turtle = { x: W / 2, y: H / 2, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false };
+let segments = [];
+let circles = [];
+let texts = [];
+
+function setupCanvas() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.aspectRatio = `${W} / ${H}`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#fffdf9';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(120, 100, 80, 0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, H);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(W, y + 0.5);
+    ctx.stroke();
+  }
+
+  ctx.lineCap = 'round';
+  for (const s of segments) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.width || 3;
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(s.x2, s.y2);
+    ctx.stroke();
+  }
+  for (const c of circles) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.abs(c.r), 0, Math.PI * 2);
+    if (c.filled) {
+      ctx.fillStyle = c.color;
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = c.width || 3;
+      ctx.stroke();
+    }
+  }
+
+  for (const t of texts) {
+    ctx.fillStyle = t.color;
+    ctx.font = '600 17px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(t.text, t.x, t.y);
+  }
+
+  ctx.save();
+  ctx.translate(turtle.x, turtle.y);
+  ctx.rotate((-turtle.h * Math.PI) / 180);
+  ctx.fillStyle = turtle.pen ? turtle.color : 'rgba(120,110,100,.5)';
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(-7, 7);
+  ctx.lineTo(-7, -7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function resetScene() {
+  turtle = { x: W / 2, y: H / 2, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false };
+  segments = [];
+  circles = [];
+  texts = [];
+  render();
+}
+
+const handlers = {
+  forward(distance) {
+    const rad = (turtle.h * Math.PI) / 180;
+    const nx = turtle.x + Math.cos(rad) * distance;
+    const ny = turtle.y - Math.sin(rad) * distance;
+    if (turtle.pen) {
+      segments.push({ x1: turtle.x, y1: turtle.y, x2: nx, y2: ny, color: turtle.color, width: turtle.width });
+      if (segments.length > 4000) segments.shift();
+    }
+    turtle.x = nx;
+    turtle.y = ny;
+    render();
+  },
+  turn(angle) {
+    turtle.h = (turtle.h + angle) % 360;
+    render();
+  },
+  penUp() {
+    turtle.pen = false;
+    render();
+  },
+  penDown() {
+    turtle.pen = true;
+    render();
+  },
+  home() {
+    turtle.x = W / 2;
+    turtle.y = H / 2;
+    turtle.h = 0;
+    render();
+  },
+  color(name) {
+    const key = String(name).toLowerCase();
+    turtle.color = key.startsWith('#') ? key : COLORS[key] || '#2c2a28';
+    render();
+  },
+  circle(radius) {
+    circles.push({ x: turtle.x, y: turtle.y, r: radius, color: turtle.color, filled: turtle.filled, width: turtle.width });
+    render();
+  },
+  circleAt(x, y, radius) {
+    circles.push({ x: W / 2 + x, y: H / 2 - y, r: radius, color: turtle.color, filled: turtle.filled, width: turtle.width });
+    render();
+  },
+  penWidth(width) {
+    turtle.width = Math.max(1, Math.min(40, Math.round(width)));
+    render();
+  },
+  fill(enabled) {
+    turtle.filled = Boolean(enabled);
+  },
+  text(value, x, y) {
+    texts.push({ text: String(value), x: W / 2 + x, y: H / 2 - y, color: turtle.color });
+    render();
+  },
+  setXY(x, y) {
+    turtle.x = W / 2 + x;
+    turtle.y = H / 2 - y;
+    render();
+  },
+  pset(x, y) {
+    circles.push({
+      x: W / 2 + x,
+      y: H / 2 - y,
+      r: Math.max(2, turtle.width / 2),
+      color: turtle.color,
+      filled: true,
+      width: turtle.width,
+    });
+    render();
+  },
+  line(x1, y1, x2, y2) {
+    segments.push({
+      x1: W / 2 + x1,
+      y1: H / 2 - y1,
+      x2: W / 2 + x2,
+      y2: H / 2 - y2,
+      color: turtle.color,
+      width: turtle.width,
+    });
+    render();
+  },
+  beep() {
+    playBeep();
+  },
+  clear() {
+    segments = [];
+    circles = [];
+    texts = [];
+    render();
+  },
+};
+
+/* ------------------------------ examples ---------------------------- */
+
+const EXAMPLES = {
+  sterne: `REM Ein Stern
+COLOR "orange"
+FOR S = 1 TO 5
+  FD 80
+  RT 144
+NEXT S`,
+  haus: `REM Ein Haus
+HOME
+COLOR "braun"
+FOR I = 1 TO 4
+  FD 80
+  RT 90
+NEXT I
+PU
+FD 80
+RT 30
+PD
+COLOR "rot"
+FOR I = 1 TO 3
+  FD 92
+  RT 120
+NEXT I`,
+  einmaleins: `REM Das kleine Einmaleins
+FOR I = 1 TO 10
+  PRINT "7 x "; I; " = "; 7 * I
+NEXT I`,
+  quadrate: `REM Viele Quadrate
+HOME
+FOR I = 1 TO 12
+  COLOR "blau"
+  FOR Q = 1 TO 4
+    FD 60
+    RT 90
+  NEXT Q
+  RT 96
+NEXT I`,
+  unterprogramm: `REM Ein Stern als Unterprogramm
+SUB stern()
+  FOR S = 1 TO 5
+    FD 70
+    RT 144
+  NEXT S
+END SUB
+
+COLOR "orange"
+CALL stern()
+RT 60
+PU
+FD 70
+PD
+COLOR "gruen"
+CALL stern()`,
+};
+
+/* ------------------------------ editor ------------------------------ */
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function userNames() {
+  const names = new Set();
+  for (const line of editor.value.split('\n')) {
+    const m = line.match(/^\s*(?:SUB|FUNCTION)\s+([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*)/i);
+    if (m) names.add(m[1].toUpperCase());
+  }
+  return names;
+}
+
+function highlightLine(raw) {
+  let out = '';
+  let i = 0;
+  const names = userNames();
+  while (i < raw.length) {
+    const c = raw[i];
+    if (c === '"') {
+      let j = i + 1;
+      let s = '"';
+      while (j < raw.length) {
+        if (raw[j] === '"') {
+          s += '"';
+          if (raw[j + 1] === '"') {
+            s += '"';
+            j += 2;
+            continue;
+          }
+          j++;
+          break;
+        }
+        s += raw[j++];
+      }
+      out += `<span class="tok-str">${escapeHtml(s)}</span>`;
+      i = j;
+      continue;
+    }
+    if (c === "'") {
+      out += `<span class="tok-comment">${escapeHtml(raw.slice(i))}</span>`;
+      break;
+    }
+    if (/[A-Za-zÄÖÜäöüß_]/.test(c)) {
+      let j = i;
+      while (j < raw.length && /[A-Za-z0-9_ÄÖÜäöüß]/.test(raw[j])) j++;
+      const word = raw.slice(i, j);
+      const up = word.toUpperCase();
+      if (up === 'REM') {
+        out += `<span class="tok-comment">${escapeHtml(raw.slice(i))}</span>`;
+        break;
+      }
+      const cls = CONTROL.has(up)
+        ? 'tok-kw'
+        : COMMANDS.has(up)
+          ? 'tok-cmd'
+          : BUILTINS.has(up)
+            ? 'tok-fn'
+            : names.has(up)
+              ? 'tok-sub'
+              : '';
+      out += cls ? `<span class="${cls}">${escapeHtml(word)}</span>` : escapeHtml(word);
+      i = j;
+      continue;
+    }
+    if (/[0-9]/.test(c)) {
+      let j = i;
+      while (j < raw.length && /[0-9.]/.test(raw[j])) j++;
+      out += `<span class="tok-num">${escapeHtml(raw.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    out += escapeHtml(c);
+    i++;
+  }
+  return out;
+}
+
+function updateHighlight() {
+  const lines = editor.value.split('\n');
+  if (diffPreview || errorLines.size || debugLine !== null) {
+    highlight.innerHTML = lines
+      .map((line, index) => {
+        const classes = ['hl-line'];
+        if (diffPreview && diffPreview.has(index)) classes.push('hl-added');
+        if (errorLines.has(index)) classes.push('hl-error');
+        if (debugLine === index) classes.push('hl-current');
+        const title = errorLines.has(index) ? ` title="${escapeHtml(errorLines.get(index))}"` : '';
+        return `<div class="${classes.join(' ')}"${title}>${highlightLine(line) || '&nbsp;'}</div>`;
+      })
+      .join('');
+  } else {
+    highlight.innerHTML = lines.map(highlightLine).join('\n') + '\n';
+  }
+  syncScroll();
+}
+
+/* ------------------------------ errors ------------------------------ */
+
+function renderProblems(errors) {
+  const panel = document.getElementById('problems');
+  const list = document.getElementById('problemList');
+  if (!panel || !list) return;
+  list.innerHTML = '';
+
+  if (!errors.length) {
+    panel.hidden = true;
+    return;
+  }
+
+  const labels = lineNumberLabels();
+  panel.hidden = false;
+  for (const error of errors.slice(0, 25)) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    const label = labels[error.line] || String(error.line + 1);
+    button.textContent = `Zeile ${label}: ${error.message}`;
+    button.addEventListener('click', () => focusLine(error.line));
+    li.append(button);
+    list.append(li);
+  }
+}
+
+function focusLine(index) {
+  const lines = editor.value.split('\n');
+  let offset = 0;
+  for (let i = 0; i < index; i++) offset += (lines[i] || '').length + 1;
+  editor.focus();
+  editor.setSelectionRange(offset, offset + (lines[index] || '').length);
+  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 23;
+  editor.scrollTop = Math.max(0, index * lineHeight - editor.clientHeight / 2);
+  syncScroll();
+}
+
+function runValidation() {
+  const errors = validateBasic(editor.value);
+  errorLines = new Map();
+  for (const error of errors) {
+    if (!errorLines.has(error.line)) errorLines.set(error.line, error.message);
+  }
+  renderProblems(errors);
+  updateHighlight();
+}
+
+function scheduleValidation() {
+  clearTimeout(validationTimer);
+  validationTimer = setTimeout(runValidation, 250);
+}
+
+function lineNumberLabels() {
+  const lines = editor.value.split('\n');
+  let n = 10;
+  return lines.map((line) => {
+    const numbered = line.match(/^\s*(\d+)\s/);
+    if (numbered) return numbered[1];
+    if (!line.trim()) return '';
+    const label = String(n);
+    n += 10;
+    return label;
+  });
+}
+
+function updateGutter() {
+  gutter.textContent = lineNumberLabels().join('\n');
+  syncScroll();
+}
+
+function syncScroll() {
+  highlight.scrollTop = editor.scrollTop;
+  gutter.scrollTop = editor.scrollTop;
+  renderDebugLayer();
+}
+
+
+/* ----------------------------- snippets ----------------------------- */
+
+const SNIPPETS = {
+  IF: (indent) => ({ text: `IF  THEN\n${indent}  \n${indent}END IF`, caret: 3 }),
+  FOR: (indent) => ({ text: `FOR i = 1 TO 10\n${indent}  \n${indent}NEXT i`, caret: 4 }),
+  SUB: (indent) => ({ text: `SUB name()\n${indent}  \n${indent}END SUB`, caret: 4 }),
+  FUNCTION: (indent) => ({ text: `FUNCTION name()\n${indent}  \n${indent}END FUNCTION`, caret: 9 }),
+  ELSE: () => ({ text: 'ELSE', caret: 4 }),
+  ELSEIF: () => ({ text: 'ELSEIF  THEN', caret: 7 }),
+};
+
+function indentOfLine(pos) {
+  const start = lineStartOf(pos);
+  return (editor.value.slice(start).match(/^[ \t]*/) || [''])[0];
+}
+
+/* --------------------------- intellisense --------------------------- */
+
+let suggestions = [];
+let selected = 0;
+let lastSignature = '';
+
+function lineStartOf(pos) {
+  return editor.value.lastIndexOf('\n', pos - 1) + 1;
+}
+
+function contextAt(pos) {
+  const start = lineStartOf(pos);
+  let inString = false;
+  for (let i = start; i < pos; i++) {
+    const c = editor.value[i];
+    if (c === '"') {
+      if (inString && editor.value[i + 1] === '"') {
+        i++;
+        continue;
+      }
+      inString = !inString;
+    }
+    if (!inString && c === "'") return { blocked: true };
+  }
+  if (inString) return { blocked: true };
+  return { start };
+}
+
+function wordRange(pos) {
+  let start = pos;
+  while (start > 0 && /[A-Za-z0-9_ÄÖÜäöüß]/.test(editor.value[start - 1])) start--;
+  return { start, end: pos, word: editor.value.slice(start, pos) };
+}
+
+function allCandidates() {
+  const names = userNames();
+  const list = [];
+  for (const name of [...CONTROL, ...COMMANDS, ...BUILTINS]) {
+    list.push({ name, kind: COMMANDS.has(name) ? 'cmd' : BUILTINS.has(name) ? 'fn' : 'kw' });
+  }
+  for (const name of names) list.push({ name, kind: 'sub', own: true });
+  return list;
+}
+
+function updateSuggestions() {
+  const caret = editor.selectionStart;
+  const ctxInfo = contextAt(caret);
+  const { word } = wordRange(caret);
+
+  if (ctxInfo.blocked || word.length < 1) {
+    hideSuggestions();
+    return;
+  }
+
+  const upper = word.toUpperCase();
+  suggestions = allCandidates()
+    .filter((item) =>
+      item.name === upper ? Boolean(SNIPPETS[item.name]) : item.name.startsWith(upper)
+    )
+    .sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name))
+    .slice(0, 8);
+
+  if (!suggestions.length) {
+    hideSuggestions();
+    return;
+  }
+
+  // Keep the highlighted entry when the list did not change (e.g. after keyup).
+  const signature = suggestions.map((item) => item.name).join('|');
+  if (signature === lastSignature) {
+    selected = Math.min(selected, suggestions.length - 1);
+  } else {
+    selected = 0;
+    lastSignature = signature;
+  }
+  renderSuggestions();
+}
+
+function renderSuggestions() {
+  if (!suggestions.length) {
+    hideSuggestions();
+    return;
+  }
+  suggestEl.hidden = false;
+  suggestEl.innerHTML =
+    suggestions
+      .map(
+        (item, index) =>
+          `<button type="button" class="${index === selected ? 'active' : ''}" data-index="${index}">
+            <b>${escapeHtml(item.name)}</b>
+            <small>${escapeHtml(DESCRIPTIONS[item.name] || (item.own ? 'eigenes Unterprogramm' : ''))}</small>
+          </button>`
+      )
+      .join('') +
+    '<span class="suggest-hint">Tab übernimmt · ↑↓ wählt · Enter = neue Zeile · Esc schließt</span>';
+}
+
+function hideSuggestions() {
+  suggestions = [];
+  lastSignature = '';
+  suggestEl.hidden = true;
+  suggestEl.innerHTML = '';
+}
+
+function acceptSuggestion(index = selected) {
+  const item = suggestions[index];
+  if (!item) return;
+  const caret = editor.selectionStart;
+  const { start } = wordRange(caret);
+  const before = editor.value.slice(0, start);
+  const after = editor.value.slice(caret);
+
+  const snippet = SNIPPETS[item.name];
+  if (snippet) {
+    const built = snippet(indentOfLine(caret));
+    editor.value = before + built.text + after;
+    const pos = start + built.caret;
+    editor.setSelectionRange(pos, pos);
+    editor.focus();
+    hideSuggestions();
+    refreshEditor();
+    return;
+  }
+
+  const suffix = item.kind === 'fn' || item.kind === 'sub' ? '(' : ' ';
+  editor.value = before + item.name + suffix + after;
+  const pos = start + item.name.length + suffix.length;
+  editor.setSelectionRange(pos, pos);
+  editor.focus();
+  hideSuggestions();
+  refreshEditor();
+}
+
+/**
+ * Tab on an unfinished line completes the whole block:
+ * "IF c=" → "IF c= THEN" + body + "END IF".
+ */
+function completeBlock() {
+  const caret = editor.selectionStart;
+  const lineStart = lineStartOf(caret);
+  const line = editor.value.slice(lineStart, caret);
+  const indent = indentOfLine(caret);
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  const upper = trimmed.toUpperCase();
+
+  // Bare keyword: replace it with the full block.
+  if (SNIPPETS[upper] && trimmed === upper) {
+    const wordStart = lineStart + line.indexOf(trimmed);
+    const built = SNIPPETS[upper](indent);
+    editor.value = editor.value.slice(0, wordStart) + built.text + editor.value.slice(caret);
+    const pos = wordStart + built.caret;
+    editor.setSelectionRange(pos, pos);
+    refreshEditor();
+    return true;
+  }
+
+  const insert = (text, caretOffset) => {
+    editor.value = editor.value.slice(0, caret) + text + editor.value.slice(caret);
+    const pos = caret + caretOffset;
+    editor.setSelectionRange(pos, pos);
+    refreshEditor();
+    return true;
+  };
+
+  if (/^IF\s+.+$/i.test(trimmed) && !/\bTHEN\b/i.test(upper)) {
+    return insert(` THEN\n${indent}  \n${indent}END IF`, 6 + indent.length + 2);
+  }
+  if (/^ELSEIF\s+.+$/i.test(trimmed) && !/\bTHEN\b/i.test(upper)) {
+    return insert(' THEN', 5);
+  }
+
+  const forMatch = trimmed.match(/^FOR\s+([A-Za-zÄÖÜäöüß_]\w*)\s*=.+\bTO\b/i);
+  if (forMatch && !/\bNEXT\b/i.test(upper)) {
+    const text = `\n${indent}  \n${indent}NEXT ${forMatch[1]}`;
+    return insert(text, 1 + indent.length + 2);
+  }
+
+  const subMatch = trimmed.match(/^(SUB|FUNCTION)\s+[A-Za-zÄÖÜäöüß_]\w*\s*\([^)]*\)\s*$/i);
+  if (subMatch) {
+    const endWord = subMatch[1].toUpperCase();
+    const text = `\n${indent}  \n${indent}END ${endWord}`;
+    return insert(text, 1 + indent.length + 2);
+  }
+
+  return false;
+}
+
+function signatures() {
+  const map = { ...BUILTIN_SIGS };
+  for (const line of editor.value.split('\n')) {
+    const m = line.match(/^\s*(?:SUB|FUNCTION)\s+([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*)\s*\(([^)]*)\)/i);
+    if (m) {
+      map[m[1].toUpperCase()] = m[2]
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+    }
+  }
+  return map;
+}
+
+function updateParamHint() {
+  const caret = editor.selectionStart;
+  if (contextAt(caret).blocked) {
+    paramEl.hidden = true;
+    return;
+  }
+  const lineStart = lineStartOf(caret);
+  let depth = 0;
+
+  for (let i = caret - 1; i >= lineStart; i--) {
+    const c = editor.value[i];
+    if (c === ')') depth++;
+    else if (c === '(') {
+      if (depth === 0) {
+        let j = i - 1;
+        while (j >= lineStart && /\s/.test(editor.value[j])) j--;
+        const end = j + 1;
+        while (j >= lineStart && /[A-Za-z0-9_ÄÖÜäöüß]/.test(editor.value[j])) j--;
+        const name = editor.value.slice(j + 1, end).toUpperCase();
+        const sig = signatures()[name];
+        if (!sig) {
+          paramEl.hidden = true;
+          return;
+        }
+        let arg = 0;
+        let d = 0;
+        for (let k = i + 1; k < caret; k++) {
+          const ch = editor.value[k];
+          if (ch === '(') d++;
+          else if (ch === ')') d--;
+          else if (ch === ',' && d === 0) arg++;
+        }
+        arg = Math.min(arg, sig.length - 1);
+        paramEl.hidden = false;
+        paramEl.innerHTML =
+          `<b>${escapeHtml(name)}</b>(` +
+          sig
+            .map((p, idx) =>
+              idx === arg ? `<b>${escapeHtml(p)}</b>` : `<span>${escapeHtml(p)}</span>`
+            )
+            .join(', ') +
+          ')';
+        return;
+      }
+      depth--;
+    }
+  }
+  paramEl.hidden = true;
+}
+
+function refreshEditor() {
+  if (debugSession) stopDebug(true);
+  updateGutter();
+  updateHighlight();
+  updateSuggestions();
+  updateParamHint();
+  scheduleValidation();
+}
+
+
+/* ---------------------------- program library ------------------------ */
+
+const PROGRAMS_KEY = 'ks_basic_programs';
+
+function readLibrary() {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRAMS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writeLibrary(library) {
+  try {
+    localStorage.setItem(PROGRAMS_KEY, JSON.stringify(library));
+  } catch {}
+}
+
+function renderLibrary() {
+  const library = readLibrary();
+  const names = Object.keys(library).sort((a, b) =>
+    String(library[b].savedAt || '').localeCompare(String(library[a].savedAt || ''))
+  );
+  savedPrograms.innerHTML = '';
+
+  if (!names.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'Noch nichts gespeichert.';
+    savedPrograms.append(li);
+    return;
+  }
+
+  for (const name of names) {
+    const entry = library[name] || {};
+    const li = document.createElement('li');
+
+    const label = document.createElement('span');
+    label.className = 'name';
+    const strong = document.createElement('strong');
+    strong.textContent = name;
+    const small = document.createElement('small');
+    small.className = 'muted';
+    small.textContent = entry.savedAt
+      ? new Date(entry.savedAt).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })
+      : '';
+    label.append(strong, document.createElement('br'), small);
+
+    const load = document.createElement('button');
+    load.className = 'btn small ghost';
+    load.textContent = 'Laden';
+    load.addEventListener('click', () => {
+      if (proposal) endProposal();
+      editor.value = entry.code || '';
+      saveName.value = name;
+      refreshEditor();
+      setStatus(`„${name}" geladen.`);
+    });
+
+    const remove = document.createElement('button');
+    remove.className = 'btn small ghost';
+    remove.textContent = 'Löschen';
+    remove.addEventListener('click', () => {
+      if (!confirm(`„${name}" löschen?`)) return;
+      const next = readLibrary();
+      delete next[name];
+      writeLibrary(next);
+      renderLibrary();
+      setStatus(`„${name}" gelöscht.`);
+    });
+
+    li.append(label, load, remove);
+    savedPrograms.append(li);
+  }
+}
+
+saveProgram.addEventListener('click', () => {
+  const name =
+    saveName.value.trim() ||
+    `Programm ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
+  const library = readLibrary();
+  const existed = Boolean(library[name]);
+  library[name] = { code: editor.value, savedAt: new Date().toISOString() };
+  writeLibrary(library);
+  renderLibrary();
+  saveName.value = '';
+  setStatus(existed ? `„${name}" überschrieben.` : `„${name}" gespeichert.`);
+});
+
+saveName.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    saveProgram.click();
+  }
+});
+
+renderLibrary();
+
+/* ------------------------------ running ----------------------------- */
+
+function appendOutput(text, newline) {
+  output.textContent += text + (newline ? '\n' : '');
+  output.scrollTop = output.scrollHeight;
+}
+
+function setStatus(text, error = false) {
+  statusEl.textContent = text || '';
+  statusEl.classList.toggle('err', error);
+}
+
+function runProgram() {
+  stopDebug(true);
+  hideSuggestions();
+  runValidation();
+  if (errorLines.size) {
+    setStatus('Bitte zuerst die Fehler beheben.', true);
+    return;
+  }
+  setStatus('');
+  output.textContent = '';
+  resetScene();
+  const started = performance.now();
+  try {
+    runBasic(editor.value, {
+      onPrint: appendOutput,
+      onClear: () => {
+        output.textContent = '';
+      },
+      turtle: handlers,
+      ask: (message) => window.prompt(message, ''),
+      maxSteps: 200000,
+      maxOutput: 20000,
+    });
+    setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+  } catch (err) {
+    if (err instanceof BasicError) {
+      setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+    } else {
+      setStatus('Da ist etwas schiefgelaufen: ' + err.message, true);
+    }
+  }
+}
+
+
+/* ----------------------------- Debugger ----------------------------- */
+
+function debugLineHeight() {
+  return parseFloat(getComputedStyle(editor).lineHeight) || 23;
+}
+
+function debugPaddingTop() {
+  return parseFloat(getComputedStyle(editor).paddingTop) || 14;
+}
+
+function lineLabelFor(index) {
+  if (index === null || index === undefined) return '?';
+  return lineNumberLabels()[index] || String(index + 1);
+}
+
+function renderDebugLayer() {
+  if (!bpLayer) return;
+  bpLayer.innerHTML = '';
+  const lh = debugLineHeight();
+  const pad = debugPaddingTop();
+  const height = bpLayer.clientHeight || 0;
+
+  const place = (className, index, text) => {
+    const top = pad + index * lh - editor.scrollTop;
+    if (top < -lh || (height && top > height)) return;
+    const marker = document.createElement('span');
+    marker.className = className;
+    marker.style.top = `${top + 4}px`;
+    if (text) marker.textContent = text;
+    bpLayer.append(marker);
+  };
+
+  for (const index of breakpoints) place('bp-dot', index);
+  if (debugLine !== null) place('dbg-arrow', debugLine, '▶');
+}
+
+function toggleBreakpoint(index) {
+  if (index === null || index === undefined || index < 0) return;
+  if (!lineNumberLabels()[index]) return;
+  if (breakpoints.has(index)) breakpoints.delete(index);
+  else breakpoints.add(index);
+  renderDebugLayer();
+}
+
+function caretLine() {
+  return editor.value.slice(0, editor.selectionStart).split('\n').length - 1;
+}
+
+function renderVariables(variables) {
+  if (!debugVarList) return;
+  debugVarList.innerHTML = '';
+  for (const variable of variables) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'vname';
+    name.textContent = variable.name;
+    const kind = document.createElement('span');
+    kind.className = 'vkind';
+    kind.textContent = variable.kind;
+    const value = document.createElement('span');
+    value.textContent = variable.value;
+    li.append(name, kind, value);
+    if (variable.items?.length) {
+      const sub = document.createElement('span');
+      sub.className = 'vsub';
+      sub.textContent = variable.items.join('   ');
+      li.append(sub);
+    }
+    debugVarList.append(li);
+  }
+}
+
+function handleDebugError(error) {
+  if (error instanceof BasicError) {
+    setStatus(`Zeile ${error.line ?? '?'}: ${error.message}`, true);
+    dbgStatus.textContent = `Fehler in Zeile ${error.line ?? '?'}`;
+  } else {
+    setStatus('Da ist etwas schiefgelaufen: ' + error.message, true);
+    dbgStatus.textContent = 'Fehler';
+  }
+}
+
+function refreshDebugView(snap, message) {
+  if (snap.error) {
+    debugLine = null;
+    updateHighlight();
+    renderVariables(snap.variables);
+    handleDebugError(snap.error);
+    return;
+  }
+  debugLine = snap.done ? null : snap.line;
+  updateHighlight();
+  renderVariables(snap.variables);
+  if (snap.done) {
+    dbgStatus.textContent = 'Fertig.';
+    releaseDebugInteraction();
+  } else {
+    acquireDebugInteraction();
+    dbgStatus.textContent = message || `Pause bei Zeile ${lineLabelFor(snap.line)}`;
+  }
+}
+
+function acquireDebugInteraction() {
+  highlight.style.pointerEvents = 'auto';
+  highlight.style.zIndex = '3';
+  editor.readOnly = true;
+}
+
+function releaseDebugInteraction() {
+  highlight.style.pointerEvents = '';
+  highlight.style.zIndex = '';
+  editor.readOnly = Boolean(proposal);
+  varTip.hidden = true;
+}
+
+function stopDebug(silent = false) {
+  debugPauseRequested = true;
+  debugRunning = false;
+  if (debugSession) {
+    try { debugSession.stop(); } catch {}
+    debugSession = null;
+  }
+  debugLine = null;
+  releaseDebugInteraction();
+  updateHighlight();
+  if (debugVars) debugVars.hidden = true;
+  if (dbgStatus && !silent) dbgStatus.textContent = 'Debugger gestoppt.';
+  renderDebugLayer();
+}
+
+function startDebug() {
+  stopDebug(true);
+  runValidation();
+  if (errorLines.size) {
+    setStatus('Bitte zuerst die Fehler beheben.', true);
+    return;
+  }
+  setStatus('');
+  output.textContent = '';
+  resetScene();
+  try {
+    const result = runBasic(editor.value, {
+      onPrint: appendOutput,
+      onClear: () => { output.textContent = ''; },
+      turtle: handlers,
+      ask: (message) => window.prompt(message, ''),
+      maxSteps: 200000,
+      maxOutput: 20000,
+      debug: true,
+    });
+    debugSession = result.debug;
+    debugPauseRequested = false;
+    debugVars.hidden = false;
+    refreshDebugView(debugSession.snapshot(), 'Bereit – F8 für den ersten Schritt.');
+  } catch (error) {
+    if (error instanceof BasicError) setStatus(`Zeile ${error.line ?? '?'}: ${error.message}`, true);
+    else setStatus('Da ist etwas schiefgelaufen: ' + error.message, true);
+  }
+}
+
+function debugStep() {
+  if (!debugSession) {
+    startDebug();
+    if (!debugSession) return;
+  }
+  const snap = debugSession.step();
+  refreshDebugView(snap);
+  if (snap.done) debugSession = null;
+}
+
+async function debugContinue() {
+  if (!debugSession) {
+    startDebug();
+    if (!debugSession) return;
+  }
+  if (debugSession.snapshot().done) {
+    startDebug();
+    if (!debugSession) return;
+  }
+
+  debugRunning = true;
+  debugPauseRequested = false;
+  let counter = 0;
+  let resumed = false;
+
+  while (debugSession) {
+    const before = debugSession.snapshot();
+    if (before.done) break;
+    if (debugPauseRequested) break;
+    // At the breakpoint we are currently paused on, F5 continues past it.
+    if (resumed && breakpoints.has(before.line)) break;
+    resumed = true;
+
+    const snap = debugSession.step();
+    counter++;
+    if (snap.error) {
+      debugRunning = false;
+      refreshDebugView(snap);
+      return;
+    }
+    if (snap.done) {
+      debugRunning = false;
+      refreshDebugView(snap);
+      debugSession = null;
+      return;
+    }
+    if (breakpoints.has(snap.line)) break;
+    if (counter % 300 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  debugRunning = false;
+  if (debugSession) refreshDebugView(debugSession.snapshot());
+}
+
+function debugPause() {
+  debugPauseRequested = true;
+  if (dbgStatus) dbgStatus.textContent = 'Pause angefordert…';
+}
+
+function debugWordAt(x, y) {
+  if (!document.caretRangeFromPoint) return null;
+  const range = document.caretRangeFromPoint(x, y);
+  if (!range) return null;
+
+  let node = range.startContainer;
+  let offset = range.startOffset;
+  let absolute = null;
+
+  if (node === editor) {
+    absolute = offset;
+  } else {
+    const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    const lineEl = element?.closest?.('.hl-line');
+    if (lineEl && lineEl.parentElement) {
+      const lineIndex = [...lineEl.parentElement.children].indexOf(lineEl);
+      let column = 0;
+      const walker = document.createTreeWalker(lineEl, NodeFilter.SHOW_TEXT);
+      let found = false;
+      while (walker.nextNode()) {
+        if (walker.currentNode === node) {
+          column += offset;
+          found = true;
+          break;
+        }
+        column += walker.currentNode.textContent.length;
+      }
+      if (found) {
+        const lines = editor.value.split('\n');
+        absolute = 0;
+        for (let i = 0; i < lineIndex; i++) absolute += (lines[i] || '').length + 1;
+        absolute += column;
+      }
+    }
+  }
+
+  if (absolute === null) return null;
+  const text = editor.value;
+  if (absolute > text.length) return null;
+
+  let start = absolute;
+  let end = absolute;
+  while (start > 0 && /[A-Za-z0-9_ÄÖÜäöüß]/.test(text[start - 1])) start--;
+  while (end < text.length && /[A-Za-z0-9_ÄÖÜäöüß]/.test(text[end])) end++;
+  return end > start ? text.slice(start, end) : null;
+}
+
+dbgContinue.addEventListener('click', debugContinue);
+dbgStep.addEventListener('click', debugStep);
+dbgPause.addEventListener('click', debugPause);
+dbgStop.addEventListener('click', () => stopDebug(false));
+dbgMark.addEventListener('click', () => toggleBreakpoint(caretLine()));
+
+gutter.addEventListener('click', (event) => {
+  const lh = debugLineHeight();
+  const rect = gutter.getBoundingClientRect();
+  const line = Math.floor((event.clientY - rect.top + gutter.scrollTop - debugPaddingTop()) / lh);
+  toggleBreakpoint(line);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F5') {
+    event.preventDefault();
+    if (event.shiftKey) stopDebug(false);
+    else debugContinue();
+  } else if (event.key === 'F8') {
+    event.preventDefault();
+    debugStep();
+  } else if (event.key === 'F6') {
+    event.preventDefault();
+    debugPause();
+  } else if (event.key === 'F9') {
+    event.preventDefault();
+    toggleBreakpoint(caretLine());
+  }
+});
+
+editorArea.addEventListener('mousemove', (event) => {
+  if (!debugSession || debugSession.snapshot().done) {
+    varTip.hidden = true;
+    return;
+  }
+  const word = debugWordAt(event.clientX, event.clientY);
+  const info = word ? debugSession.lookup(word.toUpperCase()) : null;
+  if (!info) {
+    varTip.hidden = true;
+    return;
+  }
+  varTip.textContent = info;
+  varTip.hidden = false;
+  varTip.style.left = `${Math.min(window.innerWidth - 120, event.clientX + 14)}px`;
+  varTip.style.top = `${event.clientY + 18}px`;
+});
+
+editorArea.addEventListener('mouseleave', () => { varTip.hidden = true; });
+editorArea.addEventListener('wheel', (event) => {
+  if (highlight.style.pointerEvents === 'auto') {
+    editor.scrollTop += event.deltaY;
+    event.preventDefault();
+  }
+}, { passive: false });
+
+function loadExample(name) {
+  if (EXAMPLES[name]) {
+    editor.value = EXAMPLES[name];
+    refreshEditor();
+    runProgram();
+  }
+}
+
+
+/* ----------------------------- KI-Hilfe ----------------------------- */
+
+let proposal = null;
+let diffPreview = null;
+let lastInstruction = '';
+const aiModeInputs = document.querySelectorAll('input[name="aiMode"]');
+let errorLines = new Map();
+let validationTimer = null;
+
+function setAiStatus(text, error = false) {
+  aiStatus.textContent = text || '';
+  aiStatus.classList.toggle('err', error);
+}
+
+async function readAnswer(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while ((index = buffer.indexOf('\n\n')) !== -1) {
+      const chunk = buffer.slice(0, index);
+      buffer = buffer.slice(index + 2);
+      const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+      if (!line) continue;
+      let event;
+      try {
+        event = JSON.parse(line.slice(5).trim());
+      } catch {
+        continue;
+      }
+      if (event.type === 'delta') text += event.text;
+      if (event.type === 'error') throw new Error(event.error || 'Unbekannter Fehler');
+    }
+  }
+  return text;
+}
+
+const AI_HISTORY_KEY = 'ks_ai_history';
+const AI_HISTORY_MAX = 12;
+
+function loadHistory() {
+  try {
+    const list = JSON.parse(localStorage.getItem(AI_HISTORY_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((item) => typeof item === 'string' && item.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function renderHistory() {
+  if (!aiHistory) return;
+  const list = loadHistory();
+  aiHistory.innerHTML = '';
+  if (!list.length) {
+    aiHistory.hidden = true;
+    return;
+  }
+  aiHistory.hidden = false;
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Letzte Anfragen …';
+  aiHistory.append(placeholder);
+  for (const item of list) {
+    const option = document.createElement('option');
+    option.value = item;
+    option.textContent = item.length > 90 ? `${item.slice(0, 90)}…` : item.replace(/\s+/g, ' ');
+    aiHistory.append(option);
+  }
+  aiHistory.value = '';
+}
+
+function rememberInstruction(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const list = loadHistory().filter((item) => item !== clean);
+  list.unshift(clean);
+  try {
+    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(list.slice(0, AI_HISTORY_MAX)));
+  } catch {}
+  renderHistory();
+}
+
+function resizePrompt() {
+  aiPrompt.style.height = 'auto';
+  aiPrompt.style.height = `${Math.min(132, Math.max(42, aiPrompt.scrollHeight))}px`;
+}
+
+function aiModeValue() {
+  return document.querySelector('input[name="aiMode"]:checked')?.value || 'edit';
+}
+
+function getChildId() {
+  return localStorage.getItem('ks_child_id');
+}
+
+async function askQuestion(question) {
+  const childId = getChildId();
+  if (!childId) {
+    setAiStatus('Bitte zuerst im Chat ein Profil wählen – dann klappt es mit der KI-Hilfe.', true);
+    return;
+  }
+  aiSend.disabled = true;
+  setAiStatus('Kiki antwortet …');
+  try {
+    const message = [
+      'Du beantwortest eine Frage zum Kiki-BASIC-Dialekt.',
+      'Hier ist die genaue Sprachreferenz – antworte nur mit Befehlen, die darin vorkommen:',
+      '',
+      SYNTAX_REFERENCE,
+      '',
+      `Frage: ${question}`,
+    ].join('\n');
+
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ childId, message, displayMessage: question, maxTokens: 900 }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setAiStatus(data.error || 'Kiki antwortet gerade nicht. Versuch es nochmal.', true);
+      return;
+    }
+    const answer = await readAnswer(response);
+    showAnswer(answer);
+  } catch {
+    setAiStatus('Verbindung fehlgeschlagen. Bitte nochmal versuchen.', true);
+  } finally {
+    aiSend.disabled = false;
+  }
+}
+
+function showAnswer(answer) {
+  proposal = null;
+  diffPreview = null;
+  if (proposalBanner) proposalBanner.hidden = true;
+  if (aiSplit) aiSplit.classList.add('single');
+  if (aiExplainTitle) aiExplainTitle.textContent = 'Kikis Antwort';
+  aiPreview.hidden = false;
+  aiExplain.textContent = String(answer || '').trim() || 'Kiki hat keine Antwort geschickt.';
+  aiCode.textContent = '';
+  aiApply.hidden = true;
+  aiRetry.hidden = false;
+  aiDiscard.textContent = 'Schließen';
+  setAiStatus('Antwort von Kiki.');
+}
+
+async function requestEdit(strong = false) {
+  if (proposal) return;
+  let instruction = aiPrompt.value.trim();
+  if (!instruction) {
+    setAiStatus('Schreib zuerst, was du wissen oder ändern möchtest.', true);
+    aiPrompt.focus();
+    return;
+  }
+  rememberInstruction(instruction);
+  if (aiModeValue() === 'ask') {
+    lastInstruction = instruction;
+    askQuestion(instruction);
+    return;
+  }
+  if (!instruction) {
+    setAiStatus('Schreib zuerst, was geändert werden soll.', true);
+    aiPrompt.focus();
+    return;
+  }
+  const childId = getChildId();
+  if (!childId) {
+    setAiStatus('Bitte zuerst im Chat ein Profil wählen – dann klappt es mit der KI-Hilfe.', true);
+    return;
+  }
+
+  const fresh = !editor.value.trim() || document.querySelector('input[name="aiMode"]:checked')?.value === 'new';
+  lastInstruction = instruction;
+  if (strong) {
+    instruction += '\n\nWichtig: Antworte mit einem kurzen Satz Erklärung und dann genau einem Codeblock.';
+  }
+  const source = editor.value;
+  const displayInstruction = aiPrompt.value.trim();
+  const prompt = buildEditPrompt(source, instruction, { fresh });
+  aiSend.disabled = true;
+  aiPreview.hidden = true;
+  proposal = null;
+  diffPreview = null;
+  setAiStatus('Kiki denkt nach …');
+
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ childId, message: prompt, displayMessage: displayInstruction, maxTokens: 1500 }),
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (data.code === 'locked') {
+        setAiStatus('Bitte zuerst im Chat mit Passwort anmelden.', true);
+      } else if (data.code === 'time-limit' || data.code === 'message-limit') {
+        setAiStatus(data.error || 'Für heute ist das Budget aufgebraucht.', true);
+      } else {
+        setAiStatus(data.error || 'Das hat nicht geklappt.', true);
+      }
+      return;
+    }
+
+    const answer = await readAnswer(response);
+    showProposal(answer, source);
+  } catch (err) {
+    setAiStatus('Verbindung fehlgeschlagen: ' + err.message, true);
+  } finally {
+    aiSend.disabled = Boolean(proposal);
+  }
+}
+
+function showProposal(answer, source) {
+  if (aiSplit) aiSplit.classList.remove('single');
+  if (aiExplainTitle) aiExplainTitle.textContent = 'Kikis Erklärung';
+  const { explanation, code } = splitAnswer(answer);
+  if (!code) {
+    proposal = null;
+    diffPreview = null;
+    aiPreview.hidden = false;
+    aiExplain.textContent = explanation || 'Kiki hat nur Text geschickt.';
+    aiCode.textContent = '(kein Programm im Codeblock)';
+    aiApply.hidden = true;
+    aiRetry.hidden = false;
+    if (proposalBanner) proposalBanner.hidden = true;
+    aiDiscard.textContent = 'Schließen';
+    setAiStatus('Kiki hat kein Programm zurückgegeben – hier steht, was sie geschrieben hat.', true);
+    aiSend.disabled = false;
+    return;
+  }
+  aiApply.hidden = false;
+  aiRetry.hidden = true;
+  aiDiscard.textContent = 'Verwerfen';
+
+  let cleaned = code;
+  if (!hasLineNumbers(source)) cleaned = stripLineNumbers(cleaned);
+
+  const diff = diffLines(source, cleaned);
+  proposal = { original: source, code: cleaned };
+
+  // A completely new program would paint every line green – that is just noise.
+  const sourceLines = source.split('\n').filter((line) => line.trim()).length;
+  const wholeRewrite =
+    sourceLines > 0 && diff.changed.length > Math.max(5, Math.ceil(sourceLines * 0.6));
+  diffPreview = wholeRewrite ? null : new Set(diff.changed);
+
+  editor.value = cleaned;
+  editor.readOnly = true;
+  if (proposalBanner) proposalBanner.hidden = false;
+  aiExplain.textContent = explanation || 'Kiki hat den Code angepasst.';
+  aiCode.textContent = cleaned;
+  aiPreview.hidden = false;
+
+  hideSuggestions();
+  updateGutter();
+  updateHighlight();
+  updateParamHint();
+  setAiStatus(
+    diff.changed.length === 0
+      ? 'Kiki sieht keinen Unterschied – der Code bleibt gleich.'
+      : wholeRewrite
+        ? `Vorschlag für ein neues Programm – ${cleaned.split('\n').length} Zeilen.`
+        : `Vorschlag bereit – ${diff.changed.length === 1 ? '1 Zeile' : diff.changed.length + ' Zeilen'} geändert.`
+  );
+  aiSend.disabled = true;
+}
+
+function endProposal() {
+  proposal = null;
+  diffPreview = null;
+  editor.readOnly = false;
+  aiPreview.hidden = true;
+  aiApply.hidden = false;
+  aiRetry.hidden = true;
+  aiDiscard.textContent = 'Verwerfen';
+  aiSend.disabled = false;
+  if (proposalBanner) proposalBanner.hidden = true;
+  if (aiSplit) aiSplit.classList.remove('single');
+  if (aiExplainTitle) aiExplainTitle.textContent = 'Kikis Erklärung';
+}
+
+aiSend.addEventListener('click', () => requestEdit(false));
+for (const input of aiModeInputs) {
+  input.addEventListener('change', updateAiMode);
+}
+for (const button of aiExamples.querySelectorAll('button[data-q]')) {
+  button.addEventListener('click', () => {
+    aiPrompt.value = button.dataset.q;
+    resizePrompt();
+    aiPrompt.focus();
+  });
+}
+function updateAiMode() {
+  const mode = aiModeValue();
+  aiSend.textContent = mode === 'new' ? 'Erstellen' : mode === 'ask' ? 'Fragen' : 'Ändern';
+  aiPrompt.placeholder =
+    mode === 'new'
+      ? 'Was soll Kiki bauen?'
+      : mode === 'ask'
+        ? 'Was möchtest du wissen?'
+        : 'Was soll geändert werden?';
+  if (aiExamples) aiExamples.hidden = mode !== 'ask';
+}
+updateAiMode();
+aiRetry.addEventListener('click', () => {
+  aiPreview.hidden = true;
+  aiRetry.hidden = true;
+  aiApply.hidden = false;
+  aiDiscard.textContent = 'Verwerfen';
+  aiPrompt.value = lastInstruction;
+  requestEdit(true);
+});
+aiPrompt.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    requestEdit(false);
+  }
+});
+aiPrompt.addEventListener('input', resizePrompt);
+aiHistory.addEventListener('change', () => {
+  if (!aiHistory.value) return;
+  aiPrompt.value = aiHistory.value;
+  resizePrompt();
+  aiPrompt.focus();
+});
+renderHistory();
+resizePrompt();
+aiApply.addEventListener('click', () => {
+  if (!proposal) return;
+  endProposal();
+  setAiStatus('Übernommen und gestartet.');
+  refreshEditor();
+  runProgram();
+});
+aiDiscard.addEventListener('click', () => {
+  if (proposal) editor.value = proposal.original;
+  endProposal();
+  setAiStatus('Vorschlag verworfen.');
+  refreshEditor();
+});
+
+/* ------------------------------ events ------------------------------ */
+
+editor.addEventListener('input', refreshEditor);
+editor.addEventListener('scroll', syncScroll);
+gutter.addEventListener('wheel', (event) => {
+  editor.scrollTop += event.deltaY;
+  event.preventDefault();
+}, { passive: false });
+editor.addEventListener('click', () => {
+  // Moving the caret with the mouse must not open the suggestion list.
+  hideSuggestions();
+  updateParamHint();
+});
+editor.addEventListener('keyup', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+
+  // Arrow keys only navigate an already open list; they never open it.
+  if (!suggestEl.hidden && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    updateParamHint();
+    return;
+  }
+
+  hideSuggestions();
+  updateParamHint();
+});
+
+editor.addEventListener('keydown', (e) => {
+  if (!suggestEl.hidden && suggestions.length) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      acceptSuggestion();
+      return;
+    }
+    if (e.key === 'Enter') {
+      // Enter always starts a new line – never accepts a suggestion.
+      hideSuggestions();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      selected = (selected + 1) % suggestions.length;
+      renderSuggestions();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      selected = (selected - 1 + suggestions.length) % suggestions.length;
+      renderSuggestions();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideSuggestions();
+      return;
+    }
+  }
+
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    if (completeBlock()) return;
+    const pos = editor.selectionStart;
+    editor.value = editor.value.slice(0, pos) + '  ' + editor.value.slice(editor.selectionEnd);
+    editor.setSelectionRange(pos + 2, pos + 2);
+    refreshEditor();
+  }
+});
+
+suggestEl.addEventListener('mousedown', (e) => {
+  const button = e.target.closest('[data-index]');
+  if (!button) return;
+  e.preventDefault();
+  acceptSuggestion(Number(button.dataset.index));
+});
+
+document.getElementById('run').addEventListener('click', runProgram);
+document.getElementById('clearOut').addEventListener('click', () => {
+  output.textContent = '';
+  setStatus('');
+});
+for (const button of document.querySelectorAll('[data-example]')) {
+  button.addEventListener('click', () => loadExample(button.dataset.example));
+}
+
+setupCanvas();
+resetScene();
+
+const saved = localStorage.getItem('ks_basic_program');
+if (saved && saved.trim()) {
+  editor.value = saved;
+  setStatus('Code geladen – tippe auf „Starten".');
+} else {
+  editor.value = EXAMPLES.sterne;
+}
+refreshEditor();
+
+window.addEventListener('resize', () => {
+  setupCanvas();
+  render();
+});

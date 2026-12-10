@@ -1,0 +1,57 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+  [build.environment]
+    NODE_VERSION = "20"
+
+[functions]
+  node_bundler = "esbuild"
+
+# The API function declares `config = { path: "/api/*" }`,
+# so no redirect rule is needed there.
+
+# Pretty URLs: serve extensionless paths explicitly (safer than relying
+# on Netlify's asset optimisation).
+[[redirects]]
+  from = "/admin"
+  to = "/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/how-to"
+  to = "/how-to.html"
+  status = 200
+
+[[redirects]]
+  from = "/help"
+  to = "/help.html"
+  status = 200
+
+[[redirects]]
+  from = "/programmieren"
+  to = "/programmieren.html"
+  status = 200
+
+[[redirects]]
+  from = "/lernkarten"
+  to = "/lernkarten.html"
+  status = 200
+
+[[redirects]]
+  from = "/sprache"
+  to = "/sprache.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"

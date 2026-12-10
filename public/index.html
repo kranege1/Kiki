@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Kiki – dein Lernbuddy</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="kid">
+<div class="app" id="app">
+
+  <header class="top">
+    <button class="avatar-btn" id="profileBtn" title="Profil wechseln" aria-label="Profil wechseln">
+      <span id="avatarEmoji">🦊</span>
+    </button>
+    <div class="who">
+      <strong id="childName">Hallo!</strong>
+      <span class="status" id="statusLine"><i class="dot"></i> bereit</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="chatsBtn" title="Meine Chats" aria-label="Meine Chats">☰</button>
+      <a class="icon-btn" href="/lernkarten" title="Lernkarten" aria-label="Lernkarten">🃏</a>
+      <a class="icon-btn" href="/programmieren" title="Programmieren" aria-label="Programmieren">🧪</a>
+      <a class="icon-btn" href="/help" title="Hilfe für Kinder" aria-label="Hilfe">?</a>
+    </div>
+  </header>
+
+  <div class="budget" id="budget" hidden aria-live="polite"></div>
+
+  <main class="messages" id="messages" aria-live="polite">
+    <section class="empty" id="emptyState">
+      <div class="mascot">🦊</div>
+      <h1 id="emptyTitle">Was möchtest du wissen?</h1>
+      <p class="muted" id="emptySub">Frag mich etwas, oder schick mir ein Foto von deinen Hausaufgaben.</p>
+      <div class="chips" id="quickChips">
+        <button class="chip" data-q="Hilf mir bei einer Matheaufgabe. Erklär es mir Schritt für Schritt.">Mathe-Aufgabe</button>
+        <button class="chip" data-q="Erklär mir etwas Interessantes über Tiere.">Tiere</button>
+        <button class="chip" data-q="Schreib mir eine kurze, lustige Geschichte über einen Fuchs.">Geschichte</button>
+        <button class="chip" data-q="Frag mich zu einem Thema ab, das ich in der Schule habe.">Mich abfragen</button>
+        <button class="chip" data-flashcards="1">🃏 Lernkarten</button>
+        <button class="chip" data-program="1">🧪 Programmieren</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="scroll-anchor" id="anchor"></div>
+
+  <div class="composer-wrap">
+    <div class="thumbs" id="thumbs" hidden></div>
+    <form class="composer" id="composer">
+      <button type="button" class="round" id="cameraBtn" title="Foto schicken" aria-label="Foto schicken">＋</button>
+      <textarea id="input" rows="1" placeholder="Schreib oder frag mich…" autocomplete="off"></textarea>
+      <button type="button" class="round ghost" id="micBtn" title="Sprechen" aria-label="Sprechen">🎤</button>
+      <button type="submit" class="send" id="sendBtn" title="Senden" aria-label="Senden">➜</button>
+    </form>
+    <div class="hint" id="hint"></div>
+  </div>
+</div>
+
+<input type="file" id="libraryInput" accept="image/*" multiple hidden />
+<input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+
+<!-- Profil-Auswahl -->
+<div class="overlay" id="profileSheet" hidden>
+  <div class="sheet">
+    <h2>Wer bist du?</h2>
+    <div class="profiles" id="profileList"></div>
+  </div>
+</div>
+
+<!-- Chats -->
+<div class="overlay drawer" id="chatsSheet" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Meine Chats</h2>
+      <button class="btn small" id="newChatBtn">＋ Neu</button>
+    </div>
+    <ul class="chat-list" id="chatList"></ul>
+  </div>
+</div>
+
+<!-- Foto: Kamera oder Mediathek -->
+<div class="overlay" id="photoSheet" hidden>
+  <div class="sheet photo-sheet">
+    <h2>Foto oder Bild</h2>
+    <button class="choice" id="choiceCamera">
+      <span class="e">📷</span>
+      <span class="txt"><strong>Foto aufnehmen</strong><small>Kamera öffnen und die Aufgabe fotografieren</small></span>
+    </button>
+    <button class="choice" id="choiceLibrary">
+      <span class="e">🖼️</span>
+      <span class="txt"><strong>Aus Fotos wählen</strong><small>Bild aus der Mediathek auswählen</small></span>
+    </button>
+    <button class="choice flat" id="choiceCancel">Abbrechen</button>
+  </div>
+</div>
+
+<!-- Passwort des Kindes -->
+<div class="overlay" id="lockSheet" hidden>
+  <form class="sheet" id="lockForm">
+    <h2 id="lockTitle">Hallo!</h2>
+    <p class="muted">Tippe dein Passwort ein, dann kann es losgehen.</p>
+    <label class="field">
+      <span>Passwort</span>
+      <input type="password" id="lockInput" autocomplete="off" inputmode="numeric" />
+    </label>
+    <p class="err" id="lockErr"></p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" type="submit" style="width:100%">Los</button>
+    </div>
+    <button type="button" class="btn ghost" id="lockCancel" style="width:100%;margin-top:8px">Anderes Kind</button>
+  </form>
+</div>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

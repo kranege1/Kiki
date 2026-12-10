@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kiki – Elternbereich</title>
+<meta name="theme-color" content="#FDF1E3" />
+<link rel="stylesheet" href="/styles.css" />
+<meta name="robots" content="noindex" />
+</head>
+<body class="admin">
+
+<!-- Login / Setup -->
+<div class="login-wrap" id="loginView">
+  <form class="login-card" id="loginForm">
+    <div class="mascot">🔐</div>
+    <h1 id="loginTitle">Elternbereich</h1>
+    <p class="muted" id="loginSub">Bitte melde dich an.</p>
+    <label class="field">
+      <span id="pwLabel">Passwort</span>
+      <input type="password" id="password" autocomplete="current-password" required />
+    </label>
+    <label class="field" id="confirmWrap" hidden style="margin-top:10px">
+      <span>Passwort wiederholen</span>
+      <input type="password" id="password2" autocomplete="new-password" />
+    </label>
+    <label class="switch" style="margin-top:14px">
+      <input type="checkbox" id="rememberMe" />
+      Auf diesem Gerät angemeldet bleiben (8 Stunden)
+    </label>
+    <p class="hintline" style="margin-top:6px">Ohne Häkchen endet die Anmeldung nach 30 Minuten – sinnvoll, wenn Kinder dasselbe Gerät nutzen.</p>
+
+    <div class="row" style="margin-top:16px">
+      <button class="btn" type="submit" id="loginBtn">Anmelden</button>
+      <a class="btn ghost" href="/">Zum Chat</a>
+    </div>
+    <div class="err" id="loginErr"></div>
+    <div class="err" id="storageWarn" hidden></div>
+    <p class="hintline" id="loginHint">Tipp: Das Passwort kann auch über die Umgebungsvariable <code>ADMIN_PASSWORD</code> gesetzt werden.</p>
+  </form>
+</div>
+
+<!-- Admin -->
+<div class="admin-shell" id="adminView" hidden>
+  <aside class="side">
+    <div class="brand">🦊 <span>Kiki</span> Admin</div>
+    <button class="nav-item active" data-view="overview">📊 Übersicht</button>
+    <button class="nav-item" data-view="chats">💬 Chats</button>
+    <button class="nav-item" data-view="log">📝 Fragen-Log</button>
+    <button class="nav-item" data-view="children">🧒 Kinder</button>
+    <button class="nav-item" data-view="settings">⚙️ Einstellungen</button>
+    <div class="spacer"></div>
+    <a class="nav-item" href="/how-to">❓ Anleitung</a>
+    <button class="nav-item" id="logoutBtn">↩︎ Abmelden</button>
+    <div class="foot" id="footNote"></div>
+  </aside>
+
+  <main class="main">
+    <!-- Übersicht -->
+    <section id="view-overview">
+      <h1>Übersicht</h1>
+      <p class="mainsub" id="overviewSub">Was heute passiert ist.</p>
+
+      <div class="killbar" id="killBar">
+        <div>
+          <strong id="killTitle">Chat ist aktiv</strong>
+          <div class="muted" style="font-size:.85rem" id="killSub">Kinder können Fragen stellen.</div>
+        </div>
+        <button class="btn small ghost" id="killToggle">Pause einschalten</button>
+      </div>
+
+      <div class="cards" style="margin-top:16px">
+        <div class="card">
+          <div class="label">Fragen heute</div>
+          <div class="value" id="statToday">–</div>
+          <div class="sub" id="statTodaySub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="label">Kosten heute</div>
+          <div class="value" id="statTodayCost">–</div>
+          <div class="sub">geschätzt, inkl. Cache</div>
+        </div>
+        <div class="card">
+          <div class="label">Kosten diesen Monat</div>
+          <div class="value" id="statMonth">–</div>
+          <div class="bar"><i id="budgetBar" style="width:0%"></i></div>
+          <div class="sub" id="statBudget">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="label">Modell</div>
+          <div class="value" style="font-size:1rem" id="statModel">–</div>
+          <div class="sub" id="statStorage">&nbsp;</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Kinder heute</h2>
+        <table>
+          <thead><tr><th>Kind</th><th>Fragen</th><th>Zeit</th><th>Kosten</th></tr></thead>
+          <tbody id="childUsage"></tbody>
+        </table>
+      </div>
+
+      <div class="panel" id="flagsPanel" hidden>
+        <h2>Hinweise zur Moderation</h2>
+        <div id="flagsList"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Letzte Chats</h2>
+        <table>
+          <thead><tr><th>Chat</th><th>Kind</th><th>Nachrichten</th><th>Tokens</th><th>Zuletzt</th></tr></thead>
+          <tbody id="recentChats"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Chats -->
+    <section id="view-chats" hidden>
+      <h1>Chats</h1>
+      <p class="mainsub">Alle Gespräche, neueste zuerst.</p>
+      <div class="panel">
+        <div class="row" style="margin-bottom:12px">
+          <label class="field" style="flex:1;min-width:160px"><span>Kind</span>
+            <select id="filterChild"><option value="">Alle</option></select>
+          </label>
+          <label class="field" style="flex:1;min-width:160px"><span>Ab Datum</span>
+            <input type="date" id="filterDate" />
+          </label>
+          <button class="btn small ghost" id="filterApply" style="align-self:flex-end">Filtern</button>
+        </div>
+        <table>
+          <thead><tr><th>Chat</th><th>Kind</th><th>Msg</th><th>Tokens</th><th>Zuletzt</th></tr></thead>
+          <tbody id="chatsTable"></tbody>
+        </table>
+        <p class="muted" style="font-size:.8rem;margin-bottom:0" id="chatFilterInfo"></p>
+      </div>
+      <div class="panel" id="chatDetail" hidden>
+        <div class="row between">
+          <h2 id="chatDetailTitle" style="margin:0">Chat</h2>
+          <div class="row">
+            <button class="btn small danger" id="deleteChat">Löschen</button>
+            <button class="btn small ghost" id="closeChat">Schließen</button>
+          </div>
+        </div>
+        <div class="chat-view" id="chatMessages" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- Fragen-Log -->
+    <section id="view-log" hidden>
+      <h1>Fragen-Log</h1>
+      <p class="mainsub">Jede einzelne gestellte Frage – auch aus Chats, die das Kind aus seiner Ansicht entfernt hat.</p>
+      <div class="panel">
+        <div class="row" style="margin-bottom:12px;align-items:flex-end">
+          <label class="field" style="flex:1;min-width:150px"><span>Kind</span>
+            <select id="logChild"><option value="">Alle</option></select>
+          </label>
+          <label class="field" style="flex:1;min-width:150px"><span>Ab Datum</span>
+            <input type="date" id="logFrom" />
+          </label>
+          <label class="field" style="flex:2;min-width:190px"><span>Suche in der Frage</span>
+            <input type="text" id="logQuery" placeholder="z. B. Einmaleins" />
+          </label>
+          <button class="btn small ghost" id="logApply">Anwenden</button>
+          <button class="btn small ghost" id="logCsv">CSV</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Zeit</th><th>Kind</th><th>Frage</th><th>Tokens</th><th>Antwort</th><th>Chat</th></tr>
+          </thead>
+          <tbody id="logTable"></tbody>
+        </table>
+        <p class="muted" style="font-size:.8rem;margin-bottom:0" id="logCount"></p>
+      </div>
+    </section>
+
+    <!-- Kinder -->
+    <section id="view-children" hidden>
+      <h1>Kinder</h1>
+      <p class="mainsub">Profile, Altersgruppe und Limits.</p>
+      <div id="childrenList"></div>
+
+      <div class="panel">
+        <h2>Kind hinzufügen</h2>
+        <form id="addChildForm" class="grid2">
+          <label class="field"><span>Name</span><input type="text" name="name" required maxlength="40" /></label>
+          <label class="field"><span>Avatar</span>
+            <select name="avatar">
+              <option value="fox">🦊 Fuchs</option>
+              <option value="owl">🦉 Eule</option>
+              <option value="cat">🐱 Katze</option>
+              <option value="rocket">🚀 Rakete</option>
+              <option value="bear">🐻 Bär</option>
+              <option value="frog">🐸 Frosch</option>
+            </select>
+          </label>
+          <label class="field"><span>Altersgruppe</span>
+            <select name="ageBand">
+              <option>5-7</option><option selected>8-10</option><option>11-13</option><option>14+</option>
+            </select>
+          </label>
+          <label class="field"><span>Leseniveau</span>
+            <select name="readingLevel"><option value="early">Liest noch nicht sicher</option><option value="normal" selected>Normal</option></select>
+          </label>
+          <label class="field"><span>Minuten pro Tag</span><input type="number" name="dailyMinutes" min="5" max="240" value="45" /></label>
+          <label class="field"><span>Fragen pro Tag</span><input type="number" name="dailyMessageLimit" min="5" max="500" value="80" /></label>
+          <label class="field"><span>Passwort / PIN (optional)</span><input type="text" name="password" maxlength="40" placeholder="leer = kein Passwort" autocomplete="off" /></label>
+          <div class="row" style="grid-column:1/-1"><button class="btn" type="submit">Anlegen</button></div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>🃏 Buchseite für Lernkarten scannen (Eltern)</h2>
+        <p class="muted">Scannen ohne Kinder-Budget: Extrahiert Vokabeln + Beispielsätze exakt von der Buchseite als CSV oder direkt ins lokale Profil.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <input type="file" id="adminScanInput" accept="image/*" hidden />
+          <button class="btn" id="adminScanBtn" type="button">📷 Buchseite wählen</button>
+          <input type="text" id="adminScanGroupName" placeholder="Gruppenname (z. B. Unit 3)" style="max-width:220px" />
+          <button class="btn ghost" id="adminScanDownloadCsv" type="button" hidden>📤 Als CSV herunterladen</button>
+          <button class="btn" id="adminScanSaveLocal" type="button" hidden>💾 Auf diesem Gerät speichern</button>
+        </div>
+        <div id="adminScanStatus" class="muted"></div>
+      </div>
+    </section>
+
+    <!-- Einstellungen -->
+    <section id="view-settings" hidden>
+      <h1>Einstellungen</h1>
+      <p class="mainsub">Anbieter, Grenzen und Kosten.</p>
+
+      <div class="panel">
+        <h2>Hauptmodell und Ausweichmodell</h2>
+        <div class="grid2">
+          <label class="field"><span>Wird hauptsächlich genutzt</span>
+            <select id="primaryKind"></select>
+          </label>
+          <label class="field"><span>Ausweichmodell bei Fehler</span>
+            <select id="fallbackKind"></select>
+          </label>
+        </div>
+        <div class="row between" style="margin-top:12px">
+          <p class="muted" style="font-size:.82rem;margin:0;flex:1" id="routingNote"></p>
+          <button class="btn small ghost" id="refreshModels">🔄 Modelle &amp; Preise prüfen</button>
+        </div>
+        <div id="refreshResult"></div>
+      </div>
+
+      <div id="providerCards"></div>
+
+      <div class="panel">
+        <h2>Grundregeln (gelten für alle Altersgruppen)</h2>
+        <textarea id="setPrompt" rows="5" placeholder="Optional: zusätzliche Regeln für alle Kinder"></textarea>
+        <p class="muted" style="font-size:.82rem">Optional. Die festen Sicherheitsregeln sind immer aktiv und nicht editierbar.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Altersspezifische Grundanweisung</h2>
+        <p class="muted" style="font-size:.85rem;margin-top:0">
+          Je älter das Kind, desto ausführlicher und differenzierter darf die Antwort sein.
+          Diese Texte werden zusätzlich zu den Grundregeln an das Modell geschickt.
+        </p>
+        <div id="agePrompts"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Grenzen</h2>
+        <div class="grid2">
+          <label class="field"><span>Monatsbudget (€)</span><input type="number" id="setBudget" min="0" step="0.5" /></label>
+          <label class="field"><span>Max. Antwort-Tokens</span><input type="number" id="setMaxTokens" min="80" max="4000" step="20" /></label>
+          <label class="field"><span>Chats löschen nach (Tagen)</span><input type="number" id="setRetention" min="1" max="3650" /></label>
+          <label class="field"><span>Wechselkurs USD → EUR</span><input type="number" id="setFx" min="0.1" step="0.01" /></label>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:16px">
+        <button class="btn" id="saveSettings">Einstellungen speichern</button>
+        <button class="btn ghost" id="exportBtn">Alles exportieren (JSON)</button>
+      </div>
+
+      <div class="panel" style="margin-top:24px">
+        <h2>Passwort ändern</h2>
+        <div class="grid2">
+          <label class="field"><span>Aktuelles Passwort</span><input type="password" id="pwCurrent" autocomplete="current-password" /></label>
+          <label class="field"><span>Neues Passwort</span><input type="password" id="pwNext" autocomplete="new-password" /></label>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn ghost" id="changePw">Passwort ändern</button></div>
+        <p class="muted" style="font-size:.82rem" id="pwNote"></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/admin.js" type="module"></script>
+</body>
+</html>

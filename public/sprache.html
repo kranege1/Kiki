@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sprache &amp; Befehle – Kiki BASIC</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="kid">
+<main class="doc ref">
+  <a class="back" href="/programmieren">← zurück zum Programmierer</a>
+  <h1>Kiki BASIC – Sprache &amp; Befehle</h1>
+  <p class="muted">Alles, was du zum Programmieren brauchst. Jedes Beispiel kannst du direkt in den Editor laden.</p>
+
+  <nav class="ref-nav" aria-label="Inhalt">
+    <a href="#grundlagen">Grundlagen</a>
+    <a href="#dim">DIM &amp; Typen</a>
+    <a href="#arrays">Felder</a>
+    <a href="#ausgabe">PRINT</a>
+    <a href="#rechnen">Rechnen</a>
+    <a href="#funktionen">Funktionen</a>
+    <a href="#eingabe">Eingabe</a>
+    <a href="#bedingungen">Bedingungen</a>
+    <a href="#schleifen">Schleifen</a>
+    <a href="#unterprogramme">SUB</a>
+    <a href="#eigene-funktionen">FUNCTION</a>
+    <a href="#grafik">Zeichnen</a>
+    <a href="#fehler">Fehler</a>
+    <a href="#zeilennummern">Zeilennummern</a>
+  </nav>
+
+  <section class="card" id="grundlagen">
+    <h2>Grundlagen</h2>
+    <p>Ein Programm besteht aus Zeilen. Jede Zeile ist ein Befehl. Groß- oder Kleinschreibung ist egal: <code>print</code> und <code>PRINT</code> sind dasselbe.</p>
+
+    <h3>Kommentare</h3>
+    <p>Alles nach <code>REM</code> oder <code>'</code> wird ignoriert – gut für Notizen.</p>
+    <div class="ref-example"><pre>REM Das ist ein Kommentar
+PRINT "Hallo"   ' auch das hier ist ein Kommentar</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+
+    <h3>Zahlen und Text</h3>
+    <p>Zahlen schreibst du einfach hin (<code>42</code>, <code>3.5</code>). Text steht in Anführungszeichen: <code>"Hallo"</code>.</p>
+    <p>Texte kann man mit <code>+</code> zusammensetzen: <code>"Hallo " + "Welt"</code>.</p>
+
+    <h3>Variablen</h3>
+    <p>Eine Variable ist eine Kiste mit einem Namen. Du füllst sie mit <code>LET</code> oder direkt mit <code>=</code>.</p>
+    <div class="ref-example"><pre>LET name = "Mia"
+punkte = 10
+punkte = punkte + 5
+PRINT name; " hat "; punkte; " Punkte"</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">In <code>SUB</code> und <code>FUNCTION</code> sind Variablen lokal. Globale Variablen kann man dort lesen.</p>
+  </section>
+
+
+  <section class="card" id="dim">
+    <h2>Variablen mit Typ: DIM</h2>
+    <p>Du kannst einer Variable einen Typ geben. Nötig ist das nicht, aber es macht den Code übersichtlicher und verhindert, dass versehentlich Text in einer Zahl landet.</p>
+    <pre class="ref-syntax">DIM name AS typ
+DIM a AS INTEGER, b AS STRING</pre>
+    <table class="ref-params">
+      <tr><th>Typ</th><th>Bedeutung</th><th>Startwert</th></tr>
+      <tr><td><code>INTEGER</code></td><td>ganze Zahl (Kommazahlen werden gerundet)</td><td>0</td></tr>
+      <tr><td><code>LONG</code></td><td>große ganze Zahl</td><td>0</td></tr>
+      <tr><td><code>SINGLE</code></td><td>Kommazahl</td><td>0</td></tr>
+      <tr><td><code>DOUBLE</code></td><td>Kommazahl mit mehr Stellen</td><td>0</td></tr>
+      <tr><td><code>STRING</code></td><td>Text</td><td>"" (leer)</td></tr>
+      <tr><td><code>BOOLEAN</code></td><td>wahr (1) oder falsch (0)</td><td>0</td></tr>
+    </table>
+    <div class="ref-example"><pre>DIM punkte AS INTEGER
+DIM name AS STRING
+
+punkte = 2.7          ' wird zu 3 gerundet
+name = "Mia"
+PRINT name; " hat "; punkte; " Punkte"
+
+DIM a AS INTEGER, b AS STRING
+PRINT a; " und ["; b; "]"</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p>Typen funktionieren auch bei Parametern und Rückgabewerten:</p>
+    <div class="ref-example"><pre>FUNCTION halb(x AS INTEGER) AS INTEGER
+  RETURN x / 2
+END FUNCTION
+
+PRINT halb(5)</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Ohne <code>DIM</code> ist eine Variable automatisch eine Zahl oder ein Text – je nachdem, was du hineinlegst.</p>
+  </section>
+
+
+  <section class="card" id="arrays">
+    <h2>Felder (Arrays)</h2>
+    <p>Ein Feld ist eine Kiste mit vielen nummerierten Plätzen. <strong>Wie in VB6 beginnt der Index bei 0.</strong></p>
+    <pre class="ref-syntax">DIM namen(3)      ' Plätze 0, 1, 2, 3
+LET namen(0) = "Mia"
+PRINT namen(0)
+PRINT UBOUND(namen)   ' 3</pre>
+    <table class="ref-params">
+      <tr><th>Schreibweise</th><th>Bedeutung</th></tr>
+      <tr><td><code>DIM a(3)</code></td><td>Feld mit den Indizes 0 bis 3 (4 Plätze)</td></tr>
+      <tr><td><code>DIM a(3) AS INTEGER</code></td><td>dasselbe, Werte werden zu ganzen Zahlen</td></tr>
+      <tr><td><code>a(0) = 5</code></td><td>Wert auf Platz 0 setzen</td></tr>
+      <tr><td><code>PRINT a(2)</code></td><td>Wert von Platz 2 lesen</td></tr>
+      <tr><td><code>UBOUND(a)</code></td><td>höchster Index (hier 3)</td></tr>
+      <tr><td><code>LBOUND(a)</code></td><td>kleinster Index (immer 0)</td></tr>
+    </table>
+    <div class="ref-example"><pre>DIM namen(3)
+namen(0) = "Mia"
+namen(1) = "Ben"
+namen(2) = "Evi"
+namen(3) = "Ali"
+
+FOR i = 0 TO UBOUND(namen)
+  PRINT i; ": "; namen(i)
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>DIM zahlen(4)
+FOR i = 0 TO 4
+  zahlen(i) = i * i
+NEXT i
+PRINT zahlen(4)</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Ein Zugriff außerhalb von 0 … oberer Index ergibt eine klare Meldung wie „Index 4 gibt es nicht – namen geht von 0 bis 3." Ein Feld darf bis zu 100 001 Plätze haben (Index 0 … 100 000) – das ist eine Schutzgrenze, damit kein Programm den Speicher sprengt.</p>
+  </section>
+
+  <section class="card" id="ausgabe">
+    <h2>Ausgabe: PRINT</h2>
+    <p><code>PRINT</code> schreibt Text oder Zahlen in die Ausgabe.</p>
+    <pre class="ref-syntax">PRINT wert [; wert …]</pre>
+    <table class="ref-params">
+      <tr><th>Zeichen</th><th>Bedeutung</th></tr>
+      <tr><td><code>;</code></td><td>hängt ohne Abstand an</td></tr>
+      <tr><td><code>,</code></td><td>macht einen Abstand</td></tr>
+      <tr><td><code>;</code> am Ende</td><td>kein Zeilenumbruch danach</td></tr>
+    </table>
+    <div class="ref-example"><pre>PRINT "Hallo"; "Welt"
+PRINT "Hallo", "Welt"
+PRINT 7 * 6
+PRINT "Eine Zahl: "; 3.5</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+  </section>
+
+  <section class="card" id="rechnen">
+    <h2>Rechnen</h2>
+    <table class="ref-params">
+      <tr><th>Zeichen</th><th>Bedeutung</th><th>Beispiel</th></tr>
+      <tr><td><code>+</code></td><td>plus (auch Text verbinden)</td><td><code>3 + 4</code></td></tr>
+      <tr><td><code>&amp;</code></td><td>Text verbinden (VB6-Stil)</td><td><code>"Hallo " &amp; name</code></td></tr>
+      <tr><td><code>-</code></td><td>minus</td><td><code>10 - 4</code></td></tr>
+      <tr><td><code>*</code></td><td>mal</td><td><code>6 * 7</code></td></tr>
+      <tr><td><code>/</code></td><td>geteilt</td><td><code>10 / 4</code></td></tr>
+      <tr><td><code>^</code></td><td>hoch</td><td><code>2 ^ 3</code></td></tr>
+      <tr><td><code>MOD</code></td><td>Rest beim Teilen</td><td><code>10 MOD 3</code> → 1</td></tr>
+      <tr><td><code>( )</code></td><td>zuerst rechnen</td><td><code>(2 + 3) * 4</code></td></tr>
+    </table>
+    <p>Vergleiche ergeben <code>1</code> (wahr) oder <code>0</code> (falsch):</p>
+    <table class="ref-params">
+      <tr><td><code>=</code></td><td>gleich</td><td><code>&lt;&gt;</code></td><td>nicht gleich</td></tr>
+      <tr><td><code>&lt;</code></td><td>kleiner</td><td><code>&gt;</code></td><td>größer</td></tr>
+      <tr><td><code>&lt;=</code></td><td>kleiner oder gleich</td><td><code>&gt;=</code></td><td>größer oder gleich</td></tr>
+    </table>
+    <p><code>AND</code>, <code>OR</code> und <code>NOT</code> verbinden Bedingungen.</p>
+    <div class="ref-example"><pre>PRINT 2 + 3 * 4
+PRINT (2 + 3) * 4
+PRINT 10 MOD 3
+PRINT 5 &gt; 3 AND 2 &lt; 4</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+  </section>
+
+  <section class="card" id="funktionen">
+    <h2>Eingebaute Funktionen</h2>
+    <p>Diese Funktionen kannst du überall in einer Rechnung benutzen.</p>
+    <table class="ref-params">
+      <tr><th>Funktion</th><th>Parameter</th><th>Ergebnis</th><th>Beispiel</th></tr>
+      <tr><td><code>ABS(x)</code></td><td>Zahl</td><td>Betrag (ohne Minus)</td><td><code>ABS(-4)</code> → 4</td></tr>
+      <tr><td><code>INT(x)</code></td><td>Zahl</td><td>abrunden</td><td><code>INT(3.9)</code> → 3</td></tr>
+      <tr><td><code>ROUND(x)</code></td><td>Zahl</td><td>runden</td><td><code>ROUND(2.6)</code> → 3</td></tr>
+      <tr><td><code>SQR(x)</code></td><td>Zahl</td><td>Quadratwurzel</td><td><code>SQR(9)</code> → 3</td></tr>
+      <tr><td><code>SIN(g)</code></td><td>Grad</td><td>Sinus</td><td><code>SIN(90)</code> → 1</td></tr>
+      <tr><td><code>COS(g)</code></td><td>Grad</td><td>Cosinus</td><td><code>COS(0)</code> → 1</td></tr>
+      <tr><td><code>RND(n)</code></td><td>Zahl</td><td>Zufall 0 bis n-1</td><td><code>RND(6)</code> → 0–5</td></tr>
+      <tr><td><code>RGB(r, g, b)</code></td><td>drei Zahlen 0–255</td><td>Farbe</td><td><code>RGB(0, 0, 255)</code> → Blau</td></tr>
+      <tr><td><code>LEN(t)</code></td><td>Text</td><td>Länge</td><td><code>LEN("Hallo")</code> → 5</td></tr>
+      <tr><td><code>TRIM(t)</code></td><td>Text</td><td>Leerzeichen am Rand weg</td><td><code>TRIM("  x  ")</code> → x</td></tr>
+      <tr><td><code>REPLACE(t, a, b)</code></td><td>drei Texte</td><td>a durch b ersetzen</td><td><code>REPLACE("Hallo", "a", "o")</code> → Hollo</td></tr>
+      <tr><td><code>SPACE(n)</code></td><td>Zahl</td><td>n Leerzeichen</td><td><code>SPACE(3)</code></td></tr>
+      <tr><td><code>TIMER</code></td><td>–</td><td>Sekunden seit Start</td><td><code>PRINT TIMER</code></td></tr>
+      <tr><td><code>SGN(x)</code></td><td>Zahl</td><td>−1, 0 oder 1</td><td><code>SGN(-5)</code> → −1</td></tr>
+      <tr><td><code>TAN(g)</code></td><td>Grad</td><td>Tangens</td><td><code>TAN(45)</code> → 1</td></tr>
+      <tr><td><code>ATN(x)</code></td><td>Zahl</td><td>Arkustangens in Grad</td><td><code>ATN(1)</code> → 45</td></tr>
+      <tr><td><code>EXP(x)</code></td><td>Zahl</td><td>e hoch x</td><td><code>EXP(0)</code> → 1</td></tr>
+      <tr><td><code>LOG(x)</code></td><td>Zahl</td><td>natürlicher Logarithmus</td><td><code>LOG(1)</code> → 0</td></tr>
+      <tr><td><code>FIX(x)</code></td><td>Zahl</td><td>Nachkommastellen abschneiden</td><td><code>FIX(3.9)</code> → 3</td></tr>
+    </table>
+
+    <h3>Text-Funktionen</h3>
+    <table class="ref-params">
+      <tr><th>Funktion</th><th>Ergebnis</th><th>Beispiel</th></tr>
+      <tr><td><code>UCASE(t)</code></td><td>Großbuchstaben</td><td><code>UCASE("hallo")</code> → HALLO</td></tr>
+      <tr><td><code>LCASE(t)</code></td><td>Kleinbuchstaben</td><td><code>LCASE("HALLO")</code> → hallo</td></tr>
+      <tr><td><code>LEFT(t, n)</code></td><td>erste n Zeichen</td><td><code>LEFT("Hallo", 2)</code> → Ha</td></tr>
+      <tr><td><code>RIGHT(t, n)</code></td><td>letzte n Zeichen</td><td><code>RIGHT("Hallo", 3)</code> → llo</td></tr>
+      <tr><td><code>MID(t, start, len)</code></td><td>Teil ab start</td><td><code>MID("Hallo", 2, 3)</code> → all</td></tr>
+      <tr><td><code>INSTR(t, suche)</code></td><td>Position oder 0</td><td><code>INSTR("Hallo Welt", "Welt")</code> → 7</td></tr>
+      <tr><td><code>VAL(t)</code></td><td>Zahl aus Text</td><td><code>VAL("42")</code> → 42</td></tr>
+      <tr><td><code>STR(x)</code></td><td>Text aus Zahl</td><td><code>STR(42)</code> → "42"</td></tr>
+      <tr><td><code>CHR(n)</code></td><td>Zeichen zur Zahl</td><td><code>CHR(65)</code> → A</td></tr>
+      <tr><td><code>ASC(t)</code></td><td>Zahl des Zeichens</td><td><code>ASC("A")</code> → 65</td></tr>
+    </table>
+    <div class="ref-example"><pre>PRINT ABS(-8)
+PRINT ROUND(2.4)
+PRINT LEN("Kiki")
+PRINT RND(6)
+PRINT SIN(90)</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+  </section>
+
+  <section class="card" id="bedingungen">
+    <h2>Bedingungen: IF</h2>
+    <p>Mit <code>IF</code> entscheidet das Programm, was passieren soll.</p>
+    <pre class="ref-syntax">IF bedingung THEN
+  befehle
+ELSEIF andereBedingung THEN
+  befehle
+ELSE
+  befehle
+END IF</pre>
+    <p>Für einfache Fälle geht auch eine Zeile:</p>
+    <pre class="ref-syntax">IF bedingung THEN befehl</pre>
+    <div class="ref-example"><pre>LET punkte = 7
+
+IF punkte &gt;= 10 THEN
+  PRINT "Super!"
+ELSEIF punkte &gt;= 5 THEN
+  PRINT "Gut gemacht"
+ELSE
+  PRINT "Weiter üben"
+END IF
+
+IF punkte &gt; 5 THEN PRINT "über 5"</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p><strong>Konstanten:</strong> <code>CONST PI = 3.14</code> – einmal festlegen, nicht mehr änderbar.</p>
+    <p class="ref-note">Jeder Block braucht ein <code>END IF</code>. <code>ELSE</code> und <code>ELSEIF</code> sind optional. Im Editor reicht <code>IF c=</code> und <strong>Tab</strong> – Kiki ergänzt <code>THEN</code>, den Block und <code>END IF</code>.</p>
+  </section>
+
+  <section class="card" id="schleifen">
+    <h2>Schleifen: FOR … NEXT</h2>
+    <p>Wiederholt Befehle mehrmals.</p>
+    <pre class="ref-syntax">FOR variable = start TO ende [STEP schritt]
+  befehle
+NEXT variable</pre>
+    <table class="ref-params">
+      <tr><th>Teil</th><th>Bedeutung</th></tr>
+      <tr><td><code>start</code></td><td>erste Zahl</td></tr>
+      <tr><td><code>ende</code></td><td>letzte Zahl</td></tr>
+      <tr><td><code>STEP</code></td><td>Schrittweite (Standard 1, auch negativ)</td></tr>
+    </table>
+    <div class="ref-example"><pre>FOR i = 1 TO 5
+  PRINT "Zahl "; i
+NEXT i
+
+FOR i = 10 TO 1 STEP -2
+  PRINT i
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p>Zu früh raus geht mit <code>EXIT FOR</code>:</p>
+    <div class="ref-example"><pre>FOR i = 1 TO 100
+  PRINT i
+  IF i = 3 THEN
+    EXIT FOR
+  END IF
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+  </section>
+
+  <section class="card" id="while">
+    <h2>Solange-Schleife: WHILE … WEND</h2>
+    <p>Läuft so lange, wie die Bedingung stimmt.</p>
+    <pre class="ref-syntax">WHILE bedingung
+  befehle
+WEND</pre>
+    <div class="ref-example"><pre>LET i = 1
+WHILE i &lt;= 3
+  PRINT i
+  LET i = i + 1
+WEND</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p>Vorzeitig raus geht mit <code>EXIT WHILE</code>.</p>
+    <div class="ref-example"><pre>LET i = 1
+WHILE i &lt;= 10
+  PRINT i
+  IF i = 3 THEN
+    EXIT WHILE
+  END IF
+  LET i = i + 1
+WEND</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Denke daran, die Variable im Block zu ändern – sonst läuft die Schleife endlos (Kiki stoppt sie nach einiger Zeit).</p>
+  </section>
+
+  <section class="card" id="unterprogramme">
+    <h2>Unterprogramme: SUB</h2>
+    <p>Ein <code>SUB</code> ist ein eigener kleiner Programmteil, den du immer wieder aufrufen kannst.</p>
+    <pre class="ref-syntax">SUB name(parameter1, parameter2)
+  befehle
+END SUB
+
+CALL name(1, 2)</pre>
+    <table class="ref-params">
+      <tr><th>Teil</th><th>Bedeutung</th></tr>
+      <tr><td><code>name</code></td><td>beliebiger Name, z. B. <code>stern</code></td></tr>
+      <tr><td><code>parameter</code></td><td>Werte, die du beim Aufruf mitgibst</td></tr>
+      <tr><td><code>CALL</code></td><td>startet das Unterprogramm</td></tr>
+    </table>
+    <div class="ref-example"><pre>SUB begruessung(name)
+  PRINT "Hallo "; name
+END SUB
+
+CALL begruessung("Mia")
+CALL begruessung("Ben")</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Variablen in einem SUB sind lokal – sie mischen sich nicht mit dem Hauptprogramm.</p>
+  </section>
+
+  <section class="card" id="eigene-funktionen">
+    <h2>Eigene Funktionen: FUNCTION</h2>
+    <p>Eine <code>FUNCTION</code> gibt einen Wert zurück, mit dem du weiterrechnen kannst.</p>
+    <pre class="ref-syntax">FUNCTION name(parameter)
+  befehle
+  RETURN wert
+END FUNCTION
+
+PRINT name(5)</pre>
+    <div class="ref-example"><pre>FUNCTION quadrat(x)
+  RETURN x * x
+END FUNCTION
+
+PRINT quadrat(6)
+PRINT quadrat(3) + 1</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p>Man kann auch den Funktionsnamen als Ergebnis setzen:</p>
+    <div class="ref-example"><pre>FUNCTION plus(a, b)
+  plus = a + b
+END FUNCTION
+
+PRINT plus(2, 3)</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Funktionen dürfen sich selbst aufrufen (Rekursion), aber nicht zu oft – nach 40 Aufrufen stoppt Kiki.</p>
+  </section>
+
+  <section class="card" id="grafik">
+    <h2>Zeichnen mit der Schildkröte</h2>
+    <p>Die Schildkröte steht in der Mitte und hält einen Stift. Du sagst ihr, wohin sie laufen soll.</p>
+    <table class="ref-params">
+      <tr><th>Befehl</th><th>Parameter</th><th>Bedeutung</th></tr>
+      <tr><td><code>HOME</code></td><td>–</td><td>zurück in die Mitte, nach rechts schauen</td></tr>
+      <tr><td><code>FD n</code></td><td>Schritte</td><td>vorwärts (forward)</td></tr>
+      <tr><td><code>BK n</code></td><td>Schritte</td><td>rückwärts (back)</td></tr>
+      <tr><td><code>RT g</code></td><td>Grad</td><td>nach rechts drehen</td></tr>
+      <tr><td><code>LT g</code></td><td>Grad</td><td>nach links drehen</td></tr>
+      <tr><td><code>PU</code> / <code>PD</code></td><td>–</td><td>Stift hoch (nicht zeichnen) / runter (zeichnen)</td></tr>
+      <tr><td><code>PENUP</code> / <code>PENDOWN</code></td><td>–</td><td>dasselbe, ausgeschrieben</td></tr>
+      <tr><td><code>UP</code> / <code>DOWN</code></td><td>–</td><td>kurze Aliase</td></tr>
+      <tr><td><code>STIFT HOCH</code> / <code>STIFT RUNTER</code></td><td>–</td><td>deutsche Schreibweise</td></tr>
+      <tr><td><code>COLOR "farbe"</code></td><td>Farbname oder <code>RGB(r, g, b)</code></td><td>Stiftfarbe wählen</td></tr>
+      <tr><td><code>SETXY x, y</code></td><td>x, y</td><td>an eine Position springen (0,0 = Mitte, y nach oben)</td></tr>
+      <tr><td><code>CIRCLE r</code></td><td>Radius</td><td>Kreis am aktuellen Punkt</td></tr>
+      <tr><td><code>CIRCLE x, y, r</code></td><td>x, y, Radius</td><td>Kreis an einer Position</td></tr>
+      <tr><td><code>PENWIDTH n</code></td><td>Dicke</td><td>Stiftdicke, z. B. 6</td></tr>
+      <tr><td><code>FILL</code> / <code>NOFILL</code></td><td>–</td><td>Kreise füllen / nur Umriss</td></tr>
+      <tr><td><code>TEXT "…", x, y</code></td><td>Text, x, y</td><td>Text auf die Fläche schreiben</td></tr>
+      <tr><td><code>PSET x, y</code></td><td>x, y</td><td>einen Punkt setzen</td></tr>
+      <tr><td><code>LINE x1, y1, x2, y2</code></td><td>vier Zahlen</td><td>Linie zeichnen</td></tr>
+      <tr><td><code>BEEP</code></td><td>–</td><td>kurzer Ton</td></tr>
+      <tr><td><code>CLS</code></td><td>–</td><td>Bildschirm und Ausgabe leeren</td></tr>
+    </table>
+    <p><strong>Farben:</strong> <code>rot</code>, <code>orange</code>, <code>gelb</code>, <code>gruen</code> (auch <code>grün</code>), <code>blau</code>, <code>lila</code>, <code>braun</code>, <code>schwarz</code>, <code>weiss</code> – oder jede beliebige Farbe mit <code>RGB(r, g, b)</code>.</p>
+    <div class="ref-example"><pre>HOME
+COLOR "orange"
+FOR s = 1 TO 5
+  FD 80
+  RT 144
+NEXT s</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>REM Fünf Kreise an zufälligen Stellen
+CLS
+COLOR "rot"
+FOR i = 1 TO 5
+  SETXY RND(200) - 100, RND(200) - 100
+  CIRCLE 0, 0, RND(30) + 10
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>REM Gefüllter Kreis mit Beschriftung
+CLS
+PENWIDTH 4
+COLOR RGB(0, 120, 255)
+FILL
+CIRCLE 0, 0, 50
+NOFILL
+TEXT "Blauer Kreis", -55, 70</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>REM Jede Farbe mit RGB
+CLS
+SETXY 0, 0
+COLOR RGB(0, 0, 255)
+CIRCLE 60
+COLOR RGB(255, 120, 0)
+CIRCLE 0, 0, 40</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>REM Ein Quadrat
+HOME
+COLOR "blau"
+FOR i = 1 TO 4
+  FD 60
+  RT 90
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p><strong>Stift absetzen:</strong> Mit <code>PU</code> (pen up) zeichnet die Schildkröte nicht mehr, sie „hebt den Stift". Mit <code>PD</code> (pen down) setzt sie ihn wieder auf. So entstehen Lücken und gestrichelte Linien:</p>
+    <div class="ref-example"><pre>REM Eine gestrichelte Linie
+HOME
+FOR i = 1 TO 5
+  PD
+  FD 20
+  PU
+  FD 15
+NEXT i</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Befehle dürfen auch mit Klammern geschrieben werden: <code>CIRCLE(0, 0, 30)</code> ist dasselbe wie <code>CIRCLE 0, 0, 30</code>.</p>
+    <p class="ref-note">Eine Drehung um <code>144</code> Grad ergibt einen Stern, <code>90</code> ein Quadrat, <code>120</code> ein Dreieck.</p>
+  </section>
+
+  <section class="card" id="eingabe">
+    <h2>Eingabe: INPUT</h2>
+    <p>Mit <code>INPUT</code> fragst du etwas ab. Es öffnet sich ein kleiner Dialog, die Antwort landet in einer Variablen.</p>
+    <pre class="ref-syntax">INPUT "Frage"; variable</pre>
+    <div class="ref-example"><pre>CONST GRUSS = "Hallo"
+INPUT "Wie heißt du?"; name
+PRINT GRUSS &amp; " " &amp; name</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <div class="ref-example"><pre>INPUT "Wie heißt du?"; name
+PRINT "Hallo "; name
+
+INPUT "Eine Zahl"; zahl
+PRINT zahl; " mal 2 ist "; zahl * 2</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+    <p class="ref-note">Sieht die Antwort wie eine Zahl aus, wird sie als Zahl gespeichert – sonst als Text.</p>
+  </section>
+
+  <section class="card" id="fehler">
+    <h2>Wenn etwas nicht geht</h2>
+    <table class="ref-params">
+      <tr><th>Meldung</th><th>Bedeutung / Lösung</th></tr>
+      <tr><td>„Zeile 30: NEXT ohne FOR."</td><td>Zu jedem <code>NEXT</code> gehört ein <code>FOR</code>.</td></tr>
+      <tr><td>„Hier fehlt ein END IF."</td><td>Jeder <code>IF</code>-Block braucht <code>END IF</code>.</td></tr>
+      <tr><td>„Hier fehlt „THEN"."</td><td>Nach der Bedingung muss <code>THEN</code> stehen.</td></tr>
+      <tr><td>„Man kann nicht durch 0 teilen."</td><td>Der Teiler ist 0 – prüfe die Rechnung.</td></tr>
+      <tr><td>„Das Programm läuft zu lange."</td><td>Endlosschleife – prüfe <code>FOR … NEXT</code> oder <code>GOTO</code>.</td></tr>
+      <tr><td>„Diese Zeile verstehe ich nicht."</td><td>Tippfehler im Befehl oder fehlendes <code>=</code>.</td></tr>
+    </table>
+    <p class="ref-note">Die Zeilennummer in der Meldung ist die Nummer links im Editor – nicht die Nummer, die du getippt hast.</p>
+  </section>
+
+  <section class="card" id="zeilennummern">
+    <h2>Zeilennummern und GOTO</h2>
+    <p>Du musst keine Zeilennummern tippen. Der Editor zeigt sie links an und vergibt sie beim Start automatisch (10, 20, 30 …).</p>
+    <p>Nur <code>GOTO</code> und <code>IF … THEN zahl</code> brauchen sie als Sprungziel. Heute nimmt man dafür eher Blöcke und Schleifen.</p>
+    <div class="ref-example"><pre>REM GOTO springt zu einer Zeile
+LET n = 1
+PRINT n
+LET n = n + 1
+IF n &lt;= 3 THEN 30
+PRINT "fertig"</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
+  </section>
+
+  <p class="muted" style="margin-top:28px">Bereit? <a href="/programmieren">→ Zum Programmierer</a></p>
+</main>
+<script type="module" src="/sprache.js"></script>
+</body>
+</html>

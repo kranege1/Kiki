@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Programmieren – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="kid">
+<main class="code-page">
+  <header class="code-head">
+    <a class="back" href="/">← zurück zum Chat</a>
+    <h1>🧪 Programmieren mit Kiki</h1>
+    <p class="muted">Schreib ein BASIC-Programm, starte es und schau, was auf der Zeichenfläche passiert.</p>
+    <a class="btn ghost" href="/sprache" style="margin-top:8px">📖 Sprache &amp; Befehle</a>
+  </header>
+
+  <div class="code-grid">
+    <section class="code-editor">
+      <label class="sr" for="code">Programm</label>
+      <p class="proposal-banner" id="proposalBanner" hidden>
+        Vorschlag von Kiki – der Code ist schreibgeschützt. Unten <strong>Übernehmen</strong> oder <strong>Verwerfen</strong>.
+      </p>
+      <div class="editor-wrap">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="bp-layer" id="bpLayer" aria-hidden="true"></div>
+        <div class="editor-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea>
+        </div>
+      </div>
+      <div class="suggest" id="suggest" hidden></div>
+      <p class="paramhint" id="paramhint" hidden></p>
+      <div class="problems" id="problems" hidden>
+        <h3>Fehler</h3>
+        <ul id="problemList"></ul>
+      </div>
+      <div class="debug-bar" id="debugBar">
+        <button class="dbg" id="dbgContinue" title="Start / Weiter (F5)">▶</button>
+        <button class="dbg" id="dbgStep" title="Einzelschritt (F8)">⤵</button>
+        <button class="dbg" id="dbgPause" title="Pause (F6)">⏸</button>
+        <button class="dbg" id="dbgStop" title="Stop (Shift+F5)">⏹</button>
+        <button class="dbg" id="dbgMark" title="Haltepunkt setzen (F9)">●</button>
+        <span class="muted" id="dbgStatus"></span>
+      </div>
+      <div class="debug-vars" id="debugVars" hidden>
+        <h3>Variablen</h3>
+        <ul id="debugVarList"></ul>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="run">▶ Starten</button>
+        <button class="btn ghost" id="clearOut">Ausgabe leeren</button>
+      </div>
+      <p class="status" id="status"></p>
+      <p class="muted" style="font-size:.78rem;margin:4px 0 0">
+        Debugger: <strong>F5</strong> starten/weiter, <strong>F8</strong> Einzelschritt, <strong>F9</strong> Haltepunkt, <strong>Shift+F5</strong> stoppen. Variablen zeigt ein Klick auf eine Zeile im Rand.
+      </p>
+      <p class="muted" style="font-size:.78rem;margin:4px 0 0">
+        Tipp: <strong>Tab</strong> übernimmt einen Vorschlag und ergänzt ganze Blöcke (z. B. <code>IF … END IF</code>), <strong>Enter</strong> macht immer eine neue Zeile.
+      </p>
+    </section>
+
+    <section class="code-side">
+      <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
+      <pre id="out" class="console" aria-live="polite"></pre>
+    </section>
+  </div>
+
+  <div class="var-tip" id="varTip" hidden></div>
+
+  <section class="ai-panel">
+    <h2>KI-Hilfe</h2>
+    <p class="muted" style="margin-top:0">
+      Beschreibe, was Kiki bauen soll – z. B. „zeichne ein Haus" oder „ab Zeile 90 die FOR-Schleife rückwärts zählen lassen".
+      Zählt als eine Frage im Tagesbudget.
+    </p>
+    <div class="ai-mode">
+      <label><input type="radio" name="aiMode" value="edit" checked /> Aktuellen Code ändern</label>
+      <label><input type="radio" name="aiMode" value="new" /> Neues Programm schreiben</label>
+      <label><input type="radio" name="aiMode" value="ask" /> Allgemeine Frage</label>
+    </div>
+    <div class="ai-examples" id="aiExamples" hidden>
+      <button type="button" data-q="Wie messe ich, wie lange mein Programm läuft?">Laufzeit messen</button>
+      <button type="button" data-q="Was macht der Befehl MOD genau?">MOD erklären</button>
+      <button type="button" data-q="Wie frage ich mit INPUT eine Zahl ab?">Eingabe abfragen</button>
+      <button type="button" data-q="Wie speichere ich viele Werte in einem Feld?">Felder nutzen</button>
+      <button type="button" data-q="Wie zeichne ich einen gefüllten Kreis?">Kreis füllen</button>
+    </div>
+    <select class="ai-history" id="aiHistory" aria-label="Letzte Anfragen" hidden></select>
+    <div class="row ai-row">
+      <textarea id="aiPrompt" rows="1" maxlength="1200" placeholder="Was soll geändert werden?"></textarea>
+      <button class="btn" id="aiSend">Ändern</button>
+    </div>
+    <p class="muted ai-hint">Enter = neue Zeile · Strg/⌘ + Enter = senden</p>
+    <p class="status" id="aiStatus"></p>
+    <div id="aiPreview" hidden>
+      <div class="ai-split">
+        <div>
+          <h3 id="aiExplainTitle">Kikis Erklärung</h3>
+          <div class="ai-explain" id="aiExplain"></div>
+        </div>
+        <div>
+          <h3>Neuer Code</h3>
+          <pre class="ai-code" id="aiCode"></pre>
+        </div>
+      </div>
+      <p class="muted" style="font-size:.78rem;margin:8px 0 0">
+        Geänderte Zeilen sind im Editor grün markiert. „Übernehmen" behält den Vorschlag, „Verwerfen" stellt den alten Code wieder her.
+      </p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="aiApply">Übernehmen</button>
+        <button class="btn ghost" id="aiRetry" hidden>Nochmal versuchen</button>
+        <button class="btn ghost" id="aiDiscard">Verwerfen</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="save-panel">
+    <h2>Meine Programme</h2>
+    <p class="muted" style="margin-top:0">Speichere dein Programm auf diesem Gerät und lade es später wieder.</p>
+    <div class="row ai-row">
+      <input type="text" id="saveName" maxlength="40" placeholder="Name, z. B. Stern" />
+      <button class="btn" id="saveProgram">Speichern</button>
+    </div>
+    <ul class="saved-list" id="savedPrograms"></ul>
+  </section>
+
+  <section class="examples">
+    <span class="muted">Beispiele:</span>
+    <button class="chip" data-example="sterne">Stern</button>
+    <button class="chip" data-example="haus">Haus</button>
+    <button class="chip" data-example="einmaleins">Einmaleins</button>
+    <button class="chip" data-example="quadrate">Quadrate</button>
+    <button class="chip" data-example="unterprogramm">Unterprogramm</button>
+  </section>
+
+  <section class="card doc" style="margin-top:26px">
+    <h2>Die wichtigsten Befehle</h2>
+    <div class="cmd-grid">
+      <code>PRINT …</code><span>etwas ausgeben</span>
+      <code>LET A = 5</code><span>Variable setzen</span>
+      <code>DIM A AS INTEGER</code><span>Variable mit Typ</span>
+      <code>DIM a(3)</code><span>Feld mit Plätzen 0–3</span>
+      <code>IF A &gt; 3 THEN</code><span>Bedingung (Block bis END IF)</span>
+      <code>ELSE / END IF</code><span>sonst / Block beenden</span>
+      <code>FOR I = 1 TO 5</code><span>Schleife starten</span>
+      <code>NEXT I</code><span>Schleife wiederholen</span>
+      <code>SUB name(a)</code><span>Unterprogramm</span>
+      <code>CALL name(1)</code><span>Unterprogramm aufrufen</span>
+      <code>FUNCTION f(n)</code><span>Funktion mit RETURN</span>
+      <code>HOME</code><span>Zeichner in die Mitte</span>
+      <code>FD 50</code><span>50 Schritte vorwärts</span>
+      <code>RT 90</code><span>90° nach rechts</span>
+      <code>LT 45</code><span>45° nach links</span>
+      <code>PU / PD</code><span>Stift hoch / runter</span>
+      <code>COLOR "rot"</code><span>Farbe wählen</span>
+      <code>SETXY 10, 20</code><span>an eine Position springen</span>
+      <code>CIRCLE 30</code><span>Kreis zeichnen</span>
+      <code>PENWIDTH 6</code><span>dicke Linien</span>
+      <code>FILL / NOFILL</code><span>Kreise füllen</span>
+      <code>TEXT "Hallo", 0, 40</code><span>Text schreiben</span>
+      <code>WHILE … WEND</code><span>Schleife mit Bedingung</span>
+      <code>CONST PI = 3.14</code><span>Konstante</span>
+      <code>PSET / LINE</code><span>Punkt / Linie</span>
+      <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
+    </div>
+  </section>
+</main>
+<script type="module" src="/code.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>So funktioniert's – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="kid">
+<main class="doc">
+  <a class="back" href="/">← zurück zum Chat</a>
+  <h1>So funktioniert Kiki</h1>
+  <p class="muted">Eine kurze Anleitung – für Kinder und für Eltern.</p>
+
+  <section class="card kids">
+    <span class="tag">Für Kinder</span>
+    <h2>Fragen ist ganz einfach</h2>
+    <ol class="steps">
+      <li><strong>Schreib deine Frage</strong> unten in das Feld und tippe auf den orangen Pfeil. Oder drücke die Enter-Taste.</li>
+      <li><strong>Du weißt nicht, wie du anfangen sollst?</strong> Tippe auf einen der Vorschläge auf dem Startbildschirm.</li>
+      <li><strong>Foto schicken:</strong> Tippe auf das <strong>＋</strong>. Dann wählst du <strong>„Foto aufnehmen“</strong> (Kamera) oder <strong>„Aus Fotos wählen“</strong> (Mediathek). Du kannst bis zu drei Bilder anhängen.</li>
+      <li><strong>Statt tippen:</strong> Tippe auf das <strong>🎤</strong> und sprich deine Frage einfach aus.</li>
+      <li><strong>Vorlesen lassen:</strong> Tippe bei einer Antwort auf <strong>🔊</strong>.</li>
+      <li><strong>Nochmal hören oder kopieren:</strong> Mit <strong>⧉</strong> kannst du eine Antwort kopieren.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <span class="tag">Für Kinder</span>
+    <h2>Was Kiki gut kann</h2>
+    <ul>
+      <li>Mathe-Aufgaben Schritt für Schritt erklären</li>
+      <li>Wörter und Texte erklären oder verbessern</li>
+      <li>Für Prüfungen abfragen</li>
+      <li>Geschichten erfinden und über Tiere, Weltall oder Geschichte erzählen</li>
+      <li>Dir helfen, wenn du etwas nicht verstehst – auch mehrmals</li>
+    </ul>
+    <h2>Was Kiki nicht kann</h2>
+    <ul>
+      <li>Er ist kein Mensch und kein Ersatz für deine Lehrerin oder deine Eltern.</li>
+      <li>Er kann sich irren. Wenn etwas komisch klingt, frag einen Erwachsenen.</li>
+      <li>Er kann dich nicht trösten wie ein Mensch. Wenn du traurig bist, sprich mit jemandem, dem du vertraust.</li>
+      <li>Er geht <strong>nicht</strong> ins Internet und ruft keine Webseiten ab.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <span class="tag">Für Eltern</span>
+    <h2>Einrichten (einmalig)</h2>
+    <ol class="steps">
+      <li>Öffne <a href="/admin">/admin</a>. Beim ersten Start legst du ein <strong>Admin-Passwort</strong> fest (mindestens 8 Zeichen).</li>
+      <li>Wähle unter <strong>Einstellungen</strong> das <strong>Hauptmodell</strong> (DeepSeek, Gemini, OpenAI oder lokaler Server), trage den passenden API-Key ein und optional ein <strong>Ausweichmodell</strong>. Ohne Key läuft nur der Übungsmodus.</li>
+      <li>Lege unter <strong>Kinder</strong> ein Profil an: Name, Avatar, Altersgruppe, Tageslimit.</li>
+      <li>Fertig. Der Chat läuft unter <a href="/">/</a>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <span class="tag">Für Eltern</span>
+    <h2>Was du im Admin-Bereich steuern kannst</h2>
+    <ul>
+      <li><strong>Pause-Schalter:</strong> Der Chat antwortet sofort mit „Der Assistent macht gerade Pause.“</li>
+      <li><strong>Tageslimit:</strong> Minuten pro Kind und maximale Fragen pro Tag.</li>
+      <li><strong>Anmeldung:</strong> Der Elternbereich bleibt 30 Minuten offen; mit „angemeldet bleiben“ 8 Stunden. Auf einem geteilten Gerät besser ohne Häkchen arbeiten und danach „Abmelden“ tippen.</li>
+      <li><strong>Passwort pro Kind:</strong> Optional. Ist es gesetzt, muss das Kind es nach der Profilwahl eingeben. Ihr seht es im Admin jederzeit im Klartext und könnt es ändern – Hinweis: es liegt lesbar in der Datenbank, also kein Passwort verwenden, das woanders gilt.</li>
+      <li><strong>System-Prompt:</strong> Die Grundanweisung an das Modell (Ton, Regeln, Sprache). Zusätzlich gibt es pro Altersgruppe eine eigene Anweisung – je älter das Kind, desto ausführlicher dürfen die Antworten sein.</li>
+      <li><strong>Kosten:</strong> Tokens, Cache-Trefferquote und Kosten pro Tag/Monat, mit Monatsbudget.</li>
+      <li><strong>Chats:</strong> Alle Verläufe ansehen, einzelne löschen, als JSON exportieren. Löscht ein Kind einen Chat in seiner Ansicht, bleibt er für euch im Elternbereich sichtbar (mit dem Hinweis „vom Kind entfernt“).</li>
+      <li><strong>Modelle prüfen:</strong> Unter Einstellungen gibt es den Knopf „🔄 Modelle &amp; Preise prüfen“. Er holt die verfügbaren Modelle beim Anbieter, markiert neue und zeigt die Preisfelder. Über „Preisliste ↗“ kommst du zur offiziellen Seite und trägst die Werte einmal ein – sie gelten dann für alle Antworten des Modells.</li>
+      <li><strong>Fragen-Log:</strong> Jede einzelne Frage wird aufgelistet – auch mehrere Fragen innerhalb eines Chats. Pro Frage stehen Tokens (inkl. Cache-Treffern) und Kosten dabei; Filter nach Kind, Datum oder Suchwort, Export als CSV.</li>
+      <li><strong>Moderation:</strong> Auffällige Nachrichten werden markiert und im Dashboard angezeigt.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <span class="tag">Für Eltern</span>
+    <h2>Passwort, Sicherheit und Daten</h2>
+    <ul>
+      <li>Das Admin-Passwort wird <strong>nie im Klartext</strong> gespeichert, sondern als scrypt-Hash.</li>
+      <li>Beim ersten Start legst du es selbst fest. Alternativ kannst du beim Hosten die Umgebungsvariable <code>ADMIN_PASSWORD</code> setzen – sie hat Vorrang.</li>
+      <li>Vergessen? Wenn <code>ADMIN_PASSWORD</code> gesetzt ist, dort ändern. Sonst die Datenbank-Datei bzw. den Blob löschen und neu einrichten (Achtung: alle Chats weg).</li>
+      <li>Der API-Key bleibt auf dem Server und wird nie an den Browser geschickt.</li>
+      <li>Chats werden nach der eingestellten Frist (Standard: 90 Tage) automatisch gelöscht.</li>
+      <li>Fotos werden im Browser verkleinert und neu gespeichert – dabei werden GPS-Daten aus dem Foto entfernt.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <span class="tag">Für Eltern</span>
+    <h2>Wenn etwas nicht geht</h2>
+    <ul>
+      <li><strong>„Noch nicht ganz eingerichtet“</strong> → API-Key unter Einstellungen fehlt.</li>
+      <li><strong>„Kein Guthaben“</strong> → beim Anbieter aufladen.</li>
+      <li><strong>Kein Bild-Verständnis</strong> → das gewählte Modell kann keine Fotos lesen; Vision-Modell wählen oder Key eines Anbieters mit Bildern nutzen.</li>
+      <li><strong>Keine Daten nach Neustart</strong> → Speicher prüfen (lokal <code>.data/db.json</code>, auf Netlify Blobs).</li>
+    </ul>
+  </section>
+
+  <p class="muted" style="margin-top:32px;font-size:.85rem">Kiki ist kein Medizin-, Rechts- oder Sicherheitsberater. Bei Gefahr immer einen Erwachsenen oder den Notruf kontaktieren.</p>
+</main>
+</body>
+</html>

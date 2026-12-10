@@ -1,0 +1,29 @@
+{
+  "name": "kidsafe-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kiki – a safe AI chat assistant for one family. Deployable to Netlify.",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "start": "node dev-server.mjs",
+    "smoke": "node test/smoke.mjs",
+    "test:markdown": "node test/markdown.mjs",
+    "test:prompt": "node test/prompt.mjs",
+    "test:prices": "node test/prices.mjs",
+    "test:basic": "node test/basic.mjs",
+    "test:reference": "node test/reference.mjs",
+    "test:assist": "node test/code-assist.mjs",
+    "test:validate": "node test/validate.mjs",
+    "test:debug": "node test/debug.mjs",
+    "test:flashcards": "node test/flashcards.mjs",
+    "test:env": "node test/env-password.mjs",
+    "test": "node test/markdown.mjs && node test/prompt.mjs && node test/prices.mjs && node test/basic.mjs && node test/reference.mjs && node test/code-assist.mjs && node test/validate.mjs && node test/debug.mjs && node test/flashcards.mjs && node test/env-password.mjs && node test/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}

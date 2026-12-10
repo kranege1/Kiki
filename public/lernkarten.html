@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Lernkarten – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="stylesheet" href="/lernkarten.css" />
+</head>
+<body class="kid">
+<div class="fc-wrap">
+  <header class="fc-top">
+    <div class="fc-top-left">
+      <a class="fc-btn small" href="/" title="Zurück zum Chat">← Chat</a>
+      <h1>🃏 Lernkarten</h1>
+    </div>
+    <div class="fc-top-right">
+      <span class="fc-pill" id="childBadge">🦊 Kind</span>
+      <button class="fc-btn small" id="soundToggleBtn" type="button" title="Töne an/aus">🔊 Töne</button>
+      <button class="fc-btn primary small" id="newGroupBtn" type="button">＋ Gruppe</button>
+    </div>
+  </header>
+
+  <div id="statusBanner" class="fc-feedback warn" hidden></div>
+
+  <!-- VIEW 1: Gruppen-Übersicht -->
+  <main id="groupsView">
+    <div class="fc-actions">
+      <button class="fc-btn secondary" id="scanBtn" type="button">📷 Buchseite scannen</button>
+      <button class="fc-btn soft" id="importChatBtn" type="button">💬 Aus letzter KI-Antwort</button>
+      <button class="fc-btn" id="importExternalBtn" type="button">📥 Import (CSV / Anki / Quizlet)</button>
+      <button class="fc-btn" id="exportAllCsvBtn" type="button">📤 Alle als CSV</button>
+      <button class="fc-btn" id="splitMergeBtn" type="button">🔀 Teilen / Zusammenfügen</button>
+    </div>
+
+    <div id="groupsEmpty" class="fc-prompt-card" hidden>
+      <div style="font-size:2.6rem">🦊🃏</div>
+      <h2>Noch keine Vokabel-Gruppen</h2>
+      <p class="muted">Lege eine Gruppe für deinen nächsten Test an, scanne eine Buchseite oder importiere Vokabeln aus Anki, Quizlet oder CSV.</p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">
+        <button class="fc-btn primary" id="emptyNewGroupBtn" type="button">＋ Erste Gruppe anlegen</button>
+        <button class="fc-btn secondary" id="emptyDemoBtn" type="button">✨ Beispiel-Gruppe laden</button>
+      </div>
+    </div>
+
+    <div class="fc-grid" id="groupsGrid"></div>
+  </main>
+
+  <!-- VIEW 2: Gruppen-Details & Karten -->
+  <section id="groupDetailView" hidden>
+    <div class="fc-actions" style="justify-content:space-between">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="fc-btn small" id="backToGroupsBtn" type="button">← Alle Gruppen</button>
+        <h2 id="detailTitle" style="margin:0">Gruppe</h2>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="fc-btn primary" id="detailPracticeBtn" type="button">▶ Jetzt üben</button>
+        <button class="fc-btn small" id="detailEditGroupBtn" type="button">✏️ Bearbeiten</button>
+        <button class="fc-btn small" id="detailExportCsvBtn" type="button">📤 CSV</button>
+        <button class="fc-btn small danger" id="detailDeleteGroupBtn" type="button">🗑️ Löschen</button>
+      </div>
+    </div>
+
+    <div class="fc-actions">
+      <button class="fc-btn secondary small" id="addCardBtn" type="button">＋ Karte hinzufügen</button>
+      <button class="fc-btn soft small" id="detailScanBtn" type="button">📷 Seite in diese Gruppe scannen</button>
+      <button class="fc-btn small" id="detailFetchSynonymsBtn" type="button">🌐 Bedeutungen von Google holen</button>
+      <button class="fc-btn small" id="detailGenerateExamplesBtn" type="button">✨ Beispielsätze ergänzen</button>
+      <button class="fc-btn small" id="detailSplitBtn" type="button">✂️ Gruppe teilen</button>
+      <input class="fc-input" id="cardSearchInput" type="search" placeholder="Vokabel suchen…" style="max-width:220px" />
+    </div>
+
+    <div class="fc-card-list" id="cardList"></div>
+  </section>
+
+  <!-- VIEW 3: Übungs-Setup -->
+  <section id="practiceSetupView" class="fc-stage" hidden>
+    <div class="fc-prompt-card" style="text-align:left">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0" id="setupGroupTitle">Üben</h2>
+        <button class="fc-btn small" id="setupCancelBtn" type="button">← Zurück</button>
+      </div>
+
+      <div class="fc-field">
+        <label for="setupScope">Welche Karten?</label>
+        <select class="fc-select" id="setupScope">
+          <option value="due">Fällige Karten (noch nicht gelernte zuerst)</option>
+          <option value="all">Alle für den Test (Schwierige öfter)</option>
+          <option value="difficult">Nur schwierige Karten (Box 1–2)</option>
+        </select>
+      </div>
+
+      <div class="fc-field">
+        <label for="setupDirection">Richtung</label>
+        <select class="fc-select" id="setupDirection">
+          <option value="de-en">Deutsch → Englisch</option>
+          <option value="en-de">Englisch → Deutsch</option>
+          <option value="mixed">Gemischt (zufällig)</option>
+        </select>
+      </div>
+
+      <div class="fc-field">
+        <label for="setupMode">Abfrage-Art</label>
+        <select class="fc-select" id="setupMode">
+          <option value="choice">4 Auswahlfelder (Multiple Choice)</option>
+          <option value="type">Eintippen</option>
+          <option value="flip">Karteikarte umdrehen (Selbsttest)</option>
+          <option value="mic">Sprechen per Mikrofon 🎤</option>
+          <option value="listen">Hören &amp; Tippen (Diktat) 🔊</option>
+          <option value="scramble">Buchstabensalat 🧩</option>
+          <option value="sentence">Beispielsatz bilden (KI-geprüft) ✍️</option>
+        </select>
+      </div>
+
+      <div class="fc-field">
+        <label for="setupLimit">Karten pro Runde</label>
+        <select class="fc-select" id="setupLimit">
+          <option value="5">5 Karten (kurz)</option>
+          <option value="10" selected>10 Karten (ideal)</option>
+          <option value="20">20 Karten</option>
+          <option value="999">Alle Karten</option>
+        </select>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;margin:10px 0 8px;cursor:pointer">
+        <input type="checkbox" id="setupShowExample" checked />
+        <span>Beispielsatz bei der Antwort einblenden</span>
+      </label>
+
+      <label style="display:flex;align-items:center;gap:8px;margin:0 0 16px;cursor:pointer">
+        <input type="checkbox" id="setupAllowAlts" checked />
+        <span>Andere Bedeutungen zulassen (mit Hinweis auf offizielle Antwort)</span>
+      </label>
+
+      <button class="fc-btn primary" id="startPracticeBtn" type="button" style="width:100%">🚀 Los geht's!</button>
+    </div>
+  </section>
+
+  <!-- VIEW 4: Aktive Übung -->
+  <section id="practiceView" class="fc-stage" hidden>
+    <div class="fc-stage-hud">
+      <button class="fc-btn small" id="quitPracticeBtn" type="button">✕ Beenden</button>
+      <div style="flex:1">
+        <div class="fc-progress-bar"><div class="fc-progress-fill" id="practiceProgressFill" style="width:0%"></div></div>
+      </div>
+      <span class="fc-pill" id="practiceCounter">1 / 10</span>
+      <span class="fc-pill" id="practiceStreak">🔥 0</span>
+    </div>
+
+    <div class="fc-mascot-bar">
+      <span class="fc-mascot-emoji" id="mascotEmoji">🦊</span>
+      <div id="mascotText">Bereit? Du schaffst das!</div>
+    </div>
+
+    <div id="practiceStageBody"></div>
+
+    <div id="practiceFeedback" class="fc-feedback" hidden></div>
+
+    <div id="practiceNextWrap" style="margin-top:14px;text-align:right" hidden>
+      <button class="fc-btn primary" id="practiceNextBtn" type="button">Weiter ➜</button>
+    </div>
+  </section>
+</div>
+
+<!-- Hidden file inputs -->
+<input type="file" id="scanCameraInput" accept="image/*" capture="environment" hidden />
+<input type="file" id="scanLibraryInput" accept="image/*" hidden />
+<input type="file" id="importFileInput" accept=".csv,.txt,.tsv,.json" hidden />
+
+<!-- Modal: Neue/Bearbeiten Gruppe -->
+<div class="overlay" id="groupModal" hidden>
+  <div class="sheet fc-modal">
+    <h2 id="groupModalTitle">Neue Gruppe</h2>
+    <div class="fc-field">
+      <label for="groupNameInput">Name (z. B. Englisch Unit 3 – Schularbeit)</label>
+      <input class="fc-input" id="groupNameInput" type="text" maxlength="60" placeholder="Englisch Unit 3" />
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fc-field">
+        <label for="groupEmojiInput">Icon / Emoji</label>
+        <select class="fc-select" id="groupEmojiInput">
+          <option value="📚">📚 Buch</option>
+          <option value="🇬🇧">🇬🇧 Englisch</option>
+          <option value="✏️">✏️ Test</option>
+          <option value="🦊">🦊 Kiki</option>
+          <option value="⭐">⭐ Stern</option>
+          <option value="🚀">🚀 Rakete</option>
+        </select>
+      </div>
+      <div class="fc-field">
+        <label for="groupExamInput">Test-/Schularbeit-Datum (optional)</label>
+        <input class="fc-input" id="groupExamInput" type="date" />
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
+      <button class="fc-btn primary" id="saveGroupBtn" type="button">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Karte hinzufügen/bearbeiten -->
+<div class="overlay" id="cardModal" hidden>
+  <div class="sheet fc-modal">
+    <h2 id="cardModalTitle">Neue Lernkarte</h2>
+    <div class="fc-field">
+      <label for="cardDeInput">Deutsch</label>
+      <input class="fc-input" id="cardDeInput" type="text" placeholder="z. B. der Apfel" />
+    </div>
+    <div class="fc-field">
+      <label for="cardEnInput">Englisch</label>
+      <input class="fc-input" id="cardEnInput" type="text" placeholder="z. B. apple" />
+    </div>
+    <div class="fc-field">
+      <label for="cardExEnInput">Beispielsatz Englisch (optional)</label>
+      <input class="fc-input" id="cardExEnInput" type="text" placeholder="I eat an apple every day." />
+    </div>
+    <div class="fc-field">
+      <label for="cardExDeInput">Beispielsatz Deutsch (optional)</label>
+      <input class="fc-input" id="cardExDeInput" type="text" placeholder="Ich esse jeden Tag einen Apfel." />
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
+      <button class="fc-btn small soft" id="generateCardExampleBtn" type="button">✨ Beispielsatz erstellen (KI / Google)</button>
+      <button class="fc-btn small soft" id="fetchCardSynonymsBtn" type="button">🌐 Weitere Bedeutungen von Google Translate holen</button>
+      <span id="cardSynonymsStatus" class="muted" style="font-size:.82rem"></span>
+    </div>
+    <div class="fc-field">
+      <label for="cardAltDeInput">Weitere deutsche Bedeutungen (kommagetrennt)</label>
+      <input class="fc-input" id="cardAltDeInput" type="text" placeholder="z. B. furchtbar, grauenhaft" />
+    </div>
+    <div class="fc-field">
+      <label for="cardAltEnInput">Weitere englische Bedeutungen (kommagetrennt)</label>
+      <input class="fc-input" id="cardAltEnInput" type="text" placeholder="z. B. terrible, dreadful" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
+      <button class="fc-btn primary" id="saveCardBtn" type="button">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Buchseite scannen -->
+<div class="overlay" id="scanModal" hidden>
+  <div class="sheet fc-modal" id="scanDropZone">
+    <h2>📷 Buchseite scannen</h2>
+    <p class="muted">Wähle ein Foto, füge es per <strong>Cmd+V</strong> ein oder ziehe die Bilddatei einfach hierher (Drag &amp; Drop).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+      <button class="fc-btn secondary" id="pickCameraBtn" type="button">📸 Kamera</button>
+      <button class="fc-btn" id="pickLibraryBtn" type="button">🖼️ Foto aus Galerie</button>
+      <button class="fc-btn" id="pickClipboardBtn" type="button">📋 Aus der Zwischenablage</button>
+    </div>
+    <input class="fc-input" id="scanPasteBox" type="text" readonly placeholder="Oder hier klicken und Cmd+V drücken (für iPhone-Zwischenablage)…" style="margin-bottom:8px;text-align:center;cursor:pointer" />
+    <div id="scanStatus" class="muted"></div>
+  </div>
+</div>
+
+<!-- Modal: Import-Vorschau (für Scan, KI-Antwort, CSV, Anki/Quizlet) -->
+<div class="overlay" id="importModal" hidden>
+  <div class="sheet fc-modal">
+    <h2 id="importModalTitle">📥 Vokabeln importieren</h2>
+    <div id="importSourceControls">
+      <p class="muted">Lade eine <strong>CSV-Datei</strong>, einen <strong>Anki-Export (.txt/.tsv)</strong> oder füge Vokabeln aus <strong>Quizlet / Listen</strong> ein (z. B. <code>apple - Apfel</code> oder Tab-getrennt).</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="fc-btn small" id="chooseImportFileBtn" type="button">📄 Datei wählen (.csv / .txt / .json)</button>
+      </div>
+      <div class="fc-field">
+        <label for="importTextArea">Oder Text hier einfügen:</label>
+        <textarea class="fc-textarea" id="importTextArea" rows="4" placeholder="apple	Apfel	I eat an apple.&#10;dog - Hund"></textarea>
+      </div>
+      <button class="fc-btn small" id="parseImportTextBtn" type="button">🔍 Text einlesen</button>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <div id="importPreviewCount" class="muted" style="font-size:0.9rem"></div>
+      <button class="fc-btn small" id="swapImportColsBtn" type="button">⇄ DE / EN tauschen</button>
+    </div>
+
+    <div class="fc-field" style="margin-top:12px">
+      <label for="importTargetGroup">Ziel-Gruppe</label>
+      <select class="fc-select" id="importTargetGroup"></select>
+    </div>
+    <div class="fc-field" id="importNewGroupWrap" hidden>
+      <label for="importNewGroupName">Name der neuen Gruppe</label>
+      <input class="fc-input" id="importNewGroupName" type="text" placeholder="z. B. Englisch Unit 4" />
+    </div>
+
+    <div class="fc-preview-list" id="importPreviewList"></div>
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
+      <button class="fc-btn primary" id="confirmImportBtn" type="button" disabled>Ausgewählte speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Teilen / Zusammenfügen -->
+<div class="overlay" id="splitMergeModal" hidden>
+  <div class="sheet fc-modal">
+    <h2>🔀 Gruppen teilen oder zusammenfügen</h2>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button class="fc-btn small primary" id="tabSplitBtn" type="button">✂️ Gruppe teilen</button>
+      <button class="fc-btn small" id="tabMergeBtn" type="button">🔗 Gruppen zusammenfügen</button>
+    </div>
+
+    <div id="splitPane">
+      <div class="fc-field">
+        <label for="splitSourceSelect">Welche Gruppe teilen?</label>
+        <select class="fc-select" id="splitSourceSelect"></select>
+      </div>
+      <div class="fc-field">
+        <label for="splitModeSelect">Wie teilen?</label>
+        <select class="fc-select" id="splitModeSelect">
+          <option value="2">In 2 gleich große Teile</option>
+          <option value="3">In 3 gleich große Teile</option>
+          <option value="4">In 4 gleich große Teile</option>
+          <option value="difficulty">Nach Lernstand (Noch üben vs. Sicher)</option>
+        </select>
+      </div>
+      <button class="fc-btn primary" id="runSplitBtn" type="button">✂️ Jetzt teilen</button>
+    </div>
+
+    <div id="mergePane" hidden>
+      <div class="fc-field">
+        <label>Welche Gruppen zusammenfügen?</label>
+        <div id="mergeChecklist" style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto"></div>
+      </div>
+      <div class="fc-field">
+        <label for="mergeTargetName">Name der neuen Gesamt-Gruppe</label>
+        <input class="fc-input" id="mergeTargetName" type="text" placeholder="z. B. Große Schularbeit Unit 1–3" />
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <input type="checkbox" id="mergeDedupeCheck" checked />
+        <span>Doppelte Vokabeln automatisch überspringen</span>
+      </label>
+      <button class="fc-btn primary" id="runMergeBtn" type="button">🔗 Jetzt zusammenfügen</button>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:14px">
+      <button class="fc-btn" data-close="1" type="button">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<div class="fc-confetti" id="confettiLayer" hidden></div>
+
+<script type="module" src="/lernkarten.js"></script>
+</body>
+</html>

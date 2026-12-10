@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { renderMarkdown } from '../public/markdown.js';
+
+const table = `Gerne! Hier ist das kleine Einmaleins:
+
+| × | 1 | 2 | 3 |
+|---|--:|:-:|:--|
+| 1 | 1 | 2 | 3 |
+| 2 | 2 | 4 | 6 |
+
+Viel Spaß!`;
+
+const html = renderMarkdown(table);
+assert.ok(html.includes('<div class="table-wrap"><table>'), 'table wrapper rendered');
+assert.ok(html.includes('<thead>'), 'thead rendered');
+assert.ok(html.includes('<th'), 'header cells rendered');
+assert.ok(!html.includes('|---'), 'separator row not printed');
+assert.ok(!html.includes('| × |'), 'raw pipes not printed');
+assert.ok(html.includes('text-align:right'), 'right alignment parsed');
+assert.ok(html.includes('text-align:center'), 'center alignment parsed');
+assert.ok(html.includes('<td'), 'body cells rendered');
+assert.ok(html.includes('<p>Gerne!'), 'paragraph before table kept');
+assert.ok(html.includes('Viel Spaß'), 'paragraph after table kept');
+
+// no leading pipe (GFM allows it)
+const noLead = renderMarkdown('a | b\n--- | ---\n1 | 2');
+assert.ok(noLead.includes('<table>'), 'table without leading pipes works');
+
+// inline formatting and escaping still fine
+const inlineHtml = renderMarkdown('**fett** und *kursiv* mit `code` <script>');
+assert.ok(inlineHtml.includes('<strong>fett</strong>'));
+assert.ok(inlineHtml.includes('<em>kursiv</em>'));
+assert.ok(inlineHtml.includes('<code>code</code>'));
+assert.ok(inlineHtml.includes('&lt;script&gt;'), 'html is escaped');
+
+// lists and headings
+const lists = renderMarkdown('- eins\n- zwei\n\n1. erster\n2. zweiter\n\n## Titel');
+assert.ok(lists.includes('<ul><li>eins</li><li>zwei</li></ul>'));
+assert.ok(lists.includes('<ol><li>erster</li>'));
+assert.ok(lists.includes('<strong>Titel</strong>'));
+
+// pipes inside a code fence are not parsed as a table
+const fence = renderMarkdown('```\na | b\n--- | ---\n1 | 2\n```');
+assert.ok(!fence.includes('<table>'), 'code fence is not a table');
+
+// a lone pipe line without separator is just text
+const lone = renderMarkdown('| nur | text |');
+assert.ok(!lone.includes('<table>'));
+
+console.log('markdown: 15 assertions passed');
