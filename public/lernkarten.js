@@ -29,6 +29,7 @@ const CHAT_IMPORT_KEY = 'ks_flashcards_chat_import';
 
 const state = {
   child: { id: 'default', name: 'Kind', avatar: '🦊' },
+  visionLabel: 'KI-Modell',
   soundEnabled: localStorage.getItem(SOUND_KEY) !== 'off',
   data: { groups: [], cards: [], stats: { rounds: 0, stars: 0 } },
   activeGroupId: null,
@@ -304,6 +305,9 @@ async function boot() {
       const match = bootData.children?.find((c) => c.id === savedId) || bootData.children?.[0];
       if (match) {
         state.child = match;
+      }
+      if (bootData.provider?.visionLabel) {
+        state.visionLabel = bootData.provider.visionLabel;
       }
     }
   } catch {}
@@ -592,23 +596,52 @@ async function compressImage(file) {
 }
 
 function openScanModal() {
-  $('#scanStatus').textContent = '';
+  $('#scanStatus').textContent = state.visionLabel ? `Aktives Scan-Modell: ${state.visionLabel}` : '';
+  $('#scanProgressWrap').hidden = true;
+  $('#scanProgressFill').style.width = '0%';
+  $('#scanPctLabel').textContent = '0%';
   $('#scanModal').hidden = false;
   setTimeout(() => $('#scanPasteBox')?.focus(), 50);
 }
 
 async function handleScanFile(file) {
   if (!file) return;
-  $('#scanStatus').textContent = '⏳ Foto wird verkleinert und von Kiki gelesen…';
+  const wrap = $('#scanProgressWrap');
+  const fill = $('#scanProgressFill');
+  const pctEl = $('#scanPctLabel');
+  const aiEl = $('#scanAiLabel');
+  const setProg = (pct, msg) => {
+    fill.style.width = `${pct}%`;
+    pctEl.textContent = `${pct}%`;
+    if (msg !== undefined) $('#scanStatus').textContent = msg;
+  };
+
+  wrap.hidden = false;
+  aiEl.textContent = `🤖 KI: ${state.visionLabel || 'Vision-Modell'}`;
+  setProg(15, '⏳ Foto wird verkleinert und vorbereitet…');
+
+  let pct = 25;
+  let timer = null;
   try {
     const dataUrl = await compressImage(file);
+    setProg(35, `⏳ ${state.visionLabel || 'KI'} liest Vokabeln & Beispielsätze aus…`);
+    pct = 35;
+    timer = setInterval(() => {
+      if (pct < 90) {
+        pct += Math.max(1, Math.round((92 - pct) / 6));
+        setProg(pct);
+      }
+    }, 450);
+
     const res = await fetch('/api/flashcards/scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ childId: state.child.id, image: dataUrl }),
     });
+    clearInterval(timer);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      wrap.hidden = true;
       const statusEl = $('#scanStatus');
       statusEl.innerHTML = '';
       if (data.code === 'vision_unsupported') {
@@ -640,14 +673,22 @@ async function handleScanFile(file) {
       }
       return;
     }
-    closeAllModals();
-    openImportPreview(data.items || [], {
-      title: '📷 Gescannte Vokabeln prüfen',
-      showSourceControls: false,
-      defaultGroupName: 'Buchseite Scan',
-      emptyNote: data.rawNote || '',
-    });
+    if (data.provider && data.model) {
+      aiEl.textContent = `🤖 KI: ${data.provider} (${data.model})`;
+    }
+    setProg(100, '✅ Fertig!');
+    setTimeout(() => {
+      closeAllModals();
+      openImportPreview(data.items || [], {
+        title: `📷 Gescannte Vokabeln (${data.model || state.visionLabel})`,
+        showSourceControls: false,
+        defaultGroupName: 'Buchseite Scan',
+        emptyNote: data.rawNote || '',
+      });
+    }, 220);
   } catch (err) {
+    if (timer) clearInterval(timer);
+    wrap.hidden = true;
     $('#scanStatus').textContent = 'Fehler beim Scannen: ' + err.message;
   }
 }
@@ -693,6 +734,7 @@ async function openChatImport() {
   if (!items.length) {
     items = parseExternalVocabText(text);
   }
+  items = await autoTranslateMissingItems(items);
 
   openImportPreview(items, {
     title: '💬 Vokabeln aus KI-Antwort',
@@ -700,6 +742,23 @@ async function openChatImport() {
     rawText: text,
     defaultGroupName: 'Kiki Chat Vokabeln',
   });
+}
+
+async function autoTranslateMissingItems(items) {
+  const needs = items.some((x) => !x.de || !x.en || x.de.toLowerCase() === x.en.toLowerCase());
+  if (!needs) return items;
+  try {
+    const res = await fetch('/api/flashcards/translate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ childId: state.child.id, items }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.items)) return data.items;
+    }
+  } catch {}
+  return items;
 }
 
 function openImportPreview(items = [], { title = '📥 Vokabeln importieren', showSourceControls = true, rawText = '', defaultGroupName = 'Importierte Vokabeln', emptyNote = '' } = {}) {
@@ -736,6 +795,11 @@ function openImportPreview(items = [], { title = '📥 Vokabeln importieren', sh
   $('#importModal').hidden = false;
 }
 
+function updateConfirmImportState() {
+  $('#confirmImportBtn').disabled =
+    state.importItems.filter((x) => x.checked && (x.de || x.en)).length === 0;
+}
+
 function renderImportPreviewList(emptyNote = '') {
   const list = $('#importPreviewList');
   list.innerHTML = '';
@@ -745,7 +809,17 @@ function renderImportPreviewList(emptyNote = '') {
     : emptyNote
       ? `Keine Vokabeln erkannt (KI-Antwort: ${emptyNote})`
       : 'Noch keine Vokabeln erkannt.';
-  $('#confirmImportBtn').disabled = items.filter((x) => x.checked && x.de && x.en).length === 0;
+  updateConfirmImportState();
+
+  if (!items.length) return;
+  const header = el('div', 'fc-preview-item');
+  header.style.background = 'transparent';
+  header.style.border = 'none';
+  header.style.padding = '2px 8px';
+  header.style.fontWeight = '700';
+  header.style.fontSize = '0.85rem';
+  header.append(el('span', '', ''), el('span', '', '🇩🇪 Deutsch'), el('span', '', '🇬🇧 Englisch'));
+  list.append(header);
 
   items.forEach((item, idx) => {
     const row = el('div', 'fc-preview-item');
@@ -754,38 +828,44 @@ function renderImportPreviewList(emptyNote = '') {
     cb.checked = item.checked;
     cb.onchange = () => {
       item.checked = cb.checked;
-      $('#confirmImportBtn').disabled = items.filter((x) => x.checked && x.de && x.en).length === 0;
+      updateConfirmImportState();
     };
 
     const inDe = el('input', 'fc-input');
     inDe.value = item.de;
     inDe.placeholder = 'Deutsch';
-    inDe.oninput = () => (item.de = inDe.value.trim());
+    inDe.oninput = () => {
+      item.de = inDe.value.trim();
+      updateConfirmImportState();
+    };
 
     const inEn = el('input', 'fc-input');
     inEn.value = item.en;
     inEn.placeholder = 'Englisch';
-    inEn.oninput = () => (item.en = inEn.value.trim());
+    inEn.oninput = () => {
+      item.en = inEn.value.trim();
+      updateConfirmImportState();
+    };
 
     const exWrap = el('div', 'fc-preview-item-ex');
-    const inExEn = el('input', 'fc-input');
-    inExEn.value = item.exampleEn;
-    inExEn.placeholder = 'Beispielsatz (EN)';
-    inExEn.oninput = () => (item.exampleEn = inExEn.value.trim());
-
     const inExDe = el('input', 'fc-input');
     inExDe.value = item.exampleDe;
     inExDe.placeholder = 'Beispielsatz (DE)';
     inExDe.oninput = () => (item.exampleDe = inExDe.value.trim());
 
-    exWrap.append(inExEn, inExDe);
+    const inExEn = el('input', 'fc-input');
+    inExEn.value = item.exampleEn;
+    inExEn.placeholder = 'Beispielsatz (EN)';
+    inExEn.oninput = () => (item.exampleEn = inExEn.value.trim());
+
+    exWrap.append(inExDe, inExEn);
     row.append(cb, inDe, inEn, exWrap);
     list.append(row);
   });
 }
 
 function confirmImport() {
-  const selected = state.importItems.filter((x) => x.checked && x.de && x.en);
+  const selected = state.importItems.filter((x) => x.checked && (x.de || x.en));
   if (!selected.length) return;
 
   let targetGroupId = $('#importTargetGroup').value;
@@ -796,6 +876,7 @@ function confirmImport() {
     targetGroupId = g.id;
   }
 
+  const addedIds = [];
   for (const item of selected) {
     let gid = targetGroupId;
     if (item.group && $('#importTargetGroup').value === '__new__' && selected.some((x) => x.group)) {
@@ -806,20 +887,87 @@ function confirmImport() {
       }
       gid = existing.id;
     }
-    state.data.cards.push(createCard({
+    const card = createCard({
       groupId: gid,
       de: item.de,
       en: item.en,
       exampleDe: item.exampleDe,
       exampleEn: item.exampleEn,
-    }));
+    });
+    state.data.cards.push(card);
+    addedIds.push(card.id);
   }
 
   saveLocalData();
   closeAllModals();
-  showBanner(`${selected.length} Vokabeln gespeichert! 🎉`, false);
+  showBanner(`${selected.length} Vokabeln gespeichert! 🌐 Google Translate prüft im Hintergrund…`, false);
   if (state.activeGroupId && !$('#groupDetailView').hidden) renderCardList();
   else renderGroups();
+
+  runBackgroundGoogleEnrich(addedIds);
+}
+
+async function runBackgroundGoogleEnrich(cardIds) {
+  if (!cardIds.length) return;
+  let changed = false;
+
+  // 1. Translate any missing or identical (apple <-> apple) cards
+  const targets = state.data.cards.filter((c) => cardIds.includes(c.id));
+  const missing = targets.filter((c) => !c.de || !c.en || c.de.toLowerCase() === c.en.toLowerCase());
+  if (missing.length) {
+    try {
+      const res = await fetch('/api/flashcards/translate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          childId: state.child.id,
+          items: missing.map((c) => ({ id: c.id, de: c.de, en: c.en })),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        for (const tr of data.items || []) {
+          const card = state.data.cards.find((c) => c.id === tr.id);
+          if (card) {
+            if (tr.de && tr.de !== card.de) { card.de = tr.de; changed = true; }
+            if (tr.en && tr.en !== card.en) { card.en = tr.en; changed = true; }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Fetch Google Translate alternative meanings in small parallel batches
+  const needSyns = targets.filter((c) => c.de && c.en && !(c.altDe?.length || c.altEn?.length));
+  for (let i = 0; i < needSyns.length; i += 4) {
+    const batch = needSyns.slice(i, i + 4);
+    await Promise.all(
+      batch.map(async (c) => {
+        try {
+          const res = await fetch('/api/flashcards/synonyms', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.altDe?.length || data.altEn?.length) {
+              c.altDe = data.altDe || [];
+              c.altEn = data.altEn || [];
+              changed = true;
+            }
+          }
+        } catch {}
+      })
+    );
+  }
+
+  if (changed) {
+    saveLocalData();
+    if (state.activeGroupId && !$('#groupDetailView').hidden) renderCardList();
+    else if (!$('#groupsView').hidden) renderGroups();
+    showBanner('🌐 Google Translate hat Übersetzungen & Bedeutungen im Hintergrund ergänzt.', false);
+  }
 }
 
 function downloadCsv(groupId = null) {
@@ -1434,6 +1582,42 @@ function bindEvents() {
     }
   };
 
+  $('#detailTranslateMissingBtn').onclick = async () => {
+    const btn = $('#detailTranslateMissingBtn');
+    const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
+    const todo = groupCards.filter((c) => !c.de || !c.en || c.de.toLowerCase() === c.en.toLowerCase());
+    if (!todo.length) {
+      return showBanner('Alle Karten dieser Gruppe haben bereits eine Übersetzung!', false);
+    }
+    btn.disabled = true;
+    btn.textContent = `⏳ Übersetze ${todo.length}…`;
+    try {
+      const res = await fetch('/api/flashcards/translate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ childId: state.child.id, items: todo.map((c) => ({ id: c.id, de: c.de, en: c.en })) }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        for (const tr of data.items || []) {
+          const target = state.data.cards.find((c) => c.id === tr.id);
+          if (target) {
+            if (tr.de) target.de = tr.de;
+            if (tr.en) target.en = tr.en;
+          }
+        }
+        saveLocalData();
+        renderCardList();
+        showBanner(`${todo.length} Karten mit Google Translate übersetzt! 🌐`, false);
+      }
+    } catch {
+      showBanner('Fehler beim Übersetzen.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🌐 Fehlende übersetzen';
+    }
+  };
+
   $('#detailGenerateExamplesBtn').onclick = async () => {
     const btn = $('#detailGenerateExamplesBtn');
     const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
@@ -1614,14 +1798,25 @@ function bindEvents() {
       } catch {}
     }
     $('#importTextArea').value = text;
-    const items = file.name.endsWith('.csv') ? parseCsvFlashcards(text) : parseExternalVocabText(text);
+    const parsed = file.name.endsWith('.csv') ? parseCsvFlashcards(text) : parseExternalVocabText(text);
+    const items = await autoTranslateMissingItems(parsed);
     state.importItems = items.map((x) => ({ checked: true, de: x.de, en: x.en, exampleDe: x.exampleDe || '', exampleEn: x.exampleEn || '', group: x.group || '' }));
     renderImportPreviewList();
   };
-  $('#parseImportTextBtn').onclick = () => {
+  $('#parseImportTextBtn').onclick = async () => {
     const raw = $('#importTextArea').value;
-    const items = raw.includes(';') && raw.toLowerCase().includes('group') ? parseCsvFlashcards(raw) : parseExternalVocabText(raw);
+    const parsed = raw.includes(';') && raw.toLowerCase().includes('group') ? parseCsvFlashcards(raw) : parseExternalVocabText(raw);
+    const items = await autoTranslateMissingItems(parsed);
     state.importItems = items.map((x) => ({ checked: true, de: x.de, en: x.en, exampleDe: x.exampleDe || '', exampleEn: x.exampleEn || '', group: x.group || '' }));
+    renderImportPreviewList();
+  };
+  $('#cleanImportNumsBtn').onclick = () => {
+    const stripNum = (s) => String(s || '').replace(/\s+(?:p\.\s*)?\d+(?:\s*[,;]\s*(?:p\.\s*)?\d+)*$/gi, '').replace(/\s+\d+(?=[,;])/g, '').trim();
+    state.importItems = state.importItems.map((x) => ({
+      ...x,
+      de: stripNum(x.de),
+      en: stripNum(x.en),
+    }));
     renderImportPreviewList();
   };
   $('#swapImportColsBtn').onclick = () => {
@@ -1695,9 +1890,11 @@ function bindEvents() {
     };
   });
 
-  // Keyboard shortcuts during practice
+  // Keyboard shortcuts during practice (disabled while any modal is open)
   document.addEventListener('keydown', (e) => {
     if ($('#practiceView').hidden || !state.practice) return;
+    const modalOpen = [...document.querySelectorAll('.overlay')].some((o) => !o.hidden);
+    if (modalOpen) return;
     if (e.key === 'Enter' && state.practice.answered) {
       e.preventDefault();
       $('#practiceNextBtn').click();

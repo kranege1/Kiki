@@ -562,6 +562,11 @@ export function parseExternalVocabText(rawText) {
           exampleDe: fourth,
         });
       }
+    } else if (stripped && stripped.length <= 80 && !stripped.startsWith('|')) {
+      const single = stripHtmlAndSound(stripped);
+      if (single) {
+        items.push({ en: single, de: '', exampleEn: '', exampleDe: '' });
+      }
     }
   }
 

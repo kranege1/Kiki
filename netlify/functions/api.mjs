@@ -652,18 +652,33 @@ async function runProviderText(db, store, caller, { systemPrompt, userPrompt, im
     });
   }
 
-  return { text, usage, provider: used.kind };
+  return { text, usage, provider: used.kind, model: used.model };
 }
 
-function normalizeExtractedItems(items) {
+function stripBookRefNumbers(str) {
+  return String(str || '')
+    .replace(/\s+(?:p\.\s*)?\d+(?:\s*[,;]\s*(?:p\.\s*)?\d+)*$/gi, '')
+    .replace(/\s+\d+(?=[,;])/g, '')
+    .trim();
+}
+
+function normalizeExtractedItems(items, { stripNumbers = false } = {}) {
   if (!Array.isArray(items)) return [];
   return items
-    .map((item) => ({
-      de: String(item?.de || '').trim().slice(0, 200),
-      en: String(item?.en || '').trim().slice(0, 200),
-      exampleDe: String(item?.exampleDe || item?.example_de || '').trim().slice(0, 400),
-      exampleEn: String(item?.exampleEn || item?.example_en || '').trim().slice(0, 400),
-    }))
+    .map((item) => {
+      let de = String(item?.de || '').trim().slice(0, 200);
+      let en = String(item?.en || '').trim().slice(0, 200);
+      if (stripNumbers) {
+        de = stripBookRefNumbers(de);
+        en = stripBookRefNumbers(en);
+      }
+      return {
+        de,
+        en,
+        exampleDe: String(item?.exampleDe || item?.example_de || '').trim().slice(0, 400),
+        exampleEn: String(item?.exampleEn || item?.example_en || '').trim().slice(0, 400),
+      };
+    })
     .filter((item) => item.de && item.en)
     .slice(0, 120);
 }
@@ -698,13 +713,29 @@ Antworte ausschließlich mit validem JSON in genau diesem Format:
   }
 
   const parsed = extractJsonObject(res.text);
-  const items = normalizeExtractedItems(parsed?.items);
+  let items = normalizeExtractedItems(parsed?.items, { stripNumbers: true });
+
+  // Fill missing or identical translations (e.g. "apple" <-> "apple") via Google Translate
+  if (items.length) {
+    items = await Promise.all(
+      items.map(async (item) => {
+        if ((!item.de || item.de.toLowerCase() === item.en.toLowerCase()) && item.en) {
+          const tr = await fetchGoogleTranslateSynonyms(item.en, 'en', 'de').catch(() => []);
+          if (tr[0]) return { ...item, de: tr[0] };
+        }
+        return item;
+      })
+    );
+  }
+
   if (!items.length) {
     console.warn('[flashcards/scan] 0 items parsed. Raw output:', String(res.text || '').slice(0, 400));
   }
   return json({
     items,
     rawCount: items.length,
+    provider: res.provider,
+    model: res.model,
     rawNote: items.length ? undefined : String(res.text || '').slice(0, 220),
   });
 }
@@ -734,7 +765,7 @@ Antworte ausschließlich mit validem JSON:
   }
 
   const parsed = extractJsonObject(res.text);
-  const items = normalizeExtractedItems(parsed?.items);
+  const items = normalizeExtractedItems(parsed?.items, { stripNumbers: true });
   return json({ items });
 }
 
@@ -881,6 +912,29 @@ async function handleFlashcardSynonyms(req, db) {
   }
 }
 
+async function handleFlashcardTranslate(req, db) {
+  const body = await req.json().catch(() => ({}));
+  const auth = authorizeFlashcardCaller(req, db, body);
+  if (auth.error) return auth.error;
+
+  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 120) : [];
+  const items = await Promise.all(
+    rawItems.map(async (it) => {
+      let de = String(it?.de || '').trim();
+      let en = String(it?.en || '').trim();
+      if (en && (!de || de.toLowerCase() === en.toLowerCase())) {
+        const tr = await fetchGoogleTranslateSynonyms(en, 'en', 'de').catch(() => []);
+        if (tr[0]) de = tr[0];
+      } else if (de && !en) {
+        const tr = await fetchGoogleTranslateSynonyms(de, 'de', 'en').catch(() => []);
+        if (tr[0]) en = tr[0];
+      }
+      return { ...it, de, en };
+    })
+  );
+  return json({ items });
+}
+
 async function handleFlashcardExample(req, db, store) {
   const body = await req.json().catch(() => ({}));
   const auth = authorizeFlashcardCaller(req, db, body);
@@ -960,6 +1014,17 @@ async function handle(req) {
     // An admin session must NOT unlock a child here, otherwise the lock never
     // appears when a parent tests the kid app while logged into /admin.
     const session = childSession(req, db);
+    const visionCandidate = [db.settings.primary, db.settings.fallback]
+      .filter(Boolean)
+      .map((k) => {
+        if (k === 'mock') return { kind: 'mock', label: 'Übungsmodus', model: 'mock', vision: false, hasKey: true };
+        const cfg = providerConfig(db.settings, k);
+        return { kind: k, ...cfg };
+      })
+      .find((p) => p.vision && (p.hasKey || p.kind === 'local'));
+    const visionLabel = visionCandidate
+      ? `${visionCandidate.label || visionCandidate.kind} (${visionCandidate.model})`
+      : `${info.kind} (${info.model || 'nicht eingerichtet'})`;
     return json({
       setupComplete: passwordConfigured(db),
       children: db.children
@@ -973,7 +1038,7 @@ async function handle(req) {
           ),
         })),
       killSwitch: db.settings.killSwitch,
-      provider: { kind: info.kind, model: info.model, vision: info.vision, configured: info.configured },
+      provider: { kind: info.kind, model: info.model, vision: info.vision, configured: info.configured, visionLabel },
       storage: store.driver?.kind,
     });
   }
@@ -1059,6 +1124,7 @@ async function handle(req) {
   if (path === '/flashcards/check-sentence' && method === 'POST') return handleFlashcardCheckSentence(req, db, store);
   if (path === '/flashcards/synonyms' && method === 'POST') return handleFlashcardSynonyms(req, db);
   if (path === '/flashcards/example' && method === 'POST') return handleFlashcardExample(req, db, store);
+  if (path === '/flashcards/translate' && method === 'POST') return handleFlashcardTranslate(req, db);
 
   /* ---------- admin auth ---------- */
   if (path === '/child-login' && method === 'POST') {

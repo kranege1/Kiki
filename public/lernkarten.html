@@ -68,6 +68,7 @@
       <button class="fc-btn secondary small" id="addCardBtn" type="button">＋ Karte hinzufügen</button>
       <button class="fc-btn soft small" id="detailScanBtn" type="button">📷 Seite in diese Gruppe scannen</button>
       <button class="fc-btn small" id="detailFetchSynonymsBtn" type="button">🌐 Bedeutungen von Google holen</button>
+      <button class="fc-btn small" id="detailTranslateMissingBtn" type="button">🌐 Fehlende übersetzen</button>
       <button class="fc-btn small" id="detailGenerateExamplesBtn" type="button">✨ Beispielsätze ergänzen</button>
       <button class="fc-btn small" id="detailSplitBtn" type="button">✂️ Gruppe teilen</button>
       <input class="fc-input" id="cardSearchInput" type="search" placeholder="Vokabel suchen…" style="max-width:220px" />
@@ -253,6 +254,13 @@
       <button class="fc-btn" id="pickClipboardBtn" type="button">📋 Aus der Zwischenablage</button>
     </div>
     <input class="fc-input" id="scanPasteBox" type="text" readonly placeholder="Oder hier klicken und Cmd+V drücken (für iPhone-Zwischenablage)…" style="margin-bottom:8px;text-align:center;cursor:pointer" />
+    <div id="scanProgressWrap" hidden style="margin:10px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:.85rem;margin-bottom:5px">
+        <span id="scanAiLabel" style="font-weight:600">🤖 KI: …</span>
+        <span id="scanPctLabel" class="muted">0%</span>
+      </div>
+      <div class="fc-progress-bar"><div class="fc-progress-fill" id="scanProgressFill" style="width:0%"></div></div>
+    </div>
     <div id="scanStatus" class="muted"></div>
   </div>
 </div>
@@ -275,7 +283,10 @@
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
       <div id="importPreviewCount" class="muted" style="font-size:0.9rem"></div>
-      <button class="fc-btn small" id="swapImportColsBtn" type="button">⇄ DE / EN tauschen</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="fc-btn small" id="cleanImportNumsBtn" type="button" title="Seitenzahlen / Lektionsnummern entfernen">🧹 Zahlen entfernen</button>
+        <button class="fc-btn small" id="swapImportColsBtn" type="button">⇄ DE / EN tauschen</button>
+      </div>
     </div>
 
     <div class="fc-field" style="margin-top:12px">
