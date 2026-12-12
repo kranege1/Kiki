@@ -88,21 +88,84 @@ function highlightReadingWord(idx) {
   }
 }
 
+let cachedVoices = [];
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const loadVoices = () => {
+    cachedVoices = window.speechSynthesis.getVoices() || [];
+    if (typeof populateVoiceSelect === 'function') populateVoiceSelect();
+  };
+  loadVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
+
+const GEMINI_VOICES = [
+  { id: 'Leda', label: '✨ Gemini: Leda (lebendig)' },
+  { id: 'Aoede', label: '✨ Gemini: Aoede (natürlich)' },
+  { id: 'Zephyr', label: '✨ Gemini: Zephyr (klar)' },
+  { id: 'Puck', label: '✨ Gemini: Puck (fröhlich)' },
+  { id: 'Kore', label: '✨ Gemini: Kore (deutlich)' },
+  { id: 'Fenrir', label: '✨ Gemini: Fenrir (energiegeladen)' },
+  { id: 'Charon', label: '✨ Gemini: Charon (ruhig)' },
+  { id: 'Sulafat', label: '✨ Gemini: Sulafat (warm)' },
+];
+
+function populateVoiceSelect() {
+  const sel = $('#ttsVoiceSelect');
+  if (!sel) return;
+  const saved = localStorage.getItem('ra_tts_voice') || 'browser';
+  const item = getActiveText();
+  const prefix = (item?.lang || 'de-DE').slice(0, 2).toLowerCase();
+  const voices = cachedVoices.length ? cachedVoices : (window.speechSynthesis?.getVoices?.() || []);
+  const sysMatching = voices
+    .filter((v) => String(v.lang || '').toLowerCase().startsWith(prefix))
+    .slice(0, 10);
+  sel.innerHTML = [
+    `<option value="browser">🔊 System-Stimme (automatisch)</option>`,
+    ...GEMINI_VOICES.map((g) => `<option value="gemini:${g.id}">${g.label}</option>`),
+    ...sysMatching.map((v) => `<option value="sys:${esc(v.name)}">🗣️ ${esc(v.name)}</option>`),
+  ].join('');
+  if ([...sel.options].some((o) => o.value === saved)) sel.value = saved;
+}
+
 function stopSpeaking() {
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
+  if (state.geminiAudio) {
+    try {
+      state.geminiAudio.pause();
+      URL.revokeObjectURL(state.geminiAudio.src);
+    } catch {}
+    state.geminiAudio = null;
+  }
+  state.geminiAbort?.abort();
+  state.geminiAbort = null;
   clearReadingHighlight();
   setReadAllButton(false);
 }
 
 function pickBestVoice(lang = 'de-DE') {
   if (!('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
+  const selVal = $('#ttsVoiceSelect')?.value || '';
+  const voices = cachedVoices.length ? cachedVoices : (window.speechSynthesis.getVoices() || []);
+  if (selVal.startsWith('sys:')) {
+    const exact = voices.find((v) => v.name === selVal.slice(4));
+    if (exact) return exact;
+  }
   const prefix = lang.slice(0, 2).toLowerCase();
   const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-  const preferred = matching.find((v) => /anna|helena|petra|markus|yannick|premium|enhanced|natural|google/i.test(v.name));
-  return preferred || matching[0] || null;
+  if (!matching.length) return null;
+  const score = (v) => {
+    const n = String(v.name || '').toLowerCase();
+    let s = 0;
+    if (/(premium|enhanced|natural|neural|siri|online)/.test(n)) s += 100;
+    if (n.includes('google')) s += 70;
+    if (/anna|helena|petra|katja|amala|conrad|markus/.test(n)) s += 45;
+    if (!v.localService) s += 20;
+    return s;
+  };
+  matching.sort((a, b) => score(b) - score(a));
+  return matching[0];
 }
 
 function speakText(text, { lang = 'de-DE', rate = 0.9, onEnd = null } = {}) {
@@ -225,6 +288,7 @@ function getActiveText() {
 function loadActiveTextIntoReader() {
   stopStuckTimer();
   stopSpeaking();
+  if (state.listening) stopListening();
   const item = getActiveText();
   if (!item) {
     $('#readerBox').innerHTML = '<p class="muted">Noch keine Texte vorhanden. Füge unter „Eigene Texte“ einen hinzu.</p>';
@@ -284,17 +348,10 @@ function updateFocusVisibility(targetIdx = state.currentIndex) {
   );
   if (bar) {
     bar.hidden = false;
-    const pills = blocks
-      .map(
-        (_, i) =>
-          `<button type="button" class="ra-focus-btn ${i === activeIdx ? 'active' : ''}" data-jump-block="${i}">${i + 1}</button>`
-      )
-      .join('');
     bar.innerHTML = `
-      <button type="button" class="ra-focus-btn" data-jump-block="${activeIdx - 1}" ${activeIdx <= 0 ? 'disabled' : ''} aria-label="Vorheriger Abschnitt">◀</button>
+      <button type="button" class="ra-focus-btn" data-jump-block="${activeIdx - 1}" ${activeIdx <= 0 ? 'disabled' : ''} aria-label="Vorheriger Abschnitt">&lt;</button>
       <span>Abschnitt ${activeIdx + 1} von ${blocks.length}</span>
-      <span class="ra-focus-pills">${pills}</span>
-      <button type="button" class="ra-focus-btn" data-jump-block="${activeIdx + 1}" ${activeIdx >= blocks.length - 1 ? 'disabled' : ''} aria-label="Nächster Abschnitt">▶</button>
+      <button type="button" class="ra-focus-btn" data-jump-block="${activeIdx + 1}" ${activeIdx >= blocks.length - 1 ? 'disabled' : ''} aria-label="Nächster Abschnitt">&gt;</button>
     `;
   }
   for (const el of document.querySelectorAll('.ra-block')) {
@@ -660,6 +717,7 @@ function renderRewards() {
 function renderAll() {
   updateStatsUI();
   renderTextSelectors();
+  populateVoiceSelect();
   renderBadges();
   renderRewards();
   loadActiveTextIntoReader();
@@ -785,6 +843,99 @@ function speakAllWithHighlight(lang = 'de-DE', rate = 0.9) {
   }
 }
 
+async function speakBlocksWithGemini(voiceName) {
+  if (!state.child || !state.tokens.length) {
+    setReadAllButton(false);
+    return;
+  }
+  const blocks = state.focusBlocks?.length ? state.focusBlocks : [{ start: 0, end: state.tokens.length - 1 }];
+  let bIdx = Math.max(
+    0,
+    blocks.findIndex((b) => state.currentIndex >= b.start && state.currentIndex <= b.end)
+  );
+  const btn = $('#readAllBtn');
+  const controller = new AbortController();
+  state.geminiAbort = controller;
+
+  try {
+    while (state.readingAll && bIdx < blocks.length) {
+      const blk = blocks[bIdx];
+      const sliceTokens = state.tokens.slice(blk.start, blk.end + 1);
+      const text = sliceTokens.map((t) => t.display).join(' ');
+      if (btn) btn.textContent = '⏳ Gemini lädt…';
+      highlightReadingWord(blk.start);
+
+      const res = await fetch('/api/readalong/tts', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ childId: state.child.id, text, voice: voiceName }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.audioBase64) {
+        $('#readStatus').textContent = data.error || 'Gemini TTS fehlgeschlagen.';
+        break;
+      }
+      if (!state.readingAll) break;
+      if (btn) btn.textContent = '⏹ Vorlesen stoppen';
+
+      const bin = atob(data.audioBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: data.mimeType || 'audio/wav' }));
+
+      await new Promise((resolve) => {
+        const audio = new Audio(blobUrl);
+        state.geminiAudio = audio;
+        const totalChars = sliceTokens.reduce((s, t) => s + t.display.length + 1, 0) || 1;
+        let rafId = null;
+
+        const syncHighlight = () => {
+          if (!state.readingAll || state.geminiAudio !== audio) return;
+          if (audio.duration && Number.isFinite(audio.duration)) {
+            const progress = Math.min(0.999, audio.currentTime / audio.duration);
+            const targetChar = progress * totalChars;
+            let acc = 0;
+            let hitIdx = blk.start;
+            for (let i = 0; i < sliceTokens.length; i += 1) {
+              acc += sliceTokens[i].display.length + 1;
+              if (acc >= targetChar) {
+                hitIdx = blk.start + i;
+                break;
+              }
+            }
+            highlightReadingWord(hitIdx);
+          }
+          rafId = requestAnimationFrame(syncHighlight);
+        };
+
+        const finish = () => {
+          cancelAnimationFrame(rafId);
+          URL.revokeObjectURL(blobUrl);
+          if (state.geminiAudio === audio) state.geminiAudio = null;
+          resolve();
+        };
+        audio.onplay = () => { rafId = requestAnimationFrame(syncHighlight); };
+        audio.onended = finish;
+        audio.onerror = finish;
+        audio.play().catch(finish);
+      });
+      bIdx += 1;
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') {
+      $('#readStatus').textContent = 'Gemini Vorlesen unterbrochen.';
+    }
+  } finally {
+    clearReadingHighlight();
+    setReadAllButton(false);
+  }
+}
+
+$('#ttsVoiceSelect')?.addEventListener('change', (e) => {
+  localStorage.setItem('ra_tts_voice', e.target.value);
+});
+
 $('#readAllBtn').addEventListener('click', () => {
   if (state.readingAll) {
     stopSpeaking();
@@ -793,7 +944,12 @@ $('#readAllBtn').addEventListener('click', () => {
   const item = getActiveText();
   if (!item) return;
   setReadAllButton(true);
-  speakAllWithHighlight(item.lang || 'de-DE', 0.9);
+  const voiceChoice = $('#ttsVoiceSelect')?.value || 'browser';
+  if (voiceChoice.startsWith('gemini:')) {
+    speakBlocksWithGemini(voiceChoice.slice(7));
+  } else {
+    speakAllWithHighlight(item.lang || 'de-DE', 0.9);
+  }
 });
 
 window.addEventListener('pagehide', stopSpeaking);

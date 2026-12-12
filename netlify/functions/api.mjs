@@ -1466,6 +1466,78 @@ async function handle(req) {
     return json({ title, content, provider: res.provider });
   }
 
+  if (path === '/readalong/tts' && method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const child = childById(db, body.childId);
+    if (!child) return bad('Profil nicht gefunden.', 404);
+    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
+    const text = String(body.text || '').trim().slice(0, 1500);
+    if (!text) return bad('Kein Text zum Vorlesen übergeben.');
+    const geminiKey = apiKeyFor(db.settings, 'gemini');
+    if (!geminiKey) return bad('Kein Gemini-API-Key hinterlegt.');
+    const voiceName = String(body.voice || 'Leda').replace(/[^a-zA-Z]/g, '') || 'Leda';
+
+    const ttsRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Lies den folgenden Text ruhig, freundlich und deutlich für ein Kind vor:\n\n${text}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
+            },
+          },
+        }),
+      }
+    );
+    if (!ttsRes.ok) {
+      const errTxt = await ttsRes.text().catch(() => '');
+      return json({ error: `Gemini TTS Fehler (${ttsRes.status}): ${errTxt.slice(0, 160)}` }, 502);
+    }
+    const ttsJson = await ttsRes.json().catch(() => ({}));
+    const inline = ttsJson.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    if (!inline?.data) return json({ error: 'Keine Audio-Daten von Gemini erhalten.' }, 502);
+
+    let mimeType = String(inline.mimeType || 'audio/wav');
+    let audioBase64 = inline.data;
+    // Wrap raw PCM (audio/L16) into a standard 44-byte WAV container so all browsers play it cleanly
+    if (/audio\/l16|pcm/i.test(mimeType)) {
+      const rateMatch = mimeType.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const pcmBuf = Buffer.from(inline.data, 'base64');
+      const wavHeader = Buffer.alloc(44);
+      wavHeader.write('RIFF', 0);
+      wavHeader.writeUInt32LE(36 + pcmBuf.length, 4);
+      wavHeader.write('WAVE', 8);
+      wavHeader.write('fmt ', 12);
+      wavHeader.writeUInt32LE(16, 16);
+      wavHeader.writeUInt16LE(1, 20);
+      wavHeader.writeUInt16LE(1, 22);
+      wavHeader.writeUInt32LE(sampleRate, 24);
+      wavHeader.writeUInt32LE(sampleRate * 2, 28);
+      wavHeader.writeUInt16LE(2, 32);
+      wavHeader.writeUInt16LE(16, 34);
+      wavHeader.write('data', 36);
+      wavHeader.writeUInt32LE(pcmBuf.length, 40);
+      audioBase64 = Buffer.concat([wavHeader, pcmBuf]).toString('base64');
+      mimeType = 'audio/wav';
+    }
+    return json({ audioBase64, mimeType, voice: voiceName });
+  }
+
   /* ---------- admin auth ---------- */
   if (path === '/child-login' && method === 'POST') {
     const body = await req.json().catch(() => ({}));
