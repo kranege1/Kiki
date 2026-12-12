@@ -253,18 +253,16 @@ h2 { font-size: 1.2rem; }
 
 /* Math formulas & stacked fractions */
 .math-block {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3em;
+  display: block;
+  text-align: center;
   margin: 10px 0;
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--bg-2);
   border: 1px solid var(--line);
   font-size: 1.15em;
-  line-height: 1.4;
+  line-height: 1.6;
+  overflow-x: auto;
 }
 .math-inline {
   display: inline-flex;
@@ -328,7 +326,14 @@ h2 { font-size: 1.2rem; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+.math-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 .math-tabs {
   display: flex;
@@ -412,9 +417,9 @@ h2 { font-size: 1.2rem; }
 .wf-frac-bar {
   width: 100%;
   min-width: 28px;
-  height: 1.5px;
+  height: 2px;
   background: var(--ink);
-  margin: 2px 0;
+  margin: 4px 0;
 }
 .wf-pow {
   display: inline-flex;
@@ -467,6 +472,11 @@ h2 { font-size: 1.2rem; }
   width: 2px;
   background: var(--accent);
   animation: mathBlink 1s step-end infinite;
+}
+.wf-selected {
+  outline: 2px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
 }
 @keyframes mathBlink {
   50% { opacity: 0; }

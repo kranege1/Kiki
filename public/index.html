@@ -57,14 +57,19 @@
           <button type="button" class="math-tab active" data-math-tab="basic">🧒 Basis</button>
           <button type="button" class="math-tab" data-math-tab="profi">🎓 Profi</button>
         </div>
-        <button type="button" class="btn small ghost" id="mathCloseBtn" aria-label="Schließen">✕</button>
+        <div class="math-head-actions">
+          <button type="button" class="btn small ghost" id="mathExitBtn" title="Aus Bruch / Wurzel heraus">⇥</button>
+          <button type="button" class="btn small ghost" id="mathBackspaceBtn" title="Rückschritt">⌫</button>
+          <button type="button" class="btn small ghost" id="mathClearBtn" title="Alles löschen">🗑️</button>
+          <button type="button" class="btn small ghost" id="mathPreviewBtn" title="Fertige Vorschau anzeigen">👁️ Vorschau</button>
+          <button type="button" class="btn small" id="mathInsertBtn">➜ In Chat</button>
+          <button type="button" class="btn small ghost" id="mathCloseBtn" aria-label="Schließen">✕</button>
+        </div>
       </div>
       <div class="math-builder" id="mathBuilder">
         <div class="wf-canvas" id="mathCanvas" tabindex="0"></div>
-        <button type="button" class="btn small ghost" id="mathBackspaceBtn" title="Rückschritt">⌫</button>
-        <button type="button" class="btn small ghost" id="mathClearBtn" title="Alles löschen">🗑️</button>
-        <button type="button" class="btn small" id="mathInsertBtn">➜ In Chat</button>
       </div>
+      <div class="math-block" id="mathRenderedPreview" hidden style="margin:6px 0 8px"></div>
       <div class="math-keys" id="mathKeysBasic">
         <button type="button" class="math-key" data-tpl="box" title="Text-/Zahlenfeld">□</button>
         <button type="button" class="math-key" data-tpl="frac" title="Bruch">□/□</button>
@@ -93,6 +98,9 @@
         <button type="button" class="math-key" data-tpl="lim" title="Grenzwert">lim</button>
         <button type="button" class="math-key" data-tpl="log" title="Logarithmus">log₁₀(□)</button>
         <button type="button" class="math-key" data-tpl="ln" title="Nat. Logarithmus">ln(□)</button>
+        <button type="button" class="math-key" data-tpl="sin" title="Sinus">sin(□)</button>
+        <button type="button" class="math-key" data-tpl="cos" title="Kosinus">cos(□)</button>
+        <button type="button" class="math-key" data-tpl="tan" title="Tangens">tan(□)</button>
         <button type="button" class="math-key" data-tpl="abs" title="Betrag">|□|</button>
         <button type="button" class="math-key" data-ins=" \pm ">±</button>
         <button type="button" class="math-key" data-ins=" \approx ">≈</button>

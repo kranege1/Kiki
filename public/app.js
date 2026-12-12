@@ -1,5 +1,14 @@
 /* KidSafe — kids' chat client (no framework, no build step) */
 import { renderMarkdown, escapeHtml, inline, renderLatexMath } from '/markdown.js';
+import {
+  boxNode,
+  opNode,
+  createTemplateNode,
+  findParentOfList,
+  insertNodeAtCursor,
+  deleteNodeAt,
+  listToLatex,
+} from '/math-editor-core.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -749,55 +758,37 @@ function bindMathPanel() {
   const panel = $('#mathPanel');
   const canvasEl = $('#mathCanvas');
   const latexEl = $('#mathLatexInput');
+  const previewBox = $('#mathRenderedPreview');
+  const previewBtn = $('#mathPreviewBtn');
   if (!panel || !canvasEl) return;
 
-  const boxNode = (v = '') => ({ type: 'box', value: v });
   let root = [boxNode()];
   let cursor = { list: root, index: 1 };
+  let selected = null;
   let manualLatex = false;
   let pendingFocusBox = null;
 
-  const nodeToLatex = (node) => {
-    if (!node) return '';
-    if (node.type === 'box') return node.value;
-    if (node.type === 'op') return node.latex;
-    if (node.type === 'frac') return `\\frac{${listToLatex(node.num)}}{${listToLatex(node.den)}}`;
-    if (node.type === 'pow') return `${listToLatex(node.base) || 'x'}^{${listToLatex(node.exp)}}`;
-    if (node.type === 'sqrt') return `\\sqrt{${listToLatex(node.body)}}`;
-    if (node.type === 'nroot') return `\\sqrt[${listToLatex(node.deg) || '3'}]{${listToLatex(node.body)}}`;
-    if (node.type === 'sum') return `\\sum_{${listToLatex(node.lo)}}^{${listToLatex(node.hi)}} ${listToLatex(node.body)}`;
-    if (node.type === 'prod') return `\\prod_{${listToLatex(node.lo)}}^{${listToLatex(node.hi)}} ${listToLatex(node.body)}`;
-    if (node.type === 'int') {
-      const lo = listToLatex(node.lo);
-      const hi = listToLatex(node.hi);
-      return lo || hi
-        ? `\\int_{${lo}}^{${hi}} ${listToLatex(node.body)}\\,dx`
-        : `\\int ${listToLatex(node.body)}\\,dx`;
-    }
-    if (node.type === 'lim') return `\\lim_{${listToLatex(node.to) || 'x\\to\\infty'}} ${listToLatex(node.body)}`;
-    if (node.type === 'log') return `\\log_{${listToLatex(node.base) || '10'}}(${listToLatex(node.body)})`;
-    if (node.type === 'ln') return `\\ln(${listToLatex(node.body)})`;
-    if (node.type === 'abs') return `|${listToLatex(node.body)}|`;
-    return '';
+  const exitCurrentGroup = () => {
+    selected = null;
+    const parent = findParentOfList(root, cursor.list);
+    cursor = parent ? { list: parent.list, index: parent.index } : { list: root, index: root.length };
+    renderCanvas();
   };
-
-  const listToLatex = (list) =>
-    (list || [])
-      .map(nodeToLatex)
-      .filter((s) => s !== '')
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
 
   const syncLatexField = () => {
     manualLatex = false;
-    if (latexEl) latexEl.value = listToLatex(root);
+    const latex = listToLatex(root);
+    if (latexEl) latexEl.value = latex;
+    if (previewBox && !previewBox.hidden) {
+      previewBox.innerHTML = renderLatexMath(escapeHtml(latex || ' '));
+    }
   };
 
   const makeGap = (list, index) => {
-    const g = el('span', `wf-gap${cursor.list === list && cursor.index === index ? ' active' : ''}`);
+    const g = el('span', `wf-gap${!selected && cursor.list === list && cursor.index === index ? ' active' : ''}`);
     g.onclick = (e) => {
       e.stopPropagation();
+      selected = null;
       cursor = { list, index };
       renderCanvas();
     };
@@ -822,9 +813,11 @@ function bindMathPanel() {
         inp.style.width = `${Math.max(28, inp.value.length * 10 + 14)}px`;
       };
       resize();
+      inp.onclick = (e) => e.stopPropagation();
       inp.onfocus = () => {
+        selected = null;
         cursor = { list: parentList, index: idxInParent + 1 };
-        canvasEl.querySelectorAll('.wf-gap.active').forEach((g) => g.classList.remove('active'));
+        canvasEl.querySelectorAll('.wf-gap.active, .wf-selected').forEach((g) => g.classList.remove('active', 'wf-selected'));
       };
       inp.oninput = () => {
         node.value = inp.value;
@@ -832,11 +825,28 @@ function bindMathPanel() {
         syncLatexField();
       };
       inp.onkeydown = (e) => {
-        if (e.key === 'Backspace' && inp.value === '' && parentList.length > 1) {
+        if (e.key === 'Backspace' && inp.value === '') {
+          if (parentList.length > 1) {
+            e.preventDefault();
+            parentList.splice(idxInParent, 1);
+            cursor = { list: parentList, index: Math.max(0, idxInParent) };
+            renderCanvas();
+          } else if (parentList !== root) {
+            e.preventDefault();
+            const parent = findParentOfList(root, parentList);
+            if (parent) {
+              selected = { list: parent.list, index: parent.parentIndex };
+              cursor = { list: parent.list, index: parent.index };
+              renderCanvas();
+              canvasEl.focus();
+            }
+          }
+        } else if (e.key === 'ArrowRight' && inp.selectionStart === inp.value.length && idxInParent === parentList.length - 1) {
           e.preventDefault();
-          parentList.splice(idxInParent, 1);
-          cursor = { list: parentList, index: Math.max(0, idxInParent) };
-          renderCanvas();
+          exitCurrentGroup();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          exitCurrentGroup();
         } else if (e.key === 'Enter') {
           e.preventDefault();
           $('#mathInsertBtn').click();
@@ -850,14 +860,33 @@ function bindMathPanel() {
     }
 
     if (node.type === 'op') {
-      const sp = el('span', 'wf-op', node.label);
+      const isSel = selected && selected.list === parentList && selected.index === idxInParent;
+      const sp = el('span', `wf-op${isSel ? ' wf-selected' : ''}`, node.label);
       sp.onclick = (e) => {
         e.stopPropagation();
+        selected = { list: parentList, index: idxInParent };
         cursor = { list: parentList, index: idxInParent + 1 };
         renderCanvas();
+        canvasEl.focus();
       };
       return sp;
     }
+
+    const markSelectable = (wrap, triggerEl) => {
+      if (selected && selected.list === parentList && selected.index === idxInParent) {
+        wrap.classList.add('wf-selected');
+      }
+      triggerEl.title = 'Klicken zum Markieren (dann ⌫ zum Löschen)';
+      triggerEl.style.cursor = 'pointer';
+      triggerEl.onclick = (e) => {
+        e.stopPropagation();
+        selected = { list: parentList, index: idxInParent };
+        cursor = { list: parentList, index: idxInParent + 1 };
+        renderCanvas();
+        canvasEl.focus();
+      };
+      return wrap;
+    };
 
     if (node.type === 'frac') {
       const w = el('span', 'wf-frac');
@@ -865,15 +894,18 @@ function bindMathPanel() {
       const bar = el('span', 'wf-frac-bar');
       const bot = el('span', 'wf-frac-row'); bot.append(renderList(node.den));
       w.append(top, bar, bot);
-      return w;
+      return markSelectable(w, bar);
     }
 
     if (node.type === 'pow') {
       const w = el('span', 'wf-pow');
       const b = el('span', ''); b.append(renderList(node.base));
+      const hat = el('span', 'wf-op', '^');
+      hat.style.fontSize = '0.7em';
+      hat.style.opacity = '0.5';
       const s = el('span', 'wf-sup'); s.append(renderList(node.exp));
-      w.append(b, s);
-      return w;
+      w.append(b, hat, s);
+      return markSelectable(w, hat);
     }
 
     if (node.type === 'sqrt' || node.type === 'nroot') {
@@ -885,40 +917,45 @@ function bindMathPanel() {
       const rad = el('span', 'math-rad', '√');
       const body = el('span', 'wf-sqrt-body'); body.append(renderList(node.body));
       w.append(rad, body);
-      return w;
+      return markSelectable(w, rad);
     }
 
     const w = el('span', 'wf-struct');
     if (node.type === 'sum' || node.type === 'prod' || node.type === 'int') {
       const sym = node.type === 'sum' ? '∑' : node.type === 'prod' ? '∏' : '∫';
+      const symEl = el('span', 'wf-op', sym);
       const lo = el('span', 'wf-sub'); lo.append(renderList(node.lo));
       const hi = el('span', 'wf-sup'); hi.append(renderList(node.hi));
       const body = el('span', ''); body.append(renderList(node.body));
-      w.append(el('span', 'wf-op', sym), lo, hi, body);
+      w.append(symEl, lo, hi, body);
       if (node.type === 'int') w.append(el('span', 'wf-op', 'dx'));
-      return w;
+      return markSelectable(w, symEl);
     }
     if (node.type === 'lim') {
+      const symEl = el('span', 'wf-op', 'lim');
       const to = el('span', 'wf-sub'); to.append(renderList(node.to));
       const body = el('span', ''); body.append(renderList(node.body));
-      w.append(el('span', 'wf-op', 'lim'), to, body);
-      return w;
+      w.append(symEl, to, body);
+      return markSelectable(w, symEl);
     }
     if (node.type === 'log') {
+      const symEl = el('span', 'wf-op', 'log');
       const base = el('span', 'wf-sub'); base.append(renderList(node.base));
       const body = el('span', ''); body.append(renderList(node.body));
-      w.append(el('span', 'wf-op', 'log'), base, el('span', 'wf-op', '('), body, el('span', 'wf-op', ')'));
-      return w;
+      w.append(symEl, base, el('span', 'wf-op', '('), body, el('span', 'wf-op', ')'));
+      return markSelectable(w, symEl);
     }
-    if (node.type === 'ln') {
+    if (node.type === 'ln' || node.type === 'sin' || node.type === 'cos' || node.type === 'tan') {
+      const symEl = el('span', 'wf-op', `${node.type}(`);
       const body = el('span', ''); body.append(renderList(node.body));
-      w.append(el('span', 'wf-op', 'ln('), body, el('span', 'wf-op', ')'));
-      return w;
+      w.append(symEl, body, el('span', 'wf-op', ')'));
+      return markSelectable(w, symEl);
     }
     if (node.type === 'abs') {
+      const symEl = el('span', 'wf-op', '|');
       const body = el('span', ''); body.append(renderList(node.body));
-      w.append(el('span', 'wf-op', '|'), body, el('span', 'wf-op', '|'));
-      return w;
+      w.append(symEl, body, el('span', 'wf-op', '|'));
+      return markSelectable(w, symEl);
     }
     return w;
   };
@@ -929,55 +966,16 @@ function bindMathPanel() {
     syncLatexField();
   };
 
-  const insertNodeAtCursor = (node, focusTarget = null) => {
-    // If cursor is right after an empty placeholder box at root, replace that empty box
-    if (
-      cursor.list.length === 1 &&
-      cursor.list[0].type === 'box' &&
-      cursor.list[0].value === '' &&
-      node.type !== 'box'
-    ) {
-      cursor.list.splice(0, 1, node);
-      cursor.index = 1;
+  const placeNode = (node, focusTarget = null) => {
+    if (selected) {
+      selected.list.splice(selected.index, 1, node);
+      cursor = { list: selected.list, index: selected.index + 1 };
+      selected = null;
     } else {
-      cursor.list.splice(cursor.index, 0, node);
-      cursor.index += 1;
+      cursor = insertNodeAtCursor(cursor, node);
     }
     pendingFocusBox = focusTarget;
     renderCanvas();
-  };
-
-  const insertTemplate = (tpl) => {
-    if (tpl === 'box') {
-      const b = boxNode();
-      insertNodeAtCursor(b, b);
-      return;
-    }
-    if (tpl === 'frac') {
-      const a = boxNode(); const b = boxNode();
-      insertNodeAtCursor({ type: 'frac', num: [a], den: [b] }, a);
-    } else if (tpl === 'pow') {
-      const a = boxNode(); const b = boxNode();
-      insertNodeAtCursor({ type: 'pow', base: [a], exp: [b] }, a);
-    } else if (tpl === 'sqrt') {
-      const a = boxNode();
-      insertNodeAtCursor({ type: 'sqrt', body: [a] }, a);
-    } else if (tpl === 'nroot') {
-      const d = boxNode(); const a = boxNode();
-      insertNodeAtCursor({ type: 'nroot', deg: [d], body: [a] }, d);
-    } else if (tpl === 'sum' || tpl === 'prod' || tpl === 'int') {
-      const lo = boxNode(); const hi = boxNode(); const body = boxNode();
-      insertNodeAtCursor({ type: tpl, lo: [lo], hi: [hi], body: [body] }, body);
-    } else if (tpl === 'lim') {
-      const to = boxNode('x→∞'); const body = boxNode();
-      insertNodeAtCursor({ type: 'lim', to: [to], body: [body] }, body);
-    } else if (tpl === 'log') {
-      const base = boxNode('10'); const body = boxNode();
-      insertNodeAtCursor({ type: 'log', base: [base], body: [body] }, body);
-    } else if (tpl === 'ln' || tpl === 'abs') {
-      const body = boxNode();
-      insertNodeAtCursor({ type: tpl, body: [body] }, body);
-    }
   };
 
   const insertIntoChat = (snippet) => {
@@ -1011,31 +1009,58 @@ function bindMathPanel() {
   });
 
   panel.querySelectorAll('[data-tpl]').forEach((btn) => {
-    btn.onclick = () => insertTemplate(btn.dataset.tpl);
+    btn.onclick = () => {
+      const res = createTemplateNode(btn.dataset.tpl);
+      if (res) placeNode(res.node, res.focus);
+    };
   });
 
   panel.querySelectorAll('[data-ins]').forEach((btn) => {
     btn.onclick = () => {
-      insertNodeAtCursor({ type: 'op', latex: btn.dataset.ins.trim(), label: btn.textContent.trim() });
+      placeNode(opNode(btn.dataset.ins.trim(), btn.textContent.trim()));
     };
   });
 
-  $('#mathBackspaceBtn').onclick = () => {
-    if (cursor.index > 0) {
-      cursor.list.splice(cursor.index - 1, 1);
-      cursor.index -= 1;
-      if (!root.length) {
-        root = [boxNode()];
-        cursor = { list: root, index: 1 };
-      }
+  const deleteSelectedOrBefore = () => {
+    const res = deleteNodeAt(root, selected, cursor);
+    cursor = res.cursor;
+    selected = res.selected;
+    pendingFocusBox = res.focus;
+    renderCanvas();
+  };
+
+  canvasEl.onclick = (e) => {
+    if (e.target === canvasEl) {
+      selected = null;
+      cursor = { list: root, index: root.length };
       renderCanvas();
     }
   };
+  canvasEl.onkeydown = (e) => {
+    if (e.target === canvasEl && (e.key === 'Backspace' || e.key === 'Delete')) {
+      e.preventDefault();
+      deleteSelectedOrBefore();
+    }
+  };
+
+  $('#mathExitBtn').onclick = exitCurrentGroup;
+  $('#mathBackspaceBtn').onclick = deleteSelectedOrBefore;
+
+  if (previewBtn && previewBox) {
+    previewBtn.onclick = () => {
+      previewBox.hidden = !previewBox.hidden;
+      if (!previewBox.hidden) {
+        const latex = manualLatex && latexEl ? latexEl.value.trim() : listToLatex(root);
+        previewBox.innerHTML = renderLatexMath(escapeHtml(latex || ' '));
+      }
+    };
+  }
 
   $('#mathClearBtn').onclick = () => {
     const b = boxNode();
     root = [b];
     cursor = { list: root, index: 1 };
+    selected = null;
     pendingFocusBox = b;
     renderCanvas();
   };
@@ -1043,6 +1068,9 @@ function bindMathPanel() {
   if (latexEl) {
     latexEl.oninput = () => {
       manualLatex = true;
+      if (previewBox && !previewBox.hidden) {
+        previewBox.innerHTML = renderLatexMath(escapeHtml(latexEl.value.trim() || ' '));
+      }
     };
     latexEl.onkeydown = (e) => {
       if (e.key === 'Enter') {
@@ -1058,6 +1086,7 @@ function bindMathPanel() {
     const b = boxNode();
     root = [b];
     cursor = { list: root, index: 1 };
+    selected = null;
     renderCanvas();
   };
 }

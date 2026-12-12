@@ -57,5 +57,13 @@ assert.ok(mathHtml.includes('$10.'), 'standalone currency $10 not treated as mat
 const profiHtml = renderMarkdown('$$\\sqrt[3]{8} = 2$$ und $\\sum_{i=1}^{n} i$');
 assert.ok(profiHtml.includes('<sup>3</sup><span class="math-rad">√</span>'), 'nth root rendered');
 assert.ok(profiHtml.includes('∑') && profiHtml.includes('<sub>i=1</sub>'), 'sum with bounds rendered');
+const commaHtml = renderMarkdown('$6{,}5574$');
+assert.ok(commaHtml.includes('6,5574') && !commaHtml.includes('{,}'), 'German LaTeX decimal comma {,} rendered as ,');
+const singleDigitHtml = renderMarkdown('ergibt $8$?');
+assert.ok(singleDigitHtml.includes('class="math-inline">8</span>?'), 'single-digit $8$ rendered as math');
+const leftRightHtml = renderMarkdown('$\\left(\\frac{7}{6}\\right)$');
+assert.ok(!leftRightHtml.includes('≤ft') && leftRightHtml.includes('( <span') || !leftRightHtml.includes('≤ft'), '\\left not mangled into ≤ft');
+const unitHtml = renderMarkdown('$50\\% + 3\\,\\mathrm{cm}$');
+assert.ok(unitHtml.includes('50%') && unitHtml.includes('cm') && !unitHtml.includes('\\mathrm'), '\\% and \\mathrm rendered cleanly');
 
 console.log('markdown: 19 assertions passed');

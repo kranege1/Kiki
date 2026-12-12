@@ -59,8 +59,13 @@ export function renderLatexMath(expr) {
     s = s.slice(0, idx) + html + s.slice(inner.end);
   }
 
-  // \text{...}
-  s = s.replace(/\\text\s*\{([^}]*)\}/g, '<span class="math-text">$1</span>');
+  // \text{...}, \mathrm{...}, \mathbf{...}, and German decimal comma {,}
+  s = s
+    .replace(/\{,\}/g, ',')
+    .replace(/\{\.\}/g, '.')
+    .replace(/\\\\/g, '<br>')
+    .replace(/\\%/g, '%')
+    .replace(/\\(?:text|mathrm|mathbf|textit|operatorname)\s*\{([^}]*)\}/g, '<span class="math-text">$1</span>');
 
   // Common LaTeX symbols
   const symbols = {
@@ -84,6 +89,13 @@ export function renderLatexMath(expr) {
     '\\lim': 'lim',
     '\\log': 'log',
     '\\ln': 'ln',
+    '\\sin': 'sin',
+    '\\cos': 'cos',
+    '\\tan': 'tan',
+    '\\cot': 'cot',
+    '\\arcsin': 'arcsin',
+    '\\arccos': 'arccos',
+    '\\arctan': 'arctan',
     '\\det': 'det',
     '\\land': '∧',
     '\\lor': '∨',
@@ -110,10 +122,14 @@ export function renderLatexMath(expr) {
     '\\;': ' ',
     '\\left': '',
     '\\right': '',
+    '\\bigl': '',
+    '\\bigr': '',
+    '\\Bigl': '',
+    '\\Bigr': '',
+    '\\big': '',
+    '\\Big': '',
   };
-  for (const [cmd, rep] of Object.entries(symbols)) {
-    s = s.split(cmd).join(rep);
-  }
+  s = s.replace(/\\([a-zA-Z]+|[,;])/g, (full) => (full in symbols ? symbols[full] : full));
 
   // Superscripts & subscripts: ^{2} / ^2, _{1} / _1
   s = s
@@ -138,7 +154,7 @@ export function inline(s) {
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => hold(`<span class="math-inline">${renderLatexMath(m)}</span>`))
-    .replace(/(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$0-9])\$(?!\d)/g, (_, pre, m) =>
+    .replace(/(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$])\$(?!\d)/g, (_, pre, m) =>
       `${pre}${hold(`<span class="math-inline">${renderLatexMath(m)}</span>`)}`
     );
 

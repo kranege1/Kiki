@@ -17,8 +17,9 @@
     "test:validate": "node test/validate.mjs",
     "test:debug": "node test/debug.mjs",
     "test:flashcards": "node test/flashcards.mjs",
+    "test:math": "node test/math-editor.mjs",
     "test:env": "node test/env-password.mjs",
-    "test": "node test/markdown.mjs && node test/prompt.mjs && node test/prices.mjs && node test/basic.mjs && node test/reference.mjs && node test/code-assist.mjs && node test/validate.mjs && node test/debug.mjs && node test/flashcards.mjs && node test/env-password.mjs && node test/smoke.mjs"
+    "test": "node test/markdown.mjs && node test/prompt.mjs && node test/prices.mjs && node test/basic.mjs && node test/reference.mjs && node test/code-assist.mjs && node test/validate.mjs && node test/debug.mjs && node test/flashcards.mjs && node test/math-editor.mjs && node test/env-password.mjs && node test/smoke.mjs"
   },
   "engines": {
     "node": ">=20"
