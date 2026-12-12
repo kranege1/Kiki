@@ -45,16 +45,17 @@ export function renderLatexMath(expr) {
     s = s.slice(0, idx) + html + s.slice(den.end);
   }
 
-  // \sqrt{x}
+  // \sqrt[n]{x} and \sqrt{x}
   guard = 0;
-  while (/\\sqrt\s*\{/.test(s) && guard++ < 20) {
-    const m = s.match(/\\sqrt\s*\{/);
+  while (/\\sqrt\s*(?:\[[^\]]+\]\s*)?\{/.test(s) && guard++ < 20) {
+    const m = s.match(/\\sqrt\s*(?:\[([^\]]+)\]\s*)?\{/);
     if (!m) break;
     const idx = m.index;
+    const deg = m[1] ? `<sup>${renderLatexMath(m[1])}</sup>` : '';
     const braceIdx = idx + m[0].length - 1;
     const inner = readBraced(s, braceIdx);
     if (!inner) break;
-    const html = `<span class="math-sqrt-wrap"><span class="math-rad">√</span><span class="math-sqrt">${renderLatexMath(inner.content)}</span></span>`;
+    const html = `<span class="math-sqrt-wrap">${deg}<span class="math-rad">√</span><span class="math-sqrt">${renderLatexMath(inner.content)}</span></span>`;
     s = s.slice(0, idx) + html + s.slice(inner.end);
   }
 
@@ -77,11 +78,26 @@ export function renderLatexMath(expr) {
     '\\approx': '≈',
     '\\equiv': '≡',
     '\\infty': '∞',
+    '\\sum': '∑',
+    '\\prod': '∏',
+    '\\int': '∫',
+    '\\lim': 'lim',
+    '\\log': 'log',
+    '\\ln': 'ln',
+    '\\det': 'det',
+    '\\land': '∧',
+    '\\lor': '∨',
+    '\\notin': '∉',
+    '\\in': '∈',
+    '\\subset': '⊂',
+    '\\forall': '∀',
+    '\\exists': '∃',
     '\\pi': 'π',
     '\\alpha': 'α',
     '\\beta': 'β',
     '\\gamma': 'γ',
     '\\delta': 'δ',
+    '\\Delta': 'Δ',
     '\\degree': '°',
     '\\circ': '°',
     '\\rightarrow': '→',

@@ -305,7 +305,7 @@ async function handleChat(req) {
 
   const fullDb = await store.read();
   const conv = fullDb.conversations.find((c) => c.id === conversation.id);
-  const history = buildHistory({ messages: conv.messages.slice(0, -1) });
+  const history = conv ? buildHistory({ messages: conv.messages.slice(0, -1) }) : [];
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -329,7 +329,8 @@ async function handleChat(req) {
       let usedMessages = null;
       let lastErr = null;
       try {
-        for (const provider of chain) {
+        const activeChain = images.length > 0 && visionAvailable ? chain.filter((p) => p.vision) : chain;
+        for (const provider of activeChain) {
           const messages = toProviderMessages(
             buildSystemPrompt(fullDb.settings, child, provider.kind),
             history,

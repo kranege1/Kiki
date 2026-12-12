@@ -54,4 +54,8 @@ assert.ok(mathHtml.includes('class="math-frac"') && mathHtml.includes('class="ma
 assert.ok(mathHtml.includes('class="math-sqrt"'), 'square root rendered');
 assert.ok(mathHtml.includes('$10.'), 'standalone currency $10 not treated as math');
 
+const profiHtml = renderMarkdown('$$\\sqrt[3]{8} = 2$$ und $\\sum_{i=1}^{n} i$');
+assert.ok(profiHtml.includes('<sup>3</sup><span class="math-rad">√</span>'), 'nth root rendered');
+assert.ok(profiHtml.includes('∑') && profiHtml.includes('<sub>i=1</sub>'), 'sum with bounds rendered');
+
 console.log('markdown: 19 assertions passed');

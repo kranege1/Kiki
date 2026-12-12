@@ -51,8 +51,70 @@
 
   <div class="composer-wrap">
     <div class="thumbs" id="thumbs" hidden></div>
+    <div class="math-panel" id="mathPanel" hidden>
+      <div class="math-panel-head">
+        <div class="math-tabs">
+          <button type="button" class="math-tab active" data-math-tab="basic">🧒 Basis</button>
+          <button type="button" class="math-tab" data-math-tab="profi">🎓 Profi</button>
+        </div>
+        <button type="button" class="btn small ghost" id="mathCloseBtn" aria-label="Schließen">✕</button>
+      </div>
+      <div class="math-builder" id="mathBuilder">
+        <div class="math-slots" id="mathSlots"></div>
+        <button type="button" class="btn small ghost" id="mathAddPartBtn" title="Baustein zur Formel hinzufügen">＋ Baustein</button>
+        <div class="math-preview" id="mathPreview"></div>
+        <button type="button" class="btn small ghost" id="mathBackspaceBtn" title="Letztes Teil löschen">⌫</button>
+        <button type="button" class="btn small ghost" id="mathClearBtn" title="Formel leeren">🗑️</button>
+        <button type="button" class="btn small" id="mathInsertBtn">➜ In Chat</button>
+      </div>
+      <div class="math-keys" id="mathKeysBasic">
+        <button type="button" class="math-key tpl" data-tpl="frac" title="Bruch">□/□</button>
+        <button type="button" class="math-key tpl" data-tpl="pow" title="Hochzahl">□ⁿ</button>
+        <button type="button" class="math-key tpl" data-tpl="sqrt" title="Wurzel">√□</button>
+        <button type="button" class="math-key" data-ins="+">+</button>
+        <button type="button" class="math-key" data-ins="-">−</button>
+        <button type="button" class="math-key" data-ins=" \cdot ">·</button>
+        <button type="button" class="math-key" data-ins=" \div ">÷</button>
+        <button type="button" class="math-key" data-ins="=">=</button>
+        <button type="button" class="math-key" data-ins="(">(</button>
+        <button type="button" class="math-key" data-ins=")">)</button>
+        <button type="button" class="math-key" data-ins="<">&lt;</button>
+        <button type="button" class="math-key" data-ins=" \leq ">≤</button>
+        <button type="button" class="math-key" data-ins=" \geq ">≥</button>
+        <button type="button" class="math-key" data-ins=">">&gt;</button>
+        <button type="button" class="math-key" data-ins=" \neq ">≠</button>
+        <button type="button" class="math-key" data-ins=" \pi ">π</button>
+        <button type="button" class="math-key" data-ins="^\circ">°</button>
+      </div>
+      <div class="math-keys" id="mathKeysProfi" hidden>
+        <button type="button" class="math-key tpl" data-tpl="nroot" title="n-te Wurzel">ⁿ√□</button>
+        <button type="button" class="math-key tpl" data-tpl="sum" title="Summe">∑□</button>
+        <button type="button" class="math-key tpl" data-tpl="prod" title="Produkt">∏□</button>
+        <button type="button" class="math-key tpl" data-tpl="int" title="Integral">∫□dx</button>
+        <button type="button" class="math-key tpl" data-tpl="lim" title="Grenzwert">lim</button>
+        <button type="button" class="math-key tpl" data-tpl="log" title="Logarithmus">log₁₀(□)</button>
+        <button type="button" class="math-key tpl" data-tpl="ln" title="Nat. Logarithmus">ln(□)</button>
+        <button type="button" class="math-key tpl" data-tpl="abs" title="Betrag">|□|</button>
+        <button type="button" class="math-key" data-ins=" \pm ">±</button>
+        <button type="button" class="math-key" data-ins=" \approx ">≈</button>
+        <button type="button" class="math-key" data-ins=" \infty ">∞</button>
+        <button type="button" class="math-key" data-ins=" \land ">∧</button>
+        <button type="button" class="math-key" data-ins=" \lor ">∨</button>
+        <button type="button" class="math-key" data-ins=" \in ">∈</button>
+        <button type="button" class="math-key" data-ins=" \rightarrow ">→</button>
+        <button type="button" class="math-key" data-ins=" \alpha ">α</button>
+        <button type="button" class="math-key" data-ins=" \beta ">β</button>
+        <button type="button" class="math-key" data-ins=" \Delta ">Δ</button>
+        <button type="button" class="math-key" data-ins="!">!</button>
+      </div>
+      <div class="math-latex-row">
+        <span class="muted">LaTeX:</span>
+        <input type="text" class="math-latex-input" id="mathLatexInput" placeholder="z. B. \frac{1}{4} + \sqrt{9}" spellcheck="false" autocomplete="off" />
+      </div>
+    </div>
     <form class="composer" id="composer">
       <button type="button" class="round" id="cameraBtn" title="Foto schicken" aria-label="Foto schicken">＋</button>
+      <button type="button" class="round ghost" id="mathBtn" title="Formel-Editor" aria-label="Formel-Editor">½</button>
       <textarea id="input" rows="1" placeholder="Schreib oder frag mich…" autocomplete="off"></textarea>
       <button type="button" class="round ghost" id="micBtn" title="Sprechen" aria-label="Sprechen">🎤</button>
       <button type="submit" class="send" id="sendBtn" title="Senden" aria-label="Senden">➜</button>

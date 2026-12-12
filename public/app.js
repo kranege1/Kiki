@@ -1,5 +1,5 @@
 /* KidSafe — kids' chat client (no framework, no build step) */
-import { renderMarkdown, escapeHtml } from '/markdown.js';
+import { renderMarkdown, escapeHtml, inline, renderLatexMath } from '/markdown.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -139,7 +139,7 @@ function addMessage(role, text, { images = [], animate = true } = {}) {
     wrap.append(av);
   }
   const bubble = el('div', 'bubble');
-  bubble.innerHTML = role === 'assistant' ? renderMarkdown(text) : `<p>${escapeHtml(text)}</p>`;
+  bubble.innerHTML = role === 'assistant' ? renderMarkdown(text) : `<p>${inline(escapeHtml(text))}</p>`;
   if (images.length) {
     const row = el('div', 'thumbs-inline');
     for (const src of images) {
@@ -741,6 +741,333 @@ function bind() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') heartbeat();
   });
+
+  bindMathPanel();
+}
+
+function bindMathPanel() {
+  const panel = $('#mathPanel');
+  const slotsEl = $('#mathSlots');
+  const previewEl = $('#mathPreview');
+  const latexEl = $('#mathLatexInput');
+  if (!panel || !slotsEl) return;
+
+  let currentTpl = 'frac';
+  let exprParts = [];
+  let cursorIndex = 0;
+  let slotInputs = [];
+  let manualLatex = false;
+
+  const TEMPLATES = {
+    frac: {
+      build: ([a, b]) => `\\frac{${a || '1'}}{${b || '2'}}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slot-frac');
+        const a = el('input', 'math-slot-input');
+        a.placeholder = 'Zähler';
+        const bar = el('div', 'math-slot-bar');
+        const b = el('input', 'math-slot-input');
+        b.placeholder = 'Nenner';
+        a.oninput = b.oninput = update;
+        wrap.append(a, bar, b);
+        return { wrap, inputs: [a, b] };
+      },
+    },
+    pow: {
+      build: ([a, b]) => `${a || 'x'}^{${b || '2'}}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Basis';
+        const b = el('input', 'math-slot-input'); b.placeholder = 'Hoch';
+        a.oninput = b.oninput = update;
+        wrap.append(a, el('span', '', '^'), b);
+        return { wrap, inputs: [a, b] };
+      },
+    },
+    sqrt: {
+      build: ([a]) => `\\sqrt{${a || '9'}}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Zahl';
+        a.oninput = update;
+        wrap.append(el('span', '', '√'), a);
+        return { wrap, inputs: [a] };
+      },
+    },
+    nroot: {
+      build: ([n, a]) => `\\sqrt[${n || '3'}]{${a || '8'}}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const n = el('input', 'math-slot-input'); n.placeholder = 'n'; n.style.width = '44px';
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Zahl';
+        n.oninput = a.oninput = update;
+        wrap.append(n, el('span', '', '√'), a);
+        return { wrap, inputs: [n, a] };
+      },
+    },
+    sum: {
+      build: ([lo, hi, expr]) => `\\sum_{${lo || 'i=1'}}^{${hi || 'n'}} ${expr || 'i'}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
+        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
+        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
+        lo.oninput = hi.oninput = ex.oninput = update;
+        wrap.append(el('span', '', '∑'), lo, el('span', '', 'bis'), hi, ex);
+        return { wrap, inputs: [lo, hi, ex] };
+      },
+    },
+    prod: {
+      build: ([lo, hi, expr]) => `\\prod_{${lo || 'i=1'}}^{${hi || 'n'}} ${expr || 'i'}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
+        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
+        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
+        lo.oninput = hi.oninput = ex.oninput = update;
+        wrap.append(el('span', '', '∏'), lo, el('span', '', 'bis'), hi, ex);
+        return { wrap, inputs: [lo, hi, ex] };
+      },
+    },
+    int: {
+      build: ([lo, hi, expr]) => (lo || hi ? `\\int_{${lo}}^{${hi}} ${expr || 'f(x)'}\\,dx` : `\\int ${expr || 'f(x)'}\\,dx`),
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
+        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
+        const ex = el('input', 'math-slot-input'); ex.placeholder = 'f(x)';
+        lo.oninput = hi.oninput = ex.oninput = update;
+        wrap.append(el('span', '', '∫'), lo, hi, ex, el('span', '', 'dx'));
+        return { wrap, inputs: [lo, hi, ex] };
+      },
+    },
+    lim: {
+      build: ([to, expr]) => `\\lim_{${to || 'x\\to\\infty'}} ${expr || 'f(x)'}`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const to = el('input', 'math-slot-input'); to.placeholder = 'x→∞';
+        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
+        to.oninput = ex.oninput = update;
+        wrap.append(el('span', '', 'lim'), to, ex);
+        return { wrap, inputs: [to, ex] };
+      },
+    },
+    log: {
+      build: ([base, a]) => `\\log_{${base || '10'}}(${a || 'x'})`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const b = el('input', 'math-slot-input'); b.placeholder = 'Basis'; b.value = '10'; b.style.width = '46px';
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
+        b.oninput = a.oninput = update;
+        wrap.append(el('span', '', 'log'), b, el('span', '', '('), a, el('span', '', ')'));
+        return { wrap, inputs: [b, a] };
+      },
+    },
+    ln: {
+      build: ([a]) => `\\ln(${a || 'x'})`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
+        a.oninput = update;
+        wrap.append(el('span', '', 'ln('), a, el('span', '', ')'));
+        return { wrap, inputs: [a] };
+      },
+    },
+    abs: {
+      build: ([a]) => `|${a || 'x'}|`,
+      renderSlots: (update) => {
+        const wrap = el('div', 'math-slots');
+        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
+        a.oninput = update;
+        wrap.append(el('span', '', '|'), a, el('span', '', '|'));
+        return { wrap, inputs: [a] };
+      },
+    },
+  };
+
+  const hasSlotText = () => slotInputs.some((i) => i.value.trim() !== '');
+  const clearSlots = () => slotInputs.forEach((i) => (i.value = ''));
+
+  const currentSlotLatex = () => {
+    const spec = TEMPLATES[currentTpl] || TEMPLATES.frac;
+    return spec.build(slotInputs.map((i) => i.value.trim()));
+  };
+
+  const fullLatex = () => {
+    const parts = [...exprParts];
+    if (hasSlotText() || !parts.length) {
+      parts.splice(cursorIndex, 0, currentSlotLatex());
+    }
+    return parts.join(' ');
+  };
+
+  const makeGap = (idx) => {
+    const g = el('span', `math-gap${idx === cursorIndex ? ' active' : ''}`);
+    g.title = 'Cursor hierher setzen';
+    g.onclick = () => {
+      cursorIndex = idx;
+      updatePreview();
+      slotInputs[0]?.focus();
+    };
+    return g;
+  };
+
+  const updatePreview = () => {
+    manualLatex = false;
+    previewEl.innerHTML = '';
+    if (!exprParts.length) {
+      const tok = el('span', 'math-token');
+      tok.innerHTML = renderLatexMath(escapeHtml(currentSlotLatex()));
+      previewEl.append(makeGap(0), tok);
+      if (latexEl) latexEl.value = currentSlotLatex();
+      return currentSlotLatex();
+    }
+
+    for (let i = 0; i <= exprParts.length; i++) {
+      previewEl.append(makeGap(i));
+      if (i === cursorIndex && hasSlotText()) {
+        const ghost = el('span', 'math-token');
+        ghost.style.opacity = '0.6';
+        ghost.innerHTML = renderLatexMath(escapeHtml(currentSlotLatex()));
+        previewEl.append(ghost, makeGap(i));
+      }
+      if (i < exprParts.length) {
+        const tok = el('span', 'math-token');
+        tok.innerHTML = renderLatexMath(escapeHtml(exprParts[i]));
+        tok.title = 'Klicken zum Positionieren';
+        tok.onclick = () => {
+          cursorIndex = i + 1;
+          updatePreview();
+          slotInputs[0]?.focus();
+        };
+        previewEl.append(tok);
+      }
+    }
+    const latex = fullLatex();
+    if (latexEl) latexEl.value = latex;
+    return latex;
+  };
+
+  const insertPartAtCursor = (latex) => {
+    exprParts.splice(cursorIndex, 0, latex);
+    cursorIndex += 1;
+  };
+
+  const commitCurrentSlotIfFilled = () => {
+    if (hasSlotText()) {
+      insertPartAtCursor(currentSlotLatex());
+      clearSlots();
+    }
+  };
+
+  const loadTemplate = (name) => {
+    currentTpl = TEMPLATES[name] ? name : 'frac';
+    slotsEl.innerHTML = '';
+    const { wrap, inputs } = TEMPLATES[currentTpl].renderSlots(updatePreview);
+    slotInputs = inputs;
+    for (const inp of inputs) {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          $('#mathInsertBtn').click();
+        }
+      });
+    }
+    slotsEl.append(wrap);
+    updatePreview();
+    inputs[0]?.focus();
+  };
+
+  const insertIntoChat = (snippet) => {
+    const inp = $('#input');
+    const start = inp.selectionStart ?? inp.value.length;
+    const end = inp.selectionEnd ?? inp.value.length;
+    inp.value = inp.value.slice(0, start) + snippet + inp.value.slice(end);
+    const pos = start + snippet.length;
+    inp.setSelectionRange(pos, pos);
+    autoGrow();
+    updateComposerState();
+    inp.focus();
+  };
+
+  $('#mathBtn').onclick = () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) loadTemplate(currentTpl);
+  };
+  $('#mathCloseBtn').onclick = () => (panel.hidden = true);
+
+  panel.querySelectorAll('[data-math-tab]').forEach((tab) => {
+    tab.onclick = () => {
+      const mode = tab.dataset.mathTab;
+      panel.querySelectorAll('[data-math-tab]').forEach((t) => t.classList.toggle('active', t === tab));
+      $('#mathKeysBasic').hidden = mode !== 'basic';
+      $('#mathKeysProfi').hidden = mode !== 'profi';
+    };
+  });
+
+  panel.querySelectorAll('[data-tpl]').forEach((btn) => {
+    btn.onclick = () => {
+      commitCurrentSlotIfFilled();
+      loadTemplate(btn.dataset.tpl);
+    };
+  });
+
+  panel.querySelectorAll('[data-ins]').forEach((btn) => {
+    btn.onclick = () => {
+      commitCurrentSlotIfFilled();
+      insertPartAtCursor(btn.dataset.ins.trim());
+      updatePreview();
+      slotInputs[0]?.focus();
+    };
+  });
+
+  $('#mathAddPartBtn').onclick = () => {
+    insertPartAtCursor(currentSlotLatex());
+    clearSlots();
+    updatePreview();
+    slotInputs[0]?.focus();
+  };
+
+  $('#mathBackspaceBtn').onclick = () => {
+    if (hasSlotText()) {
+      clearSlots();
+    } else if (cursorIndex > 0 && exprParts.length) {
+      exprParts.splice(cursorIndex - 1, 1);
+      cursorIndex -= 1;
+    }
+    updatePreview();
+    slotInputs[0]?.focus();
+  };
+
+  $('#mathClearBtn').onclick = () => {
+    exprParts = [];
+    cursorIndex = 0;
+    clearSlots();
+    updatePreview();
+    slotInputs[0]?.focus();
+  };
+
+  if (latexEl) {
+    latexEl.oninput = () => {
+      manualLatex = true;
+      previewEl.innerHTML = renderLatexMath(escapeHtml(latexEl.value.trim() || ''));
+    };
+    latexEl.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('#mathInsertBtn').click();
+      }
+    };
+  }
+
+  $('#mathInsertBtn').onclick = () => {
+    const latex = manualLatex && latexEl ? latexEl.value.trim() : fullLatex();
+    if (latex) insertIntoChat(`$${latex}$ `);
+    exprParts = [];
+    cursorIndex = 0;
+    clearSlots();
+    updatePreview();
+  };
 }
 
 bind();
