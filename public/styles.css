@@ -783,6 +783,75 @@ h2 { font-size: 1.2rem; }
   color: var(--muted);
 }
 .paramhint b { color: var(--accent); }
+.canvas-stage {
+  position: relative;
+}
+.canvas-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.canvas-ctrl-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  background: rgba(255, 253, 249, 0.9);
+  color: #2c2a28;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: background 0.15s, transform 0.12s;
+}
+.canvas-ctrl-btn:hover:not(:disabled) {
+  background: #fff;
+  transform: scale(1.04);
+}
+.canvas-ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.canvas-zoom-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-stage.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(28, 26, 24, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.canvas-stage.is-fullscreen #turtle {
+  width: min(calc(100vw - 48px), calc((100vh - 48px) * var(--canvas-ar, 1.368)));
+  height: auto;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+.canvas-stage.is-fullscreen .canvas-controls {
+  top: 18px;
+  right: 18px;
+}
+.canvas-stage.is-fullscreen .canvas-ctrl-btn {
+  height: 40px;
+  min-width: 40px;
+  background: #fffdf9;
+}
 #turtle { width: 100%; height: auto; display: block; border-radius: 18px; box-shadow: var(--shadow-sm); background: #fffdf9; }
 .console {
   min-height: 130px;

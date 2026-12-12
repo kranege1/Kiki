@@ -62,7 +62,19 @@
     </section>
 
     <section class="code-side">
-      <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
+      <div class="canvas-stage" id="canvasStage">
+        <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
+        <div class="canvas-controls">
+          <button type="button" class="canvas-ctrl-btn" id="canvasZoomOut" title="Verkleinern (−)" aria-label="Verkleinern">−</button>
+          <button type="button" class="canvas-ctrl-btn canvas-zoom-label" id="canvasZoomReset" title="Zoom zurücksetzen (100%)" aria-label="Zoom zurücksetzen">100%</button>
+          <button type="button" class="canvas-ctrl-btn" id="canvasZoomIn" title="Vergrößern (+)" aria-label="Vergrößern">+</button>
+          <button type="button" class="canvas-ctrl-btn canvas-fs-btn" id="canvasFsBtn" title="Vollbild" aria-label="Vollbild umschalten" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
       <pre id="out" class="console" aria-live="polite"></pre>
     </section>
   </div>
@@ -155,14 +167,22 @@
       <code>LT 45</code><span>45° nach links</span>
       <code>PU / PD</code><span>Stift hoch / runter</span>
       <code>COLOR "rot"</code><span>Farbe wählen</span>
-      <code>SETXY 10, 20</code><span>an eine Position springen</span>
+      <code>SETXY 10, 20</code><span>Position setzen (zeichnet mit PD)</span>
       <code>CIRCLE 30</code><span>Kreis zeichnen</span>
       <code>PENWIDTH 6</code><span>dicke Linien</span>
-      <code>FILL / NOFILL</code><span>Kreise füllen</span>
+      <code>FILL / NOFILL</code><span>Formen füllen / Umriss</span>
       <code>TEXT "Hallo", 0, 40</code><span>Text schreiben</span>
       <code>WHILE … WEND</code><span>Schleife mit Bedingung</span>
       <code>CONST PI = 3.14</code><span>Konstante</span>
       <code>PSET / LINE</code><span>Punkt / Linie</span>
+      <code>RECT x, y, b, h</code><span>Rechteck zeichnen</span>
+      <code>ELLIPSE x, y, rx, ry</code><span>Ellipse zeichnen</span>
+      <code>TRIANGLE x1,y1,…</code><span>Dreieck zeichnen</span>
+      <code>ARC x, y, r, s, e</code><span>Kreisbogen zeichnen</span>
+      <code>HT / ST</code><span>Schildkröte aus/ein</span>
+      <code>DRAWAXIS x1,x2,y1,y2</code><span>Achsen &amp; Skalierung</span>
+      <code>LEGEND "Text"</code><span>Legende fest oben links</span>
+      <code>DASHED / SOLID</code><span>gestrichelte / volle Linien</span>
       <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
     </div>
   </section>

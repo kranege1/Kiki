@@ -47,6 +47,7 @@ const KEYWORDS = new Set([
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP',
+  'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
 ]);
 
 const TURTLE_WORDS = new Set([
@@ -818,6 +819,29 @@ export function validateBasic(source) {
     if (word === 'LINE' && commaCount !== 3) {
       add(index, 'LINE braucht x1, y1, x2, y2.');
     }
+    if (word === 'RECT' && commaCount !== 3) {
+      add(index, 'RECT braucht x, y, breite, hoehe.');
+    }
+    if (word === 'ELLIPSE' && commaCount !== 3) {
+      add(index, 'ELLIPSE braucht x, y, rx, ry.');
+    }
+    if (word === 'TRIANGLE' && commaCount !== 5) {
+      add(index, 'TRIANGLE braucht x1, y1, x2, y2, x3, y3.');
+    }
+    if (word === 'ARC' && commaCount !== 4) {
+      add(index, 'ARC braucht x, y, radius, startGrad, endGrad.');
+    }
+    if (word === 'HT' || word === 'HIDETURTLE' || word === 'ST' || word === 'SHOWTURTLE' || word === 'DASHED' || word === 'SOLID') {
+      if (tokens.length > 1) add(index, `${word} braucht keine Angaben.`);
+    }
+    if (word === 'DRAWAXIS') {
+      if (rest.length && commaCount !== 1 && commaCount !== 3) {
+        add(index, 'DRAWAXIS nimmt 0, 2 (xmax, ymax) oder 4 Angaben (xmin, xmax, ymin, ymax).');
+      }
+    }
+    if (word === 'LEGEND' && !rest.length) {
+      add(index, 'LEGEND braucht einen Text, z. B. LEGEND "r = Radius".');
+    }
     if (word === 'BEEP' && tokens.length > 1) {
       add(index, 'BEEP braucht keine Angaben.');
     }
@@ -1364,6 +1388,96 @@ export function runBasic(source, options = {}) {
       const y2 = asNum(p.expression(), line);
       if (!p.atEnd()) p.fail('LINE braucht x1, y1, x2, y2.');
       if (turtle.line) turtle.line(x1, y1, x2, y2);
+      return {};
+    }
+
+    if (word === 'RECT' || word === 'ELLIPSE' || word === 'TRIANGLE' || word === 'ARC') {
+      const spec = {
+        RECT: { count: 4, msg: 'RECT braucht x, y, breite, hoehe.' },
+        ELLIPSE: { count: 4, msg: 'ELLIPSE braucht x, y, rx, ry.' },
+        TRIANGLE: { count: 6, msg: 'TRIANGLE braucht x1, y1, x2, y2, x3, y3.' },
+        ARC: { count: 5, msg: 'ARC braucht x, y, radius, startGrad, endGrad.' },
+      }[word];
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const nums = [];
+      for (let i = 0; i < spec.count; i += 1) {
+        if (i > 0) {
+          if (!p.isOp(',')) p.fail(spec.msg);
+          p.next();
+        }
+        nums.push(asNum(p.expression(), line));
+      }
+      if (!p.atEnd()) p.fail(spec.msg);
+      if (word === 'RECT' && turtle.rect) turtle.rect(...nums);
+      if (word === 'ELLIPSE' && turtle.ellipse) turtle.ellipse(...nums);
+      if (word === 'TRIANGLE' && turtle.triangle) turtle.triangle(...nums);
+      if (word === 'ARC' && turtle.arc) turtle.arc(...nums);
+      return {};
+    }
+
+    if (word === 'HT' || word === 'HIDETURTLE') {
+      if (turtle.hideTurtle) turtle.hideTurtle();
+      return {};
+    }
+
+    if (word === 'ST' || word === 'SHOWTURTLE') {
+      if (turtle.showTurtle) turtle.showTurtle();
+      return {};
+    }
+
+    if (word === 'DRAWAXIS') {
+      const argTokens = unwrapArgs(tokens.slice(1));
+      let xmin = -10;
+      let xmax = 10;
+      let ymin = -10;
+      let ymax = 10;
+      if (argTokens.length > 0) {
+        const p = new Parser(argTokens, line);
+        p.getVar = (name) => getVar(frame, name);
+        p.callUser = (name, args) => callUser(name, args, frame, line);
+        const vals = [asNum(p.expression(), line)];
+        while (p.isOp(',')) {
+          p.next();
+          vals.push(asNum(p.expression(), line));
+        }
+        if (!p.atEnd() || (vals.length !== 2 && vals.length !== 4)) {
+          p.fail('DRAWAXIS nimmt 0, 2 (xmax, ymax) oder 4 Angaben (xmin, xmax, ymin, ymax).');
+        }
+        if (vals.length === 2) {
+          xmax = Math.abs(vals[0]);
+          xmin = -xmax;
+          ymax = Math.abs(vals[1]);
+          ymin = -ymax;
+        } else {
+          [xmin, xmax, ymin, ymax] = vals;
+        }
+      }
+      if (xmin >= xmax || ymin >= ymax) {
+        throw new BasicError('DRAWAXIS: xmin muss kleiner als xmax und ymin kleiner als ymax sein.', line);
+      }
+      if (turtle.drawAxis) turtle.drawAxis(xmin, xmax, ymin, ymax);
+      return {};
+    }
+
+    if (word === 'LEGEND') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const value = p.expression();
+      if (!p.atEnd()) p.fail('LEGEND braucht genau einen Text, z. B. LEGEND "r = Radius".');
+      if (turtle.legend) turtle.legend(String(value));
+      return {};
+    }
+
+    if (word === 'DASHED') {
+      if (turtle.setDashed) turtle.setDashed(true);
+      return {};
+    }
+
+    if (word === 'SOLID') {
+      if (turtle.setDashed) turtle.setDashed(false);
       return {};
     }
 

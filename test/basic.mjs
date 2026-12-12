@@ -21,6 +21,15 @@ function run(source, extra = {}) {
       text: (t, x, y) => turtleCalls.push(['text', t, x, y]),
       pset: (x, y) => turtleCalls.push(['pset', x, y]),
       line: (x1, y1, x2, y2) => turtleCalls.push(['line', x1, y1, x2, y2]),
+      rect: (x, y, w, h) => turtleCalls.push(['rect', x, y, w, h]),
+      ellipse: (x, y, rx, ry) => turtleCalls.push(['ellipse', x, y, rx, ry]),
+      triangle: (x1, y1, x2, y2, x3, y3) => turtleCalls.push(['triangle', x1, y1, x2, y2, x3, y3]),
+      arc: (x, y, r, s, e) => turtleCalls.push(['arc', x, y, r, s, e]),
+      hideTurtle: () => turtleCalls.push(['ht']),
+      showTurtle: () => turtleCalls.push(['st']),
+      drawAxis: (xmin, xmax, ymin, ymax) => turtleCalls.push(['drawAxis', xmin, xmax, ymin, ymax]),
+      legend: (v) => turtleCalls.push(['legend', v]),
+      setDashed: (v) => turtleCalls.push(['dashed', v]),
       beep: () => turtleCalls.push(['beep']),
       clear: () => turtleCalls.push(['clear']),
     },
@@ -310,6 +319,19 @@ assert.deepEqual(run('PSET 10, 20').turtleCalls, [['pset', 10, 20]]);
 assert.deepEqual(run('LINE 1, 2, 3, 4').turtleCalls, [['line', 1, 2, 3, 4]]);
 assert.deepEqual(run('BEEP').turtleCalls, [['beep']]);
 assert.deepEqual(run('PSET(1, 2)').turtleCalls, [['pset', 1, 2]]);
+
+// classic non-turtle graphics: RECT, ELLIPSE, TRIANGLE, ARC, HT/ST
+assert.deepEqual(run('RECT -20, 10, 40, 30').turtleCalls, [['rect', -20, 10, 40, 30]]);
+assert.deepEqual(run('ELLIPSE 0, -60, 80, 25').turtleCalls, [['ellipse', 0, -60, 80, 25]]);
+assert.deepEqual(run('TRIANGLE 0, 80, -60, -20, 60, -20').turtleCalls, [['triangle', 0, 80, -60, -20, 60, -20]]);
+assert.deepEqual(run('ARC 0, 0, 50, 0, 180').turtleCalls, [['arc', 0, 0, 50, 0, 180]]);
+assert.deepEqual(run('HT\nST').turtleCalls, [['ht'], ['st']]);
+assert.deepEqual(run('HIDETURTLE\nSHOWTURTLE').turtleCalls, [['ht'], ['st']]);
+assert.deepEqual(run('DRAWAXIS').turtleCalls, [['drawAxis', -10, 10, -10, 10]]);
+assert.deepEqual(run('DRAWAXIS 5, 4').turtleCalls, [['drawAxis', -5, 5, -4, 4]]);
+assert.deepEqual(run('DRAWAXIS -2, 3, -1, 4').turtleCalls, [['drawAxis', -2, 3, -1, 4]]);
+assert.deepEqual(run('LEGEND "r = Radius"').turtleCalls, [['legend', 'r = Radius']]);
+assert.deepEqual(run('DASHED\nSOLID').turtleCalls, [['dashed', true], ['dashed', false]]);
 
 // output limit is generous and explains itself
 const many = run('FOR i = 1 TO 600\nPRINT i\nNEXT i');

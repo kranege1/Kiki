@@ -49,10 +49,18 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   HOME, FD n, BK n, RT grad, LT grad, PU, PD, CLS
   SETXY x, y    (Position: 0,0 = Mitte, x nach rechts, y nach oben)
   PENWIDTH n    (Stiftdicke, z. B. PENWIDTH 6)
-  FILL / NOFILL (Kreise füllen oder nur Umriss)
+  FILL / NOFILL (Formen füllen oder nur Umriss)
   TEXT "Hallo", x, y   (Text auf die Fläche)
   PSET x, y     (Punkt setzen)
   LINE x1, y1, x2, y2   (Linie zeichnen)
+  RECT x, y, breite, hoehe   (Rechteck zeichnen)
+  ELLIPSE x, y, rx, ry       (Ellipse zeichnen)
+  TRIANGLE x1, y1, x2, y2, x3, y3   (Dreieck zeichnen)
+  ARC x, y, r, startGrad, endGrad   (Kreisbogen zeichnen)
+  HT / ST       (Schildkröte ausblenden / einblenden)
+  DRAWAXIS xmin, xmax, ymin, ymax   (Koordinatenbereich + Achsen mit Skalierung)
+  LEGEND "Text" (Legenden-Zeile fest oben links auf der Fläche)
+  DASHED / SOLID (gestrichelte Linien ein / aus)
   BEEP          (kurzer Ton)
   COLOR "rot"   (Farben: rot, orange, gelb, gruen, blau, lila, braun, schwarz, weiss)
   COLOR RGB(0, 0, 255)   (beliebige Farbe, Werte 0–255)
@@ -111,7 +119,7 @@ export function hasLineNumbers(code) {
 }
 
 const CODE_START =
-  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|BEEP\b)/i;
+  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|LEGEND\b|DASHED\b|SOLID\b|BEEP\b)/i;
 
 const CODE_ASSIGN = /^\s*[A-Za-zÄÖÜäöüß_]\w*\s*(\([^)]*\))?\s*=/;
 

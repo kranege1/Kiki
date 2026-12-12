@@ -80,6 +80,7 @@ const CONTROL = new Set([
 ]);
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
+  'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
 const BUILTINS = new Set([
@@ -141,13 +142,25 @@ const DESCRIPTIONS = {
   LEN: 'Länge eines Textes',
   RGB: 'Farbe aus Rot/Grün/Blau (0–255), z. B. RGB(0, 0, 255)',
   PENWIDTH: 'Stiftdicke, z. B. PENWIDTH 8',
-  FILL: 'Kreise ab jetzt füllen',
-  NOFILL: 'Kreise wieder nur als Umriss',
+  FILL: 'Formen ab jetzt füllen (Kreise, Rechtecke, Ellipsen, Dreiecke)',
+  NOFILL: 'Formen wieder nur als Umriss',
   TEXT: 'Text auf die Fläche, z. B. TEXT "Hallo", 0, 40',
   INPUT: 'fragt nach einer Eingabe, z. B. INPUT "Name"; n',
   CONST: 'unveränderliche Zahl, z. B. CONST PI = 3.14',
   PSET: 'einen Punkt setzen: PSET x, y',
   LINE: 'Linie zeichnen: LINE x1, y1, x2, y2',
+  RECT: 'Rechteck zeichnen: RECT x, y, breite, hoehe',
+  ELLIPSE: 'Ellipse zeichnen: ELLIPSE x, y, rx, ry',
+  TRIANGLE: 'Dreieck zeichnen: TRIANGLE x1, y1, x2, y2, x3, y3',
+  ARC: 'Kreisbogen zeichnen: ARC x, y, r, startGrad, endGrad',
+  HT: 'Schildkröte ausblenden',
+  HIDETURTLE: 'Schildkröte ausblenden',
+  ST: 'Schildkröte einblenden',
+  SHOWTURTLE: 'Schildkröte einblenden',
+  DRAWAXIS: 'Koordinaten-Achsen mit Skalierung: DRAWAXIS xmin, xmax, ymin, ymax',
+  LEGEND: 'Legenden-Zeile oben links: LEGEND "r = Radius"',
+  DASHED: 'ab jetzt gestrichelte Linien zeichnen',
+  SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
   BEEP: 'kurzer Ton',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
@@ -192,86 +205,350 @@ const BUILTIN_SIGS = {
 
 /* ------------------------------ canvas ------------------------------ */
 
-let turtle = { x: W / 2, y: H / 2, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false };
+let turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
+let world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
 let segments = [];
 let circles = [];
+let shapes = [];
 let texts = [];
+
+function getViewWorld() {
+  const cx = (world.xmin + world.xmax) / 2;
+  const cy = (world.ymin + world.ymax) / 2;
+  const halfW = ((world.xmax - world.xmin) / 2) / viewZoom;
+  const halfH = ((world.ymax - world.ymin) / 2) / viewZoom;
+  return {
+    xmin: cx - halfW,
+    xmax: cx + halfW,
+    ymin: cy - halfH,
+    ymax: cy + halfH,
+    showAxes: world.showAxes,
+  };
+}
+
+function toCanvasX(x, vw = getViewWorld()) {
+  return ((x - vw.xmin) / (vw.xmax - vw.xmin)) * W;
+}
+
+function toCanvasY(y, vw = getViewWorld()) {
+  return ((vw.ymax - y) / (vw.ymax - vw.ymin)) * H;
+}
+
+function scaleX(dx, vw = getViewWorld()) {
+  return (dx / (vw.xmax - vw.xmin)) * W;
+}
+
+function scaleY(dy, vw = getViewWorld()) {
+  return (dy / (vw.ymax - vw.ymin)) * H;
+}
+
+function niceStep(span, targetTicks) {
+  if (!Number.isFinite(span) || span <= 0) return 1;
+  const raw = span / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  let niceNorm = 10;
+  if (norm < 1.5) niceNorm = 1;
+  else if (norm < 3.5) niceNorm = 2;
+  else if (norm < 7.5) niceNorm = 5;
+  return niceNorm * mag;
+}
+
+function formatTick(v) {
+  if (Math.abs(v) < 1e-9) return '0';
+  return Number(v.toFixed(6)).toString();
+}
+
+function renderAxes(vw) {
+  const stepX = niceStep(vw.xmax - vw.xmin, 8);
+  const stepY = niceStep(vw.ymax - vw.ymin, 6);
+
+  // Grid lines aligned to ticks
+  ctx.strokeStyle = 'rgba(120, 100, 80, 0.12)';
+  ctx.lineWidth = 1;
+  const firstX = Math.ceil(vw.xmin / stepX) * stepX;
+  for (let x = firstX; x <= vw.xmax + stepX * 1e-6; x += stepX) {
+    const cx = Math.round(toCanvasX(x, vw)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, H);
+    ctx.stroke();
+  }
+  const firstY = Math.ceil(vw.ymin / stepY) * stepY;
+  for (let y = firstY; y <= vw.ymax + stepY * 1e-6; y += stepY) {
+    const cy = Math.round(toCanvasY(y, vw)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, cy);
+    ctx.lineTo(W, cy);
+    ctx.stroke();
+  }
+
+  // Axis lines (clamped slightly inside edges if 0 is outside viewport)
+  const axisY = Math.max(24, Math.min(H - 24, toCanvasY(0, vw)));
+  const axisX = Math.max(32, Math.min(W - 24, toCanvasX(0, vw)));
+
+  ctx.strokeStyle = '#5a534c';
+  ctx.fillStyle = '#5a534c';
+  ctx.lineWidth = 1.6;
+
+  // X-axis + arrow
+  ctx.beginPath();
+  ctx.moveTo(0, axisY);
+  ctx.lineTo(W - 4, axisY);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(W - 2, axisY);
+  ctx.lineTo(W - 10, axisY - 4);
+  ctx.lineTo(W - 10, axisY + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Y-axis + arrow
+  ctx.beginPath();
+  ctx.moveTo(axisX, H);
+  ctx.lineTo(axisX, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(axisX, 2);
+  ctx.lineTo(axisX - 4, 10);
+  ctx.lineTo(axisX + 4, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ticks & labels
+  ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+  ctx.fillStyle = '#5a534c';
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = axisY > H - 36 ? 'bottom' : 'top';
+  const xLabelY = axisY > H - 36 ? axisY - 7 : axisY + 7;
+  for (let x = firstX; x <= vw.xmax + stepX * 1e-6; x += stepX) {
+    const cx = toCanvasX(x, vw);
+    if (cx < 18 || cx > W - 22) continue;
+    ctx.beginPath();
+    ctx.moveTo(cx, axisY - 4);
+    ctx.lineTo(cx, axisY + 4);
+    ctx.stroke();
+    if (Math.abs(x) > stepX * 1e-4) {
+      ctx.fillText(formatTick(x), cx, xLabelY);
+    }
+  }
+
+  ctx.textAlign = axisX < 44 ? 'left' : 'right';
+  ctx.textBaseline = 'middle';
+  const yLabelX = axisX < 44 ? axisX + 8 : axisX - 8;
+  for (let y = firstY; y <= vw.ymax + stepY * 1e-6; y += stepY) {
+    const cy = toCanvasY(y, vw);
+    if (cy < 18 || cy > H - 16) continue;
+    ctx.beginPath();
+    ctx.moveTo(axisX - 4, cy);
+    ctx.lineTo(axisX + 4, cy);
+    ctx.stroke();
+    if (Math.abs(y) > stepY * 1e-4) {
+      ctx.fillText(formatTick(y), yLabelX, cy);
+    }
+  }
+
+  // Origin '0' if inside
+  if (vw.xmin <= 0 && vw.xmax >= 0 && vw.ymin <= 0 && vw.ymax >= 0) {
+    ctx.textAlign = axisX < 44 ? 'left' : 'right';
+    ctx.textBaseline = axisY > H - 36 ? 'bottom' : 'top';
+    ctx.fillText('0', axisX < 44 ? axisX + 6 : axisX - 6, axisY > H - 36 ? axisY - 6 : axisY + 6);
+  }
+
+  // Axis names
+  ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = axisY > H - 36 ? 'bottom' : 'top';
+  ctx.fillText('x', W - 8, axisY > H - 36 ? axisY - 8 : axisY + 8);
+  ctx.textAlign = axisX < 44 ? 'left' : 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('y', axisX < 44 ? axisX + 8 : axisX - 8, 8);
+}
 
 function setupCanvas() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   canvas.style.aspectRatio = `${W} / ${H}`;
+  canvas.style.setProperty('--canvas-ar', String(W / H));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+let viewZoom = 1;
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+
 function render() {
+  const vw = getViewWorld();
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#fffdf9';
   ctx.fillRect(0, 0, W, H);
 
-  ctx.strokeStyle = 'rgba(120, 100, 80, 0.08)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= W; x += 40) {
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, H);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= H; y += 40) {
-    ctx.beginPath();
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(W, y + 0.5);
-    ctx.stroke();
+  if (vw.showAxes) {
+    renderAxes(vw);
+  } else {
+    const step = niceStep(vw.xmax - vw.xmin, 12);
+    ctx.strokeStyle = 'rgba(120, 100, 80, 0.08)';
+    ctx.lineWidth = 1;
+    const firstX = Math.ceil(vw.xmin / step) * step;
+    for (let x = firstX; x <= vw.xmax + step * 1e-6; x += step) {
+      const cx = Math.round(toCanvasX(x, vw)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, 0);
+      ctx.lineTo(cx, H);
+      ctx.stroke();
+    }
+    const firstY = Math.ceil(vw.ymin / step) * step;
+    for (let y = firstY; y <= vw.ymax + step * 1e-6; y += step) {
+      const cy = Math.round(toCanvasY(y, vw)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(W, cy);
+      ctx.stroke();
+    }
   }
 
   ctx.lineCap = 'round';
   for (const s of segments) {
     ctx.strokeStyle = s.color;
-    ctx.lineWidth = s.width || 3;
+    ctx.lineWidth = Math.max(0.5, (s.width || 3) * viewZoom);
+    ctx.setLineDash(s.dashed ? [8, 6] : []);
     ctx.beginPath();
-    ctx.moveTo(s.x1, s.y1);
-    ctx.lineTo(s.x2, s.y2);
+    ctx.moveTo(toCanvasX(s.x1, vw), toCanvasY(s.y1, vw));
+    ctx.lineTo(toCanvasX(s.x2, vw), toCanvasY(s.y2, vw));
     ctx.stroke();
   }
   for (const c of circles) {
     ctx.beginPath();
-    ctx.arc(c.x, c.y, Math.abs(c.r), 0, Math.PI * 2);
+    const rx = c.pxRadius ? c.r : scaleX(c.r, vw);
+    const ry = c.pxRadius ? c.r : scaleY(c.r, vw);
+    ctx.ellipse(toCanvasX(c.x, vw), toCanvasY(c.y, vw), Math.abs(rx), Math.abs(ry), 0, 0, Math.PI * 2);
     if (c.filled) {
       ctx.fillStyle = c.color;
       ctx.fill();
     } else {
       ctx.strokeStyle = c.color;
-      ctx.lineWidth = c.width || 3;
+      ctx.lineWidth = Math.max(0.5, (c.width || 3) * viewZoom);
+      ctx.setLineDash(c.dashed ? [8, 6] : []);
       ctx.stroke();
     }
   }
 
+  for (const sh of shapes) {
+    ctx.beginPath();
+    if (sh.kind === 'rect') {
+      ctx.rect(toCanvasX(sh.x, vw), toCanvasY(sh.y, vw), scaleX(sh.w, vw), -scaleY(sh.h, vw));
+    } else if (sh.kind === 'ellipse') {
+      ctx.ellipse(toCanvasX(sh.x, vw), toCanvasY(sh.y, vw), Math.abs(scaleX(sh.rx, vw)), Math.abs(scaleY(sh.ry, vw)), 0, 0, Math.PI * 2);
+    } else if (sh.kind === 'triangle') {
+      ctx.moveTo(toCanvasX(sh.x1, vw), toCanvasY(sh.y1, vw));
+      ctx.lineTo(toCanvasX(sh.x2, vw), toCanvasY(sh.y2, vw));
+      ctx.lineTo(toCanvasX(sh.x3, vw), toCanvasY(sh.y3, vw));
+      ctx.closePath();
+    } else if (sh.kind === 'arc') {
+      ctx.arc(toCanvasX(sh.x, vw), toCanvasY(sh.y, vw), Math.abs(scaleX(sh.r, vw)), (-sh.end * Math.PI) / 180, (-sh.start * Math.PI) / 180);
+    }
+    if (sh.filled && sh.kind !== 'arc') {
+      ctx.fillStyle = sh.color;
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = sh.color;
+      ctx.lineWidth = Math.max(0.5, (sh.width || 3) * viewZoom);
+      ctx.setLineDash(sh.dashed ? [8, 6] : []);
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+
+  const hasLegendHeader = texts.some((t) => /^legende\b/i.test(t.text.trim()));
+  const legendTexts = [];
+  const canvasTexts = [];
   for (const t of texts) {
-    ctx.fillStyle = t.color;
-    ctx.font = '600 17px -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(t.text, t.x, t.y);
+    if (t.isLegend || (hasLegendHeader && (/^legende\b/i.test(t.text.trim()) || /=/.test(t.text)))) {
+      legendTexts.push(t);
+    } else {
+      canvasTexts.push(t);
+    }
   }
 
-  ctx.save();
-  ctx.translate(turtle.x, turtle.y);
-  ctx.rotate((-turtle.h * Math.PI) / 180);
-  ctx.fillStyle = turtle.pen ? turtle.color : 'rgba(120,110,100,.5)';
-  ctx.beginPath();
-  ctx.moveTo(11, 0);
-  ctx.lineTo(-7, 7);
-  ctx.lineTo(-7, -7);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  const placedTextBoxes = [];
+  ctx.font = '600 15px -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const t of canvasTexts) {
+    const w = ctx.measureText(t.text).width;
+    const h = 20;
+    const x = Math.max(6, Math.min(W - w - 6, toCanvasX(t.x, vw)));
+    let y = Math.max(12, Math.min(H - 12, toCanvasY(t.y, vw)));
+    const overlaps = (cy) =>
+      placedTextBoxes.some((b) => x < b.x + b.w + 6 && x + w + 6 > b.x && cy - h / 2 < b.y + h / 2 + 2 && cy + h / 2 + 2 > b.y - h / 2);
+    if (overlaps(y)) {
+      let found = y;
+      for (let step = 1; step <= 12; step += 1) {
+        const down = y + step * 22;
+        if (down <= H - 12 && !overlaps(down)) {
+          found = down;
+          break;
+        }
+        const up = y - step * 22;
+        if (up >= 12 && !overlaps(up)) {
+          found = up;
+          break;
+        }
+      }
+      y = found;
+    }
+    placedTextBoxes.push({ x, y, w, h });
+    ctx.fillStyle = 'rgba(255, 253, 249, 0.85)';
+    ctx.fillRect(x - 3, y - h / 2, w + 6, h);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, x, y);
+  }
+
+  if (legendTexts.length > 0) {
+    ctx.font = '600 13px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const lineH = 19;
+    const padX = 10;
+    const padY = 8;
+    const maxW = legendTexts.reduce((m, t) => Math.max(m, ctx.measureText(t.text).width), 0);
+    const boxW = maxW + padX * 2;
+    const boxH = legendTexts.length * lineH + padY * 2;
+    ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+    ctx.strokeStyle = 'rgba(90, 83, 76, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, boxW, boxH, 10);
+    ctx.fill();
+    ctx.stroke();
+    legendTexts.forEach((t, idx) => {
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, 10 + padX, 10 + padY + idx * lineH + lineH / 2);
+    });
+  }
+
+  if (turtle.visible) {
+    ctx.save();
+    ctx.translate(toCanvasX(turtle.wx, vw), toCanvasY(turtle.wy, vw));
+    ctx.rotate((-turtle.h * Math.PI) / 180);
+    ctx.fillStyle = turtle.pen ? turtle.color : 'rgba(120,110,100,.5)';
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(-7, 7);
+    ctx.lineTo(-7, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function resetScene() {
-  turtle = { x: W / 2, y: H / 2, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false };
+  world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
+  turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
   segments = [];
   circles = [];
+  shapes = [];
   texts = [];
   render();
 }
@@ -279,14 +556,14 @@ function resetScene() {
 const handlers = {
   forward(distance) {
     const rad = (turtle.h * Math.PI) / 180;
-    const nx = turtle.x + Math.cos(rad) * distance;
-    const ny = turtle.y - Math.sin(rad) * distance;
+    const nwx = turtle.wx + Math.cos(rad) * distance;
+    const nwy = turtle.wy + Math.sin(rad) * distance;
     if (turtle.pen) {
-      segments.push({ x1: turtle.x, y1: turtle.y, x2: nx, y2: ny, color: turtle.color, width: turtle.width });
+      segments.push({ x1: turtle.wx, y1: turtle.wy, x2: nwx, y2: nwy, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
       if (segments.length > 4000) segments.shift();
     }
-    turtle.x = nx;
-    turtle.y = ny;
+    turtle.wx = nwx;
+    turtle.wy = nwy;
     render();
   },
   turn(angle) {
@@ -302,8 +579,8 @@ const handlers = {
     render();
   },
   home() {
-    turtle.x = W / 2;
-    turtle.y = H / 2;
+    turtle.wx = 0;
+    turtle.wy = 0;
     turtle.h = 0;
     render();
   },
@@ -313,11 +590,11 @@ const handlers = {
     render();
   },
   circle(radius) {
-    circles.push({ x: turtle.x, y: turtle.y, r: radius, color: turtle.color, filled: turtle.filled, width: turtle.width });
+    circles.push({ x: turtle.wx, y: turtle.wy, r: radius, color: turtle.color, filled: turtle.filled, dashed: turtle.dashed, width: turtle.width });
     render();
   },
   circleAt(x, y, radius) {
-    circles.push({ x: W / 2 + x, y: H / 2 - y, r: radius, color: turtle.color, filled: turtle.filled, width: turtle.width });
+    circles.push({ x, y, r: radius, color: turtle.color, filled: turtle.filled, dashed: turtle.dashed, width: turtle.width });
     render();
   },
   penWidth(width) {
@@ -327,20 +604,28 @@ const handlers = {
   fill(enabled) {
     turtle.filled = Boolean(enabled);
   },
+  setDashed(enabled) {
+    turtle.dashed = Boolean(enabled);
+  },
   text(value, x, y) {
-    texts.push({ text: String(value), x: W / 2 + x, y: H / 2 - y, color: turtle.color });
+    texts.push({ text: String(value), x, y, color: turtle.color });
     render();
   },
   setXY(x, y) {
-    turtle.x = W / 2 + x;
-    turtle.y = H / 2 - y;
+    if (turtle.pen) {
+      segments.push({ x1: turtle.wx, y1: turtle.wy, x2: x, y2: y, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+      if (segments.length > 4000) segments.shift();
+    }
+    turtle.wx = x;
+    turtle.wy = y;
     render();
   },
   pset(x, y) {
     circles.push({
-      x: W / 2 + x,
-      y: H / 2 - y,
+      x,
+      y,
       r: Math.max(2, turtle.width / 2),
+      pxRadius: true,
       color: turtle.color,
       filled: true,
       width: turtle.width,
@@ -349,13 +634,90 @@ const handlers = {
   },
   line(x1, y1, x2, y2) {
     segments.push({
-      x1: W / 2 + x1,
-      y1: H / 2 - y1,
-      x2: W / 2 + x2,
-      y2: H / 2 - y2,
+      x1,
+      y1,
+      x2,
+      y2,
       color: turtle.color,
       width: turtle.width,
+      dashed: turtle.dashed,
     });
+    render();
+  },
+  rect(x, y, w, h) {
+    shapes.push({
+      kind: 'rect',
+      x,
+      y,
+      w,
+      h,
+      color: turtle.color,
+      filled: turtle.filled,
+      dashed: turtle.dashed,
+      width: turtle.width,
+    });
+    render();
+  },
+  ellipse(x, y, rx, ry) {
+    shapes.push({
+      kind: 'ellipse',
+      x,
+      y,
+      rx,
+      ry,
+      color: turtle.color,
+      filled: turtle.filled,
+      dashed: turtle.dashed,
+      width: turtle.width,
+    });
+    render();
+  },
+  triangle(x1, y1, x2, y2, x3, y3) {
+    shapes.push({
+      kind: 'triangle',
+      x1,
+      y1,
+      x2,
+      y2,
+      x3,
+      y3,
+      color: turtle.color,
+      filled: turtle.filled,
+      dashed: turtle.dashed,
+      width: turtle.width,
+    });
+    render();
+  },
+  arc(x, y, r, start, end) {
+    shapes.push({
+      kind: 'arc',
+      x,
+      y,
+      r,
+      start,
+      end,
+      color: turtle.color,
+      dashed: turtle.dashed,
+      width: turtle.width,
+    });
+    render();
+  },
+  hideTurtle() {
+    turtle.visible = false;
+    render();
+  },
+  showTurtle() {
+    turtle.visible = true;
+    render();
+  },
+  drawAxis(xmin, xmax, ymin, ymax) {
+    world = { xmin, xmax, ymin, ymax, showAxes: true };
+    turtle.wx = 0;
+    turtle.wy = 0;
+    render();
+  },
+  legend(value) {
+    texts.push({ text: String(value), x: 0, y: 0, color: turtle.color, isLegend: true });
     render();
   },
   beep() {
@@ -1806,3 +2168,62 @@ window.addEventListener('resize', () => {
   setupCanvas();
   render();
 });
+
+const canvasStage = document.getElementById('canvasStage');
+const canvasFsBtn = document.getElementById('canvasFsBtn');
+const FS_EXPAND_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+const FS_EXIT_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+
+function setCanvasFullscreen(active) {
+  if (!canvasStage || !canvasFsBtn) return;
+  canvasStage.classList.toggle('is-fullscreen', active);
+  canvasFsBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  canvasFsBtn.title = active ? 'Vollbild beenden' : 'Vollbild';
+  canvasFsBtn.innerHTML = active ? FS_EXIT_SVG : FS_EXPAND_SVG;
+  setupCanvas();
+  render();
+}
+
+if (canvasFsBtn) {
+  canvasFsBtn.addEventListener('click', () => {
+    const isFs = canvasStage.classList.contains('is-fullscreen');
+    setCanvasFullscreen(!isFs);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && canvasStage.classList.contains('is-fullscreen')) {
+      setCanvasFullscreen(false);
+    }
+  });
+}
+
+const canvasZoomOut = document.getElementById('canvasZoomOut');
+const canvasZoomIn = document.getElementById('canvasZoomIn');
+const canvasZoomReset = document.getElementById('canvasZoomReset');
+
+function updateZoomUI() {
+  if (canvasZoomReset) canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
+  if (canvasZoomOut) canvasZoomOut.disabled = viewZoom <= ZOOM_STEPS[0];
+  if (canvasZoomIn) canvasZoomIn.disabled = viewZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+}
+
+function stepZoom(dir) {
+  let idx = ZOOM_STEPS.findIndex((z) => z >= viewZoom - 1e-6);
+  if (idx < 0) idx = ZOOM_STEPS.length - 1;
+  const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, idx + dir));
+  viewZoom = ZOOM_STEPS[nextIdx];
+  updateZoomUI();
+  render();
+}
+
+if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
+  canvasZoomOut.addEventListener('click', () => stepZoom(-1));
+  canvasZoomIn.addEventListener('click', () => stepZoom(1));
+  canvasZoomReset.addEventListener('click', () => {
+    viewZoom = 1;
+    updateZoomUI();
+    render();
+  });
+  updateZoomUI();
+}

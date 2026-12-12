@@ -348,17 +348,36 @@ PRINT plus(2, 3)</pre><button class="btn small ghost" data-try>▶ Ausprobieren<
       <tr><td><code>UP</code> / <code>DOWN</code></td><td>–</td><td>kurze Aliase</td></tr>
       <tr><td><code>STIFT HOCH</code> / <code>STIFT RUNTER</code></td><td>–</td><td>deutsche Schreibweise</td></tr>
       <tr><td><code>COLOR "farbe"</code></td><td>Farbname oder <code>RGB(r, g, b)</code></td><td>Stiftfarbe wählen</td></tr>
-      <tr><td><code>SETXY x, y</code></td><td>x, y</td><td>an eine Position springen (0,0 = Mitte, y nach oben)</td></tr>
+      <tr><td><code>SETXY x, y</code></td><td>x, y</td><td>Position setzen (0,0 = Mitte, y nach oben; zeichnet bei <code>PD</code>, springt bei <code>PU</code>)</td></tr>
       <tr><td><code>CIRCLE r</code></td><td>Radius</td><td>Kreis am aktuellen Punkt</td></tr>
       <tr><td><code>CIRCLE x, y, r</code></td><td>x, y, Radius</td><td>Kreis an einer Position</td></tr>
       <tr><td><code>PENWIDTH n</code></td><td>Dicke</td><td>Stiftdicke, z. B. 6</td></tr>
-      <tr><td><code>FILL</code> / <code>NOFILL</code></td><td>–</td><td>Kreise füllen / nur Umriss</td></tr>
+      <tr><td><code>FILL</code> / <code>NOFILL</code></td><td>–</td><td>Formen (Kreis, Rechteck, Ellipse, Dreieck) füllen / nur Umriss</td></tr>
       <tr><td><code>TEXT "…", x, y</code></td><td>Text, x, y</td><td>Text auf die Fläche schreiben</td></tr>
       <tr><td><code>PSET x, y</code></td><td>x, y</td><td>einen Punkt setzen</td></tr>
-      <tr><td><code>LINE x1, y1, x2, y2</code></td><td>vier Zahlen</td><td>Linie zeichnen</td></tr>
+      <tr><td><code>LINE x1, y1, x2, y2</code></td><td>vier Zahlen</td><td>Linie zeichnen (direkt, ohne Turtle)</td></tr>
+      <tr><td><code>RECT x, y, b, h</code></td><td>x, y, Breite, Höhe</td><td>Rechteck zeichnen</td></tr>
+      <tr><td><code>ELLIPSE x, y, rx, ry</code></td><td>x, y, rx, ry</td><td>Ellipse zeichnen</td></tr>
+      <tr><td><code>TRIANGLE x1, y1, x2, y2, x3, y3</code></td><td>sechs Zahlen</td><td>Dreieck zeichnen</td></tr>
+      <tr><td><code>ARC x, y, r, s, e</code></td><td>x, y, r, Start°, Ende°</td><td>Kreisbogen zeichnen</td></tr>
+      <tr><td><code>HT</code> / <code>ST</code></td><td>–</td><td>Schildkröte ausblenden (<code>HIDETURTLE</code>) / einblenden (<code>SHOWTURTLE</code>)</td></tr>
+      <tr><td><code>DRAWAXIS xmin, xmax, ymin, ymax</code></td><td>0, 2 oder 4 Zahlen</td><td>Koordinaten-Achsen mit automatischer Skalierung &amp; Bereich festlegen</td></tr>
+      <tr><td><code>LEGEND "Text"</code></td><td>Text</td><td>Legenden-Zeile fest oben links auf der Fläche (unabhängig vom Zoom)</td></tr>
+      <tr><td><code>DASHED</code> / <code>SOLID</code></td><td>–</td><td>gestrichelte Linien einschalten / wieder durchgezogen zeichnen</td></tr>
       <tr><td><code>BEEP</code></td><td>–</td><td>kurzer Ton</td></tr>
       <tr><td><code>CLS</code></td><td>–</td><td>Bildschirm und Ausgabe leeren</td></tr>
     </table>
+    <div class="ref-example"><pre>REM Koordinaten-Achsen &amp; klassisches Zeichnen ohne Turtle
+CLS
+HT
+DRAWAXIS -3, 3, -2, 5
+COLOR "blau"
+PENWIDTH 2
+FOR x = -2.5 TO 2.5 STEP 0.1
+  y = x * x - 1
+  IF x = -2.5 THEN PU ELSE PD
+  SETXY x, y
+NEXT x</pre><button class="btn small ghost" data-try>▶ Ausprobieren</button></div>
     <p><strong>Farben:</strong> <code>rot</code>, <code>orange</code>, <code>gelb</code>, <code>gruen</code> (auch <code>grün</code>), <code>blau</code>, <code>lila</code>, <code>braun</code>, <code>schwarz</code>, <code>weiss</code> – oder jede beliebige Farbe mit <code>RGB(r, g, b)</code>.</p>
     <div class="ref-example"><pre>HOME
 COLOR "orange"

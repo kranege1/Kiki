@@ -213,7 +213,7 @@ async function handleChat(req) {
 
   const db = await store.read();
   const streamMaxTokens = Number.isFinite(requestedMax)
-    ? Math.min(2000, Math.max(100, Math.round(requestedMax)))
+    ? Math.min(8192, Math.max(100, Math.round(requestedMax)))
     : db.settings.maxTokens || 500;
   const child = childById(db, body.childId);
   if (!child) return bad('Dieses Profil gibt es nicht (mehr).', 404);
@@ -329,10 +329,24 @@ async function handleChat(req) {
       let usedMessages = null;
       let lastErr = null;
       try {
+        const isDrawRequest =
+          !body.rawPrompt &&
+          /(zeichne|mal(?:e|en|st)?\b|skizzier|turtle|kegel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur)/i.test(message);
+        const drawHint = isDrawRequest
+          ? '\n\nZusatz-Hinweis (Zeichnen im Programmierer):\n' +
+            'Wenn das Kind etwas zeichnen möchte (z. B. Kegel, Figur, Geometrie), schlage vor, es im Programmierer mit Kikis BASIC/Turtle-Befehlen zu malen, und gib einen fertigen ```basic```-Codeblock aus (das Kind hat direkt darunter den Knopf „▶ Im Programmierer öffnen“).\n' +
+            'Erlaubte Grafik-Befehle (KEINE Zeilennummern, Winkel bei SIN/COS in Grad!):\n' +
+            '- CLS, HOME, PENWIDTH n, COLOR "rot"|"blau"|"gruen"|"schwarz"|"orange"\n' +
+            '- SETXY x, y (0,0 = Mitte, x nach rechts, y nach oben; zeichnet wenn PD aktiv ist, springt wenn PU aktiv ist), PU, PD, FD n, BK n, RT grad, LT grad\n' +
+            '- Direkt-Grafik ohne Turtle: LINE x1, y1, x2, y2 | RECT x, y, b, h | ELLIPSE x, y, rx, ry | TRIANGLE x1, y1, x2, y2, x3, y3 | ARC x, y, r, startGrad, endGrad | CIRCLE x, y, r | PSET x, y | FILL / NOFILL | DASHED / SOLID (gestrichelt / durchgezogen) | HT (Turtle ausblenden) | DRAWAXIS xmin, xmax, ymin, ymax (Koordinatensystem mit Achsen & Skalierung)\n' +
+            '- TEXT "r", x, y (für kurze Kürzel direkt an der Figur) | LEGEND "r = Radius" (Legende fest oben links)\n' +
+            '- Schleifen: FOR a = 0 TO 360 STEP 10 ... NEXT a (z. B. für Ellipsen mit COS(a) und SIN(a))\n' +
+            'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur mit Hilfslinien sauber ein. Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT, und nutze LEGEND "..." für die Erklärungen (bleibt automatisch fest oben links)!'
+          : '';
         const activeChain = images.length > 0 && visionAvailable ? chain.filter((p) => p.vision) : chain;
         for (const provider of activeChain) {
           const messages = toProviderMessages(
-            buildSystemPrompt(fullDb.settings, child, provider.kind),
+            buildSystemPrompt(fullDb.settings, child, provider.kind) + drawHint,
             history,
             message,
             images,
@@ -1783,7 +1797,7 @@ async function handle(req) {
       if (Number.isFinite(Number(body.fxRate)) && Number(body.fxRate) > 0) s.fxRate = Number(body.fxRate);
       if (Number.isFinite(Number(body.monthlyBudgetEur))) s.monthlyBudgetEur = Math.max(0, Number(body.monthlyBudgetEur));
       if (Number.isFinite(Number(body.retentionDays))) s.retentionDays = Math.min(3650, Math.max(1, Number(body.retentionDays)));
-      if (Number.isFinite(Number(body.maxTokens))) s.maxTokens = Math.min(4000, Math.max(80, Number(body.maxTokens)));
+      if (Number.isFinite(Number(body.maxTokens))) s.maxTokens = Math.min(8192, Math.max(80, Number(body.maxTokens)));
     });
     const fresh = await store.read();
     return json({ ok: true, settings: settingsView(fresh.settings) });
