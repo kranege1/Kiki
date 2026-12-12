@@ -88,16 +88,6 @@ function highlightReadingWord(idx) {
   }
 }
 
-let cachedVoices = [];
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  const loadVoices = () => {
-    cachedVoices = window.speechSynthesis.getVoices() || [];
-    if (typeof populateVoiceSelect === 'function') populateVoiceSelect();
-  };
-  loadVoices();
-  window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
-}
-
 const GEMINI_VOICES = [
   { id: 'Leda', label: '✨ Gemini: Leda (lebendig)' },
   { id: 'Aoede', label: '✨ Gemini: Aoede (natürlich)' },
@@ -108,6 +98,16 @@ const GEMINI_VOICES = [
   { id: 'Charon', label: '✨ Gemini: Charon (ruhig)' },
   { id: 'Sulafat', label: '✨ Gemini: Sulafat (warm)' },
 ];
+
+let cachedVoices = [];
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const loadVoices = () => {
+    cachedVoices = window.speechSynthesis.getVoices() || [];
+    if (typeof populateVoiceSelect === 'function') populateVoiceSelect();
+  };
+  loadVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
 
 function populateVoiceSelect() {
   const sel = $('#ttsVoiceSelect');
