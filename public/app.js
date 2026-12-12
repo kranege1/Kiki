@@ -747,235 +747,237 @@ function bind() {
 
 function bindMathPanel() {
   const panel = $('#mathPanel');
-  const slotsEl = $('#mathSlots');
-  const previewEl = $('#mathPreview');
+  const canvasEl = $('#mathCanvas');
   const latexEl = $('#mathLatexInput');
-  if (!panel || !slotsEl) return;
+  if (!panel || !canvasEl) return;
 
-  let currentTpl = 'frac';
-  let exprParts = [];
-  let cursorIndex = 0;
-  let slotInputs = [];
+  const boxNode = (v = '') => ({ type: 'box', value: v });
+  let root = [boxNode()];
+  let cursor = { list: root, index: 1 };
   let manualLatex = false;
+  let pendingFocusBox = null;
 
-  const TEMPLATES = {
-    frac: {
-      build: ([a, b]) => `\\frac{${a || '1'}}{${b || '2'}}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slot-frac');
-        const a = el('input', 'math-slot-input');
-        a.placeholder = 'Zähler';
-        const bar = el('div', 'math-slot-bar');
-        const b = el('input', 'math-slot-input');
-        b.placeholder = 'Nenner';
-        a.oninput = b.oninput = update;
-        wrap.append(a, bar, b);
-        return { wrap, inputs: [a, b] };
-      },
-    },
-    pow: {
-      build: ([a, b]) => `${a || 'x'}^{${b || '2'}}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Basis';
-        const b = el('input', 'math-slot-input'); b.placeholder = 'Hoch';
-        a.oninput = b.oninput = update;
-        wrap.append(a, el('span', '', '^'), b);
-        return { wrap, inputs: [a, b] };
-      },
-    },
-    sqrt: {
-      build: ([a]) => `\\sqrt{${a || '9'}}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Zahl';
-        a.oninput = update;
-        wrap.append(el('span', '', '√'), a);
-        return { wrap, inputs: [a] };
-      },
-    },
-    nroot: {
-      build: ([n, a]) => `\\sqrt[${n || '3'}]{${a || '8'}}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const n = el('input', 'math-slot-input'); n.placeholder = 'n'; n.style.width = '44px';
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Zahl';
-        n.oninput = a.oninput = update;
-        wrap.append(n, el('span', '', '√'), a);
-        return { wrap, inputs: [n, a] };
-      },
-    },
-    sum: {
-      build: ([lo, hi, expr]) => `\\sum_{${lo || 'i=1'}}^{${hi || 'n'}} ${expr || 'i'}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
-        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
-        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
-        lo.oninput = hi.oninput = ex.oninput = update;
-        wrap.append(el('span', '', '∑'), lo, el('span', '', 'bis'), hi, ex);
-        return { wrap, inputs: [lo, hi, ex] };
-      },
-    },
-    prod: {
-      build: ([lo, hi, expr]) => `\\prod_{${lo || 'i=1'}}^{${hi || 'n'}} ${expr || 'i'}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
-        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
-        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
-        lo.oninput = hi.oninput = ex.oninput = update;
-        wrap.append(el('span', '', '∏'), lo, el('span', '', 'bis'), hi, ex);
-        return { wrap, inputs: [lo, hi, ex] };
-      },
-    },
-    int: {
-      build: ([lo, hi, expr]) => (lo || hi ? `\\int_{${lo}}^{${hi}} ${expr || 'f(x)'}\\,dx` : `\\int ${expr || 'f(x)'}\\,dx`),
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const lo = el('input', 'math-slot-input'); lo.placeholder = 'unten';
-        const hi = el('input', 'math-slot-input'); hi.placeholder = 'oben';
-        const ex = el('input', 'math-slot-input'); ex.placeholder = 'f(x)';
-        lo.oninput = hi.oninput = ex.oninput = update;
-        wrap.append(el('span', '', '∫'), lo, hi, ex, el('span', '', 'dx'));
-        return { wrap, inputs: [lo, hi, ex] };
-      },
-    },
-    lim: {
-      build: ([to, expr]) => `\\lim_{${to || 'x\\to\\infty'}} ${expr || 'f(x)'}`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const to = el('input', 'math-slot-input'); to.placeholder = 'x→∞';
-        const ex = el('input', 'math-slot-input'); ex.placeholder = 'Term';
-        to.oninput = ex.oninput = update;
-        wrap.append(el('span', '', 'lim'), to, ex);
-        return { wrap, inputs: [to, ex] };
-      },
-    },
-    log: {
-      build: ([base, a]) => `\\log_{${base || '10'}}(${a || 'x'})`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const b = el('input', 'math-slot-input'); b.placeholder = 'Basis'; b.value = '10'; b.style.width = '46px';
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
-        b.oninput = a.oninput = update;
-        wrap.append(el('span', '', 'log'), b, el('span', '', '('), a, el('span', '', ')'));
-        return { wrap, inputs: [b, a] };
-      },
-    },
-    ln: {
-      build: ([a]) => `\\ln(${a || 'x'})`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
-        a.oninput = update;
-        wrap.append(el('span', '', 'ln('), a, el('span', '', ')'));
-        return { wrap, inputs: [a] };
-      },
-    },
-    abs: {
-      build: ([a]) => `|${a || 'x'}|`,
-      renderSlots: (update) => {
-        const wrap = el('div', 'math-slots');
-        const a = el('input', 'math-slot-input'); a.placeholder = 'Wert';
-        a.oninput = update;
-        wrap.append(el('span', '', '|'), a, el('span', '', '|'));
-        return { wrap, inputs: [a] };
-      },
-    },
-  };
-
-  const hasSlotText = () => slotInputs.some((i) => i.value.trim() !== '');
-  const clearSlots = () => slotInputs.forEach((i) => (i.value = ''));
-
-  const currentSlotLatex = () => {
-    const spec = TEMPLATES[currentTpl] || TEMPLATES.frac;
-    return spec.build(slotInputs.map((i) => i.value.trim()));
-  };
-
-  const fullLatex = () => {
-    const parts = [...exprParts];
-    if (hasSlotText() || !parts.length) {
-      parts.splice(cursorIndex, 0, currentSlotLatex());
+  const nodeToLatex = (node) => {
+    if (!node) return '';
+    if (node.type === 'box') return node.value;
+    if (node.type === 'op') return node.latex;
+    if (node.type === 'frac') return `\\frac{${listToLatex(node.num)}}{${listToLatex(node.den)}}`;
+    if (node.type === 'pow') return `${listToLatex(node.base) || 'x'}^{${listToLatex(node.exp)}}`;
+    if (node.type === 'sqrt') return `\\sqrt{${listToLatex(node.body)}}`;
+    if (node.type === 'nroot') return `\\sqrt[${listToLatex(node.deg) || '3'}]{${listToLatex(node.body)}}`;
+    if (node.type === 'sum') return `\\sum_{${listToLatex(node.lo)}}^{${listToLatex(node.hi)}} ${listToLatex(node.body)}`;
+    if (node.type === 'prod') return `\\prod_{${listToLatex(node.lo)}}^{${listToLatex(node.hi)}} ${listToLatex(node.body)}`;
+    if (node.type === 'int') {
+      const lo = listToLatex(node.lo);
+      const hi = listToLatex(node.hi);
+      return lo || hi
+        ? `\\int_{${lo}}^{${hi}} ${listToLatex(node.body)}\\,dx`
+        : `\\int ${listToLatex(node.body)}\\,dx`;
     }
-    return parts.join(' ');
+    if (node.type === 'lim') return `\\lim_{${listToLatex(node.to) || 'x\\to\\infty'}} ${listToLatex(node.body)}`;
+    if (node.type === 'log') return `\\log_{${listToLatex(node.base) || '10'}}(${listToLatex(node.body)})`;
+    if (node.type === 'ln') return `\\ln(${listToLatex(node.body)})`;
+    if (node.type === 'abs') return `|${listToLatex(node.body)}|`;
+    return '';
   };
 
-  const makeGap = (idx) => {
-    const g = el('span', `math-gap${idx === cursorIndex ? ' active' : ''}`);
-    g.title = 'Cursor hierher setzen';
-    g.onclick = () => {
-      cursorIndex = idx;
-      updatePreview();
-      slotInputs[0]?.focus();
+  const listToLatex = (list) =>
+    (list || [])
+      .map(nodeToLatex)
+      .filter((s) => s !== '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const syncLatexField = () => {
+    manualLatex = false;
+    if (latexEl) latexEl.value = listToLatex(root);
+  };
+
+  const makeGap = (list, index) => {
+    const g = el('span', `wf-gap${cursor.list === list && cursor.index === index ? ' active' : ''}`);
+    g.onclick = (e) => {
+      e.stopPropagation();
+      cursor = { list, index };
+      renderCanvas();
     };
     return g;
   };
 
-  const updatePreview = () => {
-    manualLatex = false;
-    previewEl.innerHTML = '';
-    if (!exprParts.length) {
-      const tok = el('span', 'math-token');
-      tok.innerHTML = renderLatexMath(escapeHtml(currentSlotLatex()));
-      previewEl.append(makeGap(0), tok);
-      if (latexEl) latexEl.value = currentSlotLatex();
-      return currentSlotLatex();
+  const renderList = (list) => {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i <= list.length; i++) {
+      frag.append(makeGap(list, i));
+      if (i < list.length) frag.append(renderNode(list[i], list, i));
     }
-
-    for (let i = 0; i <= exprParts.length; i++) {
-      previewEl.append(makeGap(i));
-      if (i === cursorIndex && hasSlotText()) {
-        const ghost = el('span', 'math-token');
-        ghost.style.opacity = '0.6';
-        ghost.innerHTML = renderLatexMath(escapeHtml(currentSlotLatex()));
-        previewEl.append(ghost, makeGap(i));
-      }
-      if (i < exprParts.length) {
-        const tok = el('span', 'math-token');
-        tok.innerHTML = renderLatexMath(escapeHtml(exprParts[i]));
-        tok.title = 'Klicken zum Positionieren';
-        tok.onclick = () => {
-          cursorIndex = i + 1;
-          updatePreview();
-          slotInputs[0]?.focus();
-        };
-        previewEl.append(tok);
-      }
-    }
-    const latex = fullLatex();
-    if (latexEl) latexEl.value = latex;
-    return latex;
+    return frag;
   };
 
-  const insertPartAtCursor = (latex) => {
-    exprParts.splice(cursorIndex, 0, latex);
-    cursorIndex += 1;
-  };
-
-  const commitCurrentSlotIfFilled = () => {
-    if (hasSlotText()) {
-      insertPartAtCursor(currentSlotLatex());
-      clearSlots();
-    }
-  };
-
-  const loadTemplate = (name) => {
-    currentTpl = TEMPLATES[name] ? name : 'frac';
-    slotsEl.innerHTML = '';
-    const { wrap, inputs } = TEMPLATES[currentTpl].renderSlots(updatePreview);
-    slotInputs = inputs;
-    for (const inp of inputs) {
-      inp.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+  const renderNode = (node, parentList, idxInParent) => {
+    if (node.type === 'box') {
+      const inp = el('input', 'wf-box');
+      inp.value = node.value;
+      inp.placeholder = '□';
+      const resize = () => {
+        inp.style.width = `${Math.max(28, inp.value.length * 10 + 14)}px`;
+      };
+      resize();
+      inp.onfocus = () => {
+        cursor = { list: parentList, index: idxInParent + 1 };
+        canvasEl.querySelectorAll('.wf-gap.active').forEach((g) => g.classList.remove('active'));
+      };
+      inp.oninput = () => {
+        node.value = inp.value;
+        resize();
+        syncLatexField();
+      };
+      inp.onkeydown = (e) => {
+        if (e.key === 'Backspace' && inp.value === '' && parentList.length > 1) {
+          e.preventDefault();
+          parentList.splice(idxInParent, 1);
+          cursor = { list: parentList, index: Math.max(0, idxInParent) };
+          renderCanvas();
+        } else if (e.key === 'Enter') {
           e.preventDefault();
           $('#mathInsertBtn').click();
         }
-      });
+      };
+      if (pendingFocusBox === node) {
+        pendingFocusBox = null;
+        setTimeout(() => inp.focus(), 0);
+      }
+      return inp;
     }
-    slotsEl.append(wrap);
-    updatePreview();
-    inputs[0]?.focus();
+
+    if (node.type === 'op') {
+      const sp = el('span', 'wf-op', node.label);
+      sp.onclick = (e) => {
+        e.stopPropagation();
+        cursor = { list: parentList, index: idxInParent + 1 };
+        renderCanvas();
+      };
+      return sp;
+    }
+
+    if (node.type === 'frac') {
+      const w = el('span', 'wf-frac');
+      const top = el('span', 'wf-frac-row'); top.append(renderList(node.num));
+      const bar = el('span', 'wf-frac-bar');
+      const bot = el('span', 'wf-frac-row'); bot.append(renderList(node.den));
+      w.append(top, bar, bot);
+      return w;
+    }
+
+    if (node.type === 'pow') {
+      const w = el('span', 'wf-pow');
+      const b = el('span', ''); b.append(renderList(node.base));
+      const s = el('span', 'wf-sup'); s.append(renderList(node.exp));
+      w.append(b, s);
+      return w;
+    }
+
+    if (node.type === 'sqrt' || node.type === 'nroot') {
+      const w = el('span', 'wf-sqrt');
+      if (node.type === 'nroot') {
+        const d = el('span', 'wf-sup'); d.append(renderList(node.deg));
+        w.append(d);
+      }
+      const rad = el('span', 'math-rad', '√');
+      const body = el('span', 'wf-sqrt-body'); body.append(renderList(node.body));
+      w.append(rad, body);
+      return w;
+    }
+
+    const w = el('span', 'wf-struct');
+    if (node.type === 'sum' || node.type === 'prod' || node.type === 'int') {
+      const sym = node.type === 'sum' ? '∑' : node.type === 'prod' ? '∏' : '∫';
+      const lo = el('span', 'wf-sub'); lo.append(renderList(node.lo));
+      const hi = el('span', 'wf-sup'); hi.append(renderList(node.hi));
+      const body = el('span', ''); body.append(renderList(node.body));
+      w.append(el('span', 'wf-op', sym), lo, hi, body);
+      if (node.type === 'int') w.append(el('span', 'wf-op', 'dx'));
+      return w;
+    }
+    if (node.type === 'lim') {
+      const to = el('span', 'wf-sub'); to.append(renderList(node.to));
+      const body = el('span', ''); body.append(renderList(node.body));
+      w.append(el('span', 'wf-op', 'lim'), to, body);
+      return w;
+    }
+    if (node.type === 'log') {
+      const base = el('span', 'wf-sub'); base.append(renderList(node.base));
+      const body = el('span', ''); body.append(renderList(node.body));
+      w.append(el('span', 'wf-op', 'log'), base, el('span', 'wf-op', '('), body, el('span', 'wf-op', ')'));
+      return w;
+    }
+    if (node.type === 'ln') {
+      const body = el('span', ''); body.append(renderList(node.body));
+      w.append(el('span', 'wf-op', 'ln('), body, el('span', 'wf-op', ')'));
+      return w;
+    }
+    if (node.type === 'abs') {
+      const body = el('span', ''); body.append(renderList(node.body));
+      w.append(el('span', 'wf-op', '|'), body, el('span', 'wf-op', '|'));
+      return w;
+    }
+    return w;
+  };
+
+  const renderCanvas = () => {
+    canvasEl.innerHTML = '';
+    canvasEl.append(renderList(root));
+    syncLatexField();
+  };
+
+  const insertNodeAtCursor = (node, focusTarget = null) => {
+    // If cursor is right after an empty placeholder box at root, replace that empty box
+    if (
+      cursor.list.length === 1 &&
+      cursor.list[0].type === 'box' &&
+      cursor.list[0].value === '' &&
+      node.type !== 'box'
+    ) {
+      cursor.list.splice(0, 1, node);
+      cursor.index = 1;
+    } else {
+      cursor.list.splice(cursor.index, 0, node);
+      cursor.index += 1;
+    }
+    pendingFocusBox = focusTarget;
+    renderCanvas();
+  };
+
+  const insertTemplate = (tpl) => {
+    if (tpl === 'box') {
+      const b = boxNode();
+      insertNodeAtCursor(b, b);
+      return;
+    }
+    if (tpl === 'frac') {
+      const a = boxNode(); const b = boxNode();
+      insertNodeAtCursor({ type: 'frac', num: [a], den: [b] }, a);
+    } else if (tpl === 'pow') {
+      const a = boxNode(); const b = boxNode();
+      insertNodeAtCursor({ type: 'pow', base: [a], exp: [b] }, a);
+    } else if (tpl === 'sqrt') {
+      const a = boxNode();
+      insertNodeAtCursor({ type: 'sqrt', body: [a] }, a);
+    } else if (tpl === 'nroot') {
+      const d = boxNode(); const a = boxNode();
+      insertNodeAtCursor({ type: 'nroot', deg: [d], body: [a] }, d);
+    } else if (tpl === 'sum' || tpl === 'prod' || tpl === 'int') {
+      const lo = boxNode(); const hi = boxNode(); const body = boxNode();
+      insertNodeAtCursor({ type: tpl, lo: [lo], hi: [hi], body: [body] }, body);
+    } else if (tpl === 'lim') {
+      const to = boxNode('x→∞'); const body = boxNode();
+      insertNodeAtCursor({ type: 'lim', to: [to], body: [body] }, body);
+    } else if (tpl === 'log') {
+      const base = boxNode('10'); const body = boxNode();
+      insertNodeAtCursor({ type: 'log', base: [base], body: [body] }, body);
+    } else if (tpl === 'ln' || tpl === 'abs') {
+      const body = boxNode();
+      insertNodeAtCursor({ type: tpl, body: [body] }, body);
+    }
   };
 
   const insertIntoChat = (snippet) => {
@@ -992,7 +994,10 @@ function bindMathPanel() {
 
   $('#mathBtn').onclick = () => {
     panel.hidden = !panel.hidden;
-    if (!panel.hidden) loadTemplate(currentTpl);
+    if (!panel.hidden) {
+      pendingFocusBox = root[0]?.type === 'box' ? root[0] : null;
+      renderCanvas();
+    }
   };
   $('#mathCloseBtn').onclick = () => (panel.hidden = true);
 
@@ -1006,51 +1011,38 @@ function bindMathPanel() {
   });
 
   panel.querySelectorAll('[data-tpl]').forEach((btn) => {
-    btn.onclick = () => {
-      commitCurrentSlotIfFilled();
-      loadTemplate(btn.dataset.tpl);
-    };
+    btn.onclick = () => insertTemplate(btn.dataset.tpl);
   });
 
   panel.querySelectorAll('[data-ins]').forEach((btn) => {
     btn.onclick = () => {
-      commitCurrentSlotIfFilled();
-      insertPartAtCursor(btn.dataset.ins.trim());
-      updatePreview();
-      slotInputs[0]?.focus();
+      insertNodeAtCursor({ type: 'op', latex: btn.dataset.ins.trim(), label: btn.textContent.trim() });
     };
   });
 
-  $('#mathAddPartBtn').onclick = () => {
-    insertPartAtCursor(currentSlotLatex());
-    clearSlots();
-    updatePreview();
-    slotInputs[0]?.focus();
-  };
-
   $('#mathBackspaceBtn').onclick = () => {
-    if (hasSlotText()) {
-      clearSlots();
-    } else if (cursorIndex > 0 && exprParts.length) {
-      exprParts.splice(cursorIndex - 1, 1);
-      cursorIndex -= 1;
+    if (cursor.index > 0) {
+      cursor.list.splice(cursor.index - 1, 1);
+      cursor.index -= 1;
+      if (!root.length) {
+        root = [boxNode()];
+        cursor = { list: root, index: 1 };
+      }
+      renderCanvas();
     }
-    updatePreview();
-    slotInputs[0]?.focus();
   };
 
   $('#mathClearBtn').onclick = () => {
-    exprParts = [];
-    cursorIndex = 0;
-    clearSlots();
-    updatePreview();
-    slotInputs[0]?.focus();
+    const b = boxNode();
+    root = [b];
+    cursor = { list: root, index: 1 };
+    pendingFocusBox = b;
+    renderCanvas();
   };
 
   if (latexEl) {
     latexEl.oninput = () => {
       manualLatex = true;
-      previewEl.innerHTML = renderLatexMath(escapeHtml(latexEl.value.trim() || ''));
     };
     latexEl.onkeydown = (e) => {
       if (e.key === 'Enter') {
@@ -1061,12 +1053,12 @@ function bindMathPanel() {
   }
 
   $('#mathInsertBtn').onclick = () => {
-    const latex = manualLatex && latexEl ? latexEl.value.trim() : fullLatex();
+    const latex = manualLatex && latexEl ? latexEl.value.trim() : listToLatex(root);
     if (latex) insertIntoChat(`$${latex}$ `);
-    exprParts = [];
-    cursorIndex = 0;
-    clearSlots();
-    updatePreview();
+    const b = boxNode();
+    root = [b];
+    cursor = { list: root, index: 1 };
+    renderCanvas();
   };
 }
 

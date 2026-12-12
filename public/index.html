@@ -60,17 +60,16 @@
         <button type="button" class="btn small ghost" id="mathCloseBtn" aria-label="Schließen">✕</button>
       </div>
       <div class="math-builder" id="mathBuilder">
-        <div class="math-slots" id="mathSlots"></div>
-        <button type="button" class="btn small ghost" id="mathAddPartBtn" title="Baustein zur Formel hinzufügen">＋ Baustein</button>
-        <div class="math-preview" id="mathPreview"></div>
-        <button type="button" class="btn small ghost" id="mathBackspaceBtn" title="Letztes Teil löschen">⌫</button>
-        <button type="button" class="btn small ghost" id="mathClearBtn" title="Formel leeren">🗑️</button>
+        <div class="wf-canvas" id="mathCanvas" tabindex="0"></div>
+        <button type="button" class="btn small ghost" id="mathBackspaceBtn" title="Rückschritt">⌫</button>
+        <button type="button" class="btn small ghost" id="mathClearBtn" title="Alles löschen">🗑️</button>
         <button type="button" class="btn small" id="mathInsertBtn">➜ In Chat</button>
       </div>
       <div class="math-keys" id="mathKeysBasic">
-        <button type="button" class="math-key tpl" data-tpl="frac" title="Bruch">□/□</button>
-        <button type="button" class="math-key tpl" data-tpl="pow" title="Hochzahl">□ⁿ</button>
-        <button type="button" class="math-key tpl" data-tpl="sqrt" title="Wurzel">√□</button>
+        <button type="button" class="math-key" data-tpl="box" title="Text-/Zahlenfeld">□</button>
+        <button type="button" class="math-key" data-tpl="frac" title="Bruch">□/□</button>
+        <button type="button" class="math-key" data-tpl="pow" title="Hochzahl">□ⁿ</button>
+        <button type="button" class="math-key" data-tpl="sqrt" title="Wurzel">√□</button>
         <button type="button" class="math-key" data-ins="+">+</button>
         <button type="button" class="math-key" data-ins="-">−</button>
         <button type="button" class="math-key" data-ins=" \cdot ">·</button>
@@ -87,14 +86,14 @@
         <button type="button" class="math-key" data-ins="^\circ">°</button>
       </div>
       <div class="math-keys" id="mathKeysProfi" hidden>
-        <button type="button" class="math-key tpl" data-tpl="nroot" title="n-te Wurzel">ⁿ√□</button>
-        <button type="button" class="math-key tpl" data-tpl="sum" title="Summe">∑□</button>
-        <button type="button" class="math-key tpl" data-tpl="prod" title="Produkt">∏□</button>
-        <button type="button" class="math-key tpl" data-tpl="int" title="Integral">∫□dx</button>
-        <button type="button" class="math-key tpl" data-tpl="lim" title="Grenzwert">lim</button>
-        <button type="button" class="math-key tpl" data-tpl="log" title="Logarithmus">log₁₀(□)</button>
-        <button type="button" class="math-key tpl" data-tpl="ln" title="Nat. Logarithmus">ln(□)</button>
-        <button type="button" class="math-key tpl" data-tpl="abs" title="Betrag">|□|</button>
+        <button type="button" class="math-key" data-tpl="nroot" title="n-te Wurzel">ⁿ√□</button>
+        <button type="button" class="math-key" data-tpl="sum" title="Summe">∑□</button>
+        <button type="button" class="math-key" data-tpl="prod" title="Produkt">∏□</button>
+        <button type="button" class="math-key" data-tpl="int" title="Integral">∫□dx</button>
+        <button type="button" class="math-key" data-tpl="lim" title="Grenzwert">lim</button>
+        <button type="button" class="math-key" data-tpl="log" title="Logarithmus">log₁₀(□)</button>
+        <button type="button" class="math-key" data-tpl="ln" title="Nat. Logarithmus">ln(□)</button>
+        <button type="button" class="math-key" data-tpl="abs" title="Betrag">|□|</button>
         <button type="button" class="math-key" data-ins=" \pm ">±</button>
         <button type="button" class="math-key" data-ins=" \approx ">≈</button>
         <button type="button" class="math-key" data-ins=" \infty ">∞</button>
