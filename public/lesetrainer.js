@@ -856,21 +856,74 @@ $('#ocrFileInput').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+function deriveTitleFromText(raw) {
+  const lines = String(raw || '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return { title: 'Neuer Lesetext', body: '' };
+  if (lines.length >= 2 && lines[0].length <= 60 && !/[.!?]$/.test(lines[0])) {
+    return { title: lines[0], body: lines.slice(1).join('\n\n') };
+  }
+  const flat = lines.join('\n\n');
+  const words = flat.split(/\s+/).filter(Boolean);
+  const snippet = words.slice(0, 5).join(' ').replace(/[,:;!?.-]+$/, '');
+  const title = words.length > 5 ? `${snippet} …` : snippet;
+  return { title: title.slice(0, 80) || 'Neuer Lesetext', body: flat };
+}
+
+function applyClipboardText(rawText) {
+  const clean = String(rawText || '').trim();
+  if (!clean) {
+    $('#textImportStatus').textContent = 'Die Zwischenablage ist leer.';
+    return;
+  }
+  const { title, body } = deriveTitleFromText(clean);
+  if (!$('#newTextTitle').value.trim()) {
+    $('#newTextTitle').value = title;
+  }
+  $('#newTextBody').value = body;
+  $('#textImportStatus').textContent = '✅ Text aus Zwischenablage eingefügt – jetzt nur noch speichern!';
+}
+
 $('#ocrPasteBtn').addEventListener('click', async () => {
+  $('#textImportStatus').textContent = '📋 Lese Zwischenablage…';
   try {
-    const items = await navigator.clipboard.read();
-    for (const item of items) {
-      const imgType = item.types.find((t) => t.startsWith('image/'));
-      if (imgType) {
-        const blob = await item.getType(imgType);
-        const dataUrl = await fileToDataUrl(blob);
-        await extractTextFromImage(dataUrl);
+    if (navigator.clipboard?.read) {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imgType = item.types.find((t) => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const dataUrl = await fileToDataUrl(blob);
+          await extractTextFromImage(dataUrl);
+          return;
+        }
+      }
+      for (const item of items) {
+        if (item.types.includes('text/plain')) {
+          const blob = await item.getType('text/plain');
+          applyClipboardText(await blob.text());
+          return;
+        }
+      }
+    }
+    if (navigator.clipboard?.readText) {
+      const txt = await navigator.clipboard.readText();
+      if (txt && txt.trim()) {
+        applyClipboardText(txt);
         return;
       }
     }
-    $('#textImportStatus').textContent = 'Kein Bild in der Zwischenablage gefunden.';
+    $('#textImportStatus').textContent = 'Kein Text und kein Bild in der Zwischenablage gefunden.';
   } catch {
-    $('#textImportStatus').textContent = 'Zwischenablage konnte nicht gelesen werden.';
+    try {
+      const txt = await navigator.clipboard.readText();
+      applyClipboardText(txt);
+    } catch {
+      $('#textImportStatus').textContent = 'Zwischenablage konnte nicht gelesen werden (Bitte mit Strg/⌘+V direkt ins Textfeld einfügen).';
+    }
   }
 });
 
@@ -939,6 +992,7 @@ $('#savedTextList').addEventListener('click', (e) => {
   const delFolder = e.target.closest('[data-del-folder]');
   if (delFolder) {
     const f = delFolder.dataset.delFolder;
+    if (!window.confirm(`Ordner „${f}“ wirklich löschen?`)) return;
     state.folders = state.folders.filter((x) => x !== f);
     renderTextSelectors();
     saveNow();
@@ -954,6 +1008,8 @@ $('#savedTextList').addEventListener('click', (e) => {
   const delBtn = e.target.closest('[data-del-text]');
   if (delBtn) {
     const id = delBtn.dataset.delText;
+    const target = state.texts.find((t) => t.id === id);
+    if (!window.confirm(`Lesetext „${target?.title || ''}“ wirklich löschen?`)) return;
     state.texts = state.texts.filter((t) => t.id !== id);
     if (state.activeTextId === id) state.activeTextId = state.texts[0]?.id || null;
     renderAll();
@@ -1078,6 +1134,8 @@ $('#addRewardBtn').addEventListener('click', async () => {
 $('#rewardGrid').addEventListener('click', async (e) => {
   const delBtn = e.target.closest('[data-del-reward]');
   if (delBtn) {
+    const target = state.rewards.find((r) => r.id === delBtn.dataset.delReward);
+    if (!window.confirm(`Belohnung „${target?.title || ''}“ wirklich löschen?`)) return;
     state.rewards = state.rewards.filter((r) => r.id !== delBtn.dataset.delReward);
     renderRewards();
     await saveShopRewards();

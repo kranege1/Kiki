@@ -114,19 +114,19 @@
       </div>
       <p class="status" id="textImportStatus"></p>
 
-      <div class="ra-row">
-        <label class="ra-field" style="flex:1;min-width:200px">
+      <div class="ra-row ra-form-row">
+        <label class="ra-field" style="flex:2;min-width:180px">
           <span>Titel</span>
           <input type="text" id="newTextTitle" maxlength="80" placeholder="z. B. Lesebuch Seite 24" />
         </label>
-        <label class="ra-field" style="min-width:150px">
+        <div class="ra-field" style="flex:1;min-width:190px">
           <span>Ordner</span>
-          <div class="ra-row" style="gap:6px">
-            <select id="newTextFolder"></select>
-            <button type="button" class="btn small ghost" id="addFolderBtn" title="Neuen Ordner anlegen">+ Ordner</button>
+          <div class="ra-inline-pair">
+            <select id="newTextFolder" aria-label="Ordner"></select>
+            <button type="button" class="btn small ghost ra-h-match" id="addFolderBtn" title="Neuen Ordner anlegen">+ Ordner</button>
           </div>
-        </label>
-        <label class="ra-field">
+        </div>
+        <label class="ra-field" style="min-width:125px">
           <span>Sprache</span>
           <select id="newTextLang">
             <option value="de-DE" selected>Deutsch</option>

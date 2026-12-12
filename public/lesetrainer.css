@@ -80,11 +80,33 @@
 .ra-field input,
 .ra-field textarea,
 #parentShopEditor input {
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: 12px;
   border: 1px solid rgba(44, 42, 40, 0.16);
   background: #fff;
   font: inherit;
+  box-sizing: border-box;
+}
+.ra-form-row .ra-field input,
+.ra-form-row .ra-field select,
+.ra-h-match {
+  height: 42px;
+}
+.ra-inline-pair {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.ra-inline-pair select {
+  flex: 1;
+  min-width: 110px;
+}
+.ra-h-match {
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
 }
 .ra-action-bar {
   display: flex;
@@ -251,23 +273,43 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 .ra-text-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
   background: #fffdf9;
   border: 1px solid rgba(44, 42, 40, 0.1);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  font-size: 0.92rem;
+}
+.ra-text-item > div:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ra-text-item .ra-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+  flex-shrink: 0;
+  align-items: center;
+}
+.ra-text-item .btn.small {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
 }
 .ra-folder-group {
-  margin-bottom: 14px;
-  padding: 12px;
-  border-radius: 14px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border-radius: 12px;
   background: rgba(255, 248, 238, 0.65);
   border: 1px solid rgba(44, 42, 40, 0.1);
 }
@@ -276,16 +318,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-weight: 700;
+  font-size: 0.92rem;
 }
 .ra-move-select {
-  padding: 5px 8px;
-  border-radius: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
   border: 1px solid rgba(44, 42, 40, 0.16);
   background: #fff;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
+  max-width: 140px;
+}
+@media (max-width: 600px) {
+  .ra-text-item {
+    flex-wrap: wrap;
+  }
 }
 .ra-badge-grid,
 .ra-reward-grid {
