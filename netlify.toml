@@ -39,6 +39,11 @@
   status = 200
 
 [[redirects]]
+  from = "/lesetrainer"
+  to = "/lesetrainer.html"
+  status = 200
+
+[[redirects]]
   from = "/sprache"
   to = "/sprache.html"
   status = 200

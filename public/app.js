@@ -724,6 +724,10 @@ function bind() {
       location.href = '/lernkarten';
       return;
     }
+    if (chip.dataset.readalong) {
+      location.href = '/lesetrainer';
+      return;
+    }
     if (chip.dataset.program) {
       location.href = '/programmieren';
       return;

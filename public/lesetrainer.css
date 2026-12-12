@@ -1,0 +1,338 @@
+.ra-page {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 18px 16px 48px;
+}
+.ra-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ra-profile-pill {
+  background: #fff;
+  border: 1px solid rgba(44, 42, 40, 0.12);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.ra-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.ra-stat {
+  background: #fffdf9;
+  border: 1px solid rgba(44, 42, 40, 0.1);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ra-stat span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.ra-stat strong {
+  font-size: 1.3rem;
+}
+.ra-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 14px;
+  flex-wrap: wrap;
+}
+.ra-tab {
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  background: #fffdf9;
+  color: #2c2a28;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ra-tab.active {
+  background: var(--accent, #e07a3d);
+  color: #fff;
+  border-color: transparent;
+}
+.ra-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.ra-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ra-field span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ra-field select,
+.ra-field input,
+.ra-field textarea,
+#parentShopEditor input {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(44, 42, 40, 0.16);
+  background: #fff;
+  font: inherit;
+}
+.ra-action-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ra-mic-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(224, 122, 61, 0.08);
+}
+.ra-mic-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #d9483b;
+  flex-shrink: 0;
+  animation: raPulse 1.2s infinite;
+}
+@keyframes raPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.28); opacity: 0.65; }
+}
+.ra-meter {
+  width: 96px;
+  height: 10px;
+  background: rgba(44, 42, 40, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ra-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: #3aa76d;
+  transition: width 0.08s linear;
+}
+.ra-heard {
+  font-size: 0.88rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ra-syllable-toast {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #fff3d6;
+  border: 1px solid #f0c36d;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+}
+.ra-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  background: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ra-focus-bar {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ra-focus-bar[hidden] {
+  display: none;
+}
+.ra-focus-pills {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ra-focus-btn {
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  background: #fffdf9;
+  color: #2c2a28;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ra-focus-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ra-focus-btn.active {
+  background: var(--accent, #e07a3d);
+  color: #fff;
+  border-color: transparent;
+}
+.ra-block.is-hidden {
+  display: none;
+}
+.ra-reader {
+  margin-top: 14px;
+  padding: 24px 22px;
+  line-height: 2.05;
+  font-size: 1.55rem;
+  user-select: none;
+}
+.ra-word {
+  display: inline-block;
+  padding: 2px 6px;
+  margin: 2px 2px;
+  border-radius: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.ra-word:hover {
+  background: rgba(44, 42, 40, 0.07);
+}
+.ra-word.is-current {
+  background: #ffe0b2;
+  box-shadow: 0 0 0 2px #e07a3d;
+}
+.ra-word.is-reading {
+  background: #cce8ff;
+  box-shadow: 0 0 0 2px #1e88e5;
+}
+.ra-word.is-stuck {
+  background: #fff176;
+  box-shadow: 0 0 0 2px #f9a825;
+}
+.ra-word.is-done {
+  color: #2e7d32;
+  background: rgba(46, 125, 50, 0.09);
+}
+.ra-word.is-assisted {
+  color: #b26a00;
+  background: rgba(249, 168, 37, 0.16);
+}
+.ra-word.is-missed {
+  color: #8d6e63;
+  background: rgba(141, 110, 99, 0.1);
+  border-bottom: 2px dashed #e07a3d;
+}
+.ra-done {
+  margin-top: 16px;
+  background: #f1fbf2;
+  border: 1px solid #a5d6a7;
+}
+.ra-text-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ra-text-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffdf9;
+  border: 1px solid rgba(44, 42, 40, 0.1);
+  flex-wrap: wrap;
+}
+.ra-folder-group {
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 248, 238, 0.65);
+  border: 1px solid rgba(44, 42, 40, 0.1);
+}
+.ra-folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.ra-move-select {
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(44, 42, 40, 0.16);
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+}
+.ra-badge-grid,
+.ra-reward-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.ra-badge {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(44, 42, 40, 0.12);
+  background: #fffdf9;
+  opacity: 0.5;
+}
+.ra-badge.unlocked {
+  opacity: 1;
+  background: #fff8e6;
+  border-color: #f3c262;
+}
+.ra-badge-icon {
+  font-size: 1.8rem;
+}
+.ra-reward-card {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(44, 42, 40, 0.12);
+  background: #fffdf9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: space-between;
+}
+.ra-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(28, 26, 24, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.ra-modal[hidden] {
+  display: none;
+}
+.ra-modal-card {
+  width: 100%;
+  max-width: 380px;
+}

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Lesetrainer – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="icon" type="image/png" href="/icons/lesetrainer-192.png" />
+<link rel="apple-touch-icon" href="/icons/lesetrainer-192.png" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="stylesheet" href="/lesetrainer.css" />
+</head>
+<body class="kid">
+<main class="ra-page">
+  <header class="ra-head">
+    <div class="ra-head-top">
+      <a class="back" href="/">← zurück zum Chat</a>
+      <div class="ra-profile-pill" id="raChildBadge">🦊 Lädt…</div>
+    </div>
+    <h1 style="display:flex;align-items:center;gap:10px">
+      <img src="/icons/lesetrainer-192.png" alt="" width="38" height="38" style="border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.12)" />
+      <span>Lesetrainer (Read-Along)</span>
+    </h1>
+    <p class="muted" style="margin:0">Lies laut vor – Kiki liest Wort für Wort mit und hilft dir, wenn ein Wort schwer ist.</p>
+    <div class="ra-stats">
+      <div class="ra-stat"><span>🏆 Punkte</span><strong id="statPoints">0</strong></div>
+      <div class="ra-stat"><span>⭐ Sterne</span><strong id="statStars">0</strong></div>
+      <div class="ra-stat"><span>🔥 Serie</span><strong id="statStreak">0</strong></div>
+      <div class="ra-stat"><span>📚 Wörter</span><strong id="statWords">0</strong></div>
+    </div>
+  </header>
+
+  <nav class="ra-tabs" role="tablist">
+    <button type="button" class="ra-tab active" data-tab="read">📖 Lesen</button>
+    <button type="button" class="ra-tab" data-tab="texts">📝 Eigene Texte</button>
+    <button type="button" class="ra-tab" data-tab="shop">🎁 Shop &amp; Abzeichen</button>
+  </nav>
+
+  <!-- TAB 1: READ -->
+  <section class="ra-panel" id="tab-read">
+    <div class="ra-controls card">
+      <div class="ra-row">
+        <label class="ra-field" style="min-width:150px">
+          <span>Ordner</span>
+          <select id="folderFilter"></select>
+        </label>
+        <label class="ra-field" style="flex:1;min-width:200px">
+          <span>Lesetext wählen</span>
+          <select id="textSelect"></select>
+        </label>
+        <label class="ra-field">
+          <span>Lesemodus</span>
+          <select id="readModeSelect">
+            <option value="tolerant" selected>Tolerant (Lesefluss)</option>
+            <option value="exact">Exakt (Wort für Wort)</option>
+          </select>
+        </label>
+        <label class="ra-toggle">
+          <input type="checkbox" id="focusModeToggle" checked />
+          <span>Absatz-Fokus</span>
+        </label>
+        <label class="ra-field">
+          <span>Hilfe nach</span>
+          <select id="timeoutSelect">
+            <option value="3500" selected>3,5 Sek.</option>
+            <option value="5000">5 Sek.</option>
+            <option value="0">Aus (nur Tippen)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="ra-action-bar">
+        <button type="button" class="btn" id="micToggleBtn">🎤 Vorlesen starten</button>
+        <button type="button" class="btn ghost" id="nextWordBtn" title="Nächstes Wort (Leertaste)">⏭ Weiter</button>
+        <button type="button" class="btn ghost" id="readAllBtn">🔊 Text vorlesen</button>
+        <button type="button" class="btn ghost" id="restartBtn">↺ Neu starten</button>
+      </div>
+
+      <div class="ra-mic-bar" id="micBar" hidden>
+        <span class="ra-mic-dot" id="micDot"></span>
+        <div class="ra-meter"><div class="ra-meter-fill" id="micMeter"></div></div>
+        <span class="ra-heard" id="heardText">Bereit…</span>
+      </div>
+      <p class="status" id="readStatus"></p>
+    </div>
+
+    <div class="ra-syllable-toast" id="syllableToast" hidden></div>
+
+    <div class="ra-focus-bar" id="focusBar" hidden></div>
+    <article class="ra-reader card" id="readerBox" aria-live="polite"></article>
+
+    <section class="ra-done card" id="doneCard" hidden>
+      <h2>🎉 Super gelesen!</h2>
+      <p id="doneSummary"></p>
+      <div class="ra-row" style="margin-top:12px">
+        <button type="button" class="btn" id="doneAgainBtn">Nochmal lesen</button>
+        <button type="button" class="btn ghost" id="doneNextBtn">Nächster Text</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- TAB 2: TEXTS -->
+  <section class="ra-panel" id="tab-texts" hidden>
+    <div class="card">
+      <h2>📝 Neuen Lesetext hinzufügen</h2>
+      <p class="muted" style="margin-top:0">Kopiere einen Text aus den Hausaufgaben rein, fotografiere eine Buchseite ab oder lass Kiki einen Text schreiben.</p>
+      <div class="ra-row" style="margin-bottom:10px">
+        <label class="btn ghost" style="cursor:pointer">
+          📷 Foto hochladen (OCR)
+          <input type="file" id="ocrFileInput" accept="image/*" hidden />
+        </label>
+        <button type="button" class="btn ghost" id="ocrPasteBtn">📋 Aus Zwischenablage</button>
+        <button type="button" class="btn ghost" id="aiGenBtn">✨ Mit Kiki schreiben</button>
+      </div>
+      <p class="status" id="textImportStatus"></p>
+
+      <div class="ra-row">
+        <label class="ra-field" style="flex:1;min-width:200px">
+          <span>Titel</span>
+          <input type="text" id="newTextTitle" maxlength="80" placeholder="z. B. Lesebuch Seite 24" />
+        </label>
+        <label class="ra-field" style="min-width:150px">
+          <span>Ordner</span>
+          <div class="ra-row" style="gap:6px">
+            <select id="newTextFolder"></select>
+            <button type="button" class="btn small ghost" id="addFolderBtn" title="Neuen Ordner anlegen">+ Ordner</button>
+          </div>
+        </label>
+        <label class="ra-field">
+          <span>Sprache</span>
+          <select id="newTextLang">
+            <option value="de-DE" selected>Deutsch</option>
+            <option value="en-US">Englisch</option>
+            <option value="fr-FR">Französisch</option>
+            <option value="it-IT">Italienisch</option>
+            <option value="es-ES">Spanisch</option>
+          </select>
+        </label>
+      </div>
+      <label class="ra-field" style="margin-top:10px">
+        <span>Lesetext</span>
+        <textarea id="newTextBody" rows="5" placeholder="Hier den Text einfügen…"></textarea>
+      </label>
+      <div class="ra-row" style="margin-top:12px">
+        <button type="button" class="btn" id="saveTextBtn">💾 Text speichern</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>📚 Gespeicherte Texte</h2>
+      <ul class="ra-text-list" id="savedTextList"></ul>
+    </div>
+  </section>
+
+  <!-- TAB 3: SHOP & BADGES -->
+  <section class="ra-panel" id="tab-shop" hidden>
+    <div class="card">
+      <h2>🏅 Lese-Abzeichen</h2>
+      <div class="ra-badge-grid" id="badgeGrid"></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="ra-head-top" style="margin-bottom:8px">
+        <h2 style="margin:0">🎁 Belohnungs-Shop</h2>
+        <button type="button" class="btn small ghost" id="parentShopToggleBtn">🔐 Eltern-Modus</button>
+      </div>
+      <p class="muted" style="margin-top:0">Sammle Punkte beim Vorlesen und löse sie gemeinsam mit deinen Eltern ein!</p>
+
+      <div class="ra-reward-grid" id="rewardGrid"></div>
+
+      <div id="parentShopEditor" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(44,42,40,.12)">
+        <h3>Neue Belohnung hinzufügen (Eltern)</h3>
+        <div class="ra-row">
+          <input type="text" id="rewIcon" maxlength="4" value="🎁" style="width:60px;text-align:center" aria-label="Symbol" />
+          <input type="text" id="rewTitle" maxlength="80" placeholder="z. B. 15 Min. extra Spielzeit" style="flex:1;min-width:180px" />
+          <input type="number" id="rewCost" min="10" step="10" value="300" style="width:100px" aria-label="Punkte" />
+          <button type="button" class="btn" id="addRewardBtn">Hinzufügen</button>
+        </div>
+      </div>
+
+      <div id="redemptionHistoryWrap" style="margin-top:16px" hidden>
+        <h3>Zuletzt eingelöst</h3>
+        <ul class="ra-text-list" id="redemptionList"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="ra-modal" id="parentPwModal" hidden role="dialog" aria-modal="true" aria-labelledby="parentPwTitle">
+  <form class="ra-modal-card card" id="parentPwForm">
+    <h3 id="parentPwTitle" style="margin-top:0">🔐 Eltern-Passwort</h3>
+    <p class="muted" style="margin-top:0">Bitte Eltern-Passwort eingeben:</p>
+    <input type="password" id="parentPwInput" autocomplete="current-password" placeholder="Passwort" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid rgba(44,42,40,.18);font:inherit" />
+    <p class="status" id="parentPwError" style="color:#c62828;min-height:1.2em;margin:8px 0 0"></p>
+    <div class="ra-row" style="justify-content:flex-end;margin-top:12px">
+      <button type="button" class="btn ghost" id="parentPwCancel">Abbrechen</button>
+      <button type="submit" class="btn" id="parentPwSubmit">Bestätigen</button>
+    </div>
+  </form>
+</div>
+
+<script type="module" src="/lesetrainer.js"></script>
+</body>
+</html>

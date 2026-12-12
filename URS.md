@@ -159,3 +159,51 @@ Zusätzlich zu den **DE ↔ EN Vokabeln** unterstützt `/lernkarten` nun auch **
   - **Inhaltliche KI-Antwortprüfung (`POST /api/flashcards/check-answer`):** Bei offenen Sachfragen prüft Kiki flexibel, ob die Antwort des Kindes *inhaltlich* stimmt (ohne exakten Wortlaut zu verlangen), und gibt ermutigendes Feedback.
   - **Prüfungssimulation (Test-Modus):** Abfrage einer festen Fragenzahl ohne Zwischenauflösung, am Ende Gesamtauswertung (Punkte, Prozent, Fehlerliste zum Nachlernen).
   - **Erklärung / Eselsbrücke einblenden:** Nach der Antwort wird die gespeicherte Merkhilfe angezeigt und auf Wunsch auf Deutsch vorgelesen.
+
+---
+
+## Read-Along-Funktion (Lesetrainer – `/lesetrainer`)
+
+Ein interaktiver Lesetrainer für Kinder, der beim lauten Vorlesen Wort für Wort mitliest, bei Stocken gezielt hilft und Lesefortschritte mit Punkten, Sternen und einem Eltern-geschützten Belohnungs-Shop motiviert.
+
+### 1. Frontend & Wort-für-Wort-Tracking (Das Herzstück)
+- **Text-Tokenisierung (`tokenizeReadAlongText`):**
+  - Zerlegt den Zieltext in ein Array aus einzelnen Wörtern (bereinigt von Satzzeichen und in Kleinbuchstaben für den Vergleich, aber mit Original-Satzzeichen und Zeilenumbrüchen für die Anzeige).
+  - Unterstützt auch Zahlwörter (z. B. `3` ↔ `drei`), Umlaute/ß-Normalisierung und mehrere Sprachen (`de-DE`, `en-US`, `fr-FR`, `it-IT`, `es-ES`).
+- **DOM-Rendering & Cursor:**
+  - Jedes Wort wird als eigenes `<span>` mit laufender ID (`word-0`, `word-1`, …) gerendert.
+  - Ein Cursor (`currentIndex`) zeigt auf das aktuell erwartete Wort, hebt es farbig hervor und scrollt den Lesebereich automatisch mit.
+  - Bereits gelesene Wörter werden grün/abgehakt dargestellt, Wörter mit Hilfestellung dezent gelb markiert.
+- **Tolerantes Echtzeit-Matching (`matchSpokenWords`):**
+  - Verarbeitet laufend Zwischenergebnisse (`interimResults`) aus der Spracherkennung und prüft das erwartete Wort (inkl. Lookahead um 1–2 Wörter, falls ein einzelnes kurzes Wort von der Spracherkennung verschluckt wurde).
+  - Fallback-Bedienung per „Weiter“-Button oder Leertaste, falls auf einem Gerät kein Mikrofon verfügbar ist.
+
+### 2. Echtzeit-Spracherkennung
+- **Web-App (Browser):**
+  - Nutzt `SpeechRecognition` / `webkitSpeechRecognition` mit `continuous = true`, `interimResults = true` und automatischem Neustart bei kurzen Sprechpausen.
+  - Zeigt einen Live-Mikrofon-Pegel (`AudioContext` / `AnalyserNode`), damit das Kind sofort sieht, ob das Mikrofon aktiv ist.
+- **Native iOS/iPadOS App mit Apples Speech-Framework (`SFSpeechRecognizer`):**
+  - Auf dem iPad läuft `SFSpeechRecognizer` mit `shouldReportPartialResults = true` extrem schnell, stabil und komplett offline (`requiresOnDeviceRecognition = true`), ohne dass Kinderstimmen in die Cloud geschickt werden müssen.
+  - Damit entsteht eine echte native iPad-App, bei der keine User-Agent-Tricks oder Browser-Workarounds nötig sind; das Web-Datenmodell (`/api/readalong`) kann direkt über die bestehende JSON-API synchronisiert werden.
+
+### 3. Direkte Hilfe bei Stocken & Vorlesefunktion
+- **Timeout-Timer (Standard 3,5 Sekunden, einstellbar):**
+  - Startet bei jedem neuen Wort (`currentIndex`) neu.
+  - Kommt bis dahin kein Treffer, wird das Wort gelb markiert (`is-stuck`) und per Text-to-Speech (`window.speechSynthesis` im Web mit bevorzugter hochwertiger deutscher Stimme bzw. `AVSpeechSynthesizer` in Swift) langsam vorgelesen (`rate = 0.72`).
+- **Tippen auf jedes Wort:**
+  - Tippt das Kind auf ein schwieriges Wort, wird es sofort vorgelesen – wahlweise im **Silben-Modus** (visuelle Silbentrennung + langsames Vorlesen, danach normale Aussprache).
+- **Vorlesen als Orientierung:** Optionaler Button zum Vorlesen des aktuellen Satzes oder des gesamten Textes.
+
+### 4. Belohnungs-, Punkte-, Abzeichen- & Elternsystem
+- **Punkte & Streak:**
+  - `+10 Punkte` für beim ersten Versuch (ohne Hilfe) gelesene Wörter.
+  - `+5 Punkte` für Wörter nach Hilfestellung (Timeout-Hilfe oder Antippen).
+  - `+25 Streak-Bonus` für jeweils `10 Wörter` am Stück ohne Fehler/Hilfe.
+  - `★ Sterne` für vollständig gelesene Texte (abhängig von Textlänge und Genauigkeit).
+- **Abzeichen & Belohnungs-Shop (Eltern-Passwort-geschützt):**
+  - Freischaltbare Lese-Abzeichen/Avatare ab bestimmten Meilensteinen (z. B. *Erster Text*, *10er-Streak*, *100 Wörter*, *500 Punkte*, *Lesefuchs*).
+  - **Belohnungs-Shop:** Vom Eltern-Passwort geschützter Bereich, in dem eigene Belohnungen definiert werden können (z. B. *„15 Minuten extra Spielzeit“* für 500 Punkte oder *„Gemeinsames Brettspiel“* für 300 Punkte). Einlösen erfordert Eltern-Bestätigung per Passwort, damit Kinder Punkte nicht selbst zurücksetzen oder Belohnungen freigeben.
+- **Eigene Texte & Foto-OCR:**
+  - Elternbereich (oder passwortgeschützter Tab) zum Einfügen eigener Hausübungs- oder Lesebuchtexte.
+  - Foto-Upload / Zwischenablage mit KI-Texterkennung (`/api/readalong/extract`), um gedruckte Lesebuchseiten direkt als Lesetext zu übernehmen, sowie KI-Textgenerator (`/api/readalong/generate`) für altersgerechte Übungstexte.
+  - Zentrale Speicherung pro Kind in Netlify Blobs (`/api/readalong`), sodass Texte, Punkte, Sterne, Abzeichen und Shop-Belohnungen auf allen Geräten synchron bleiben.
