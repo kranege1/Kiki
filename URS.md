@@ -140,3 +140,22 @@ Damit noch nicht gelernte Vokabeln oft geprüft werden und beherrschte seltener:
 - **Eltern-Sicht (optional im `/admin`):** Eltern könnten im Admin-Bereich sehen, welche Gruppen/wie viele Karten geübt wurden (oder für das Kind Gruppen vorab anlegen/importieren).
 - **Barrierefreiheit & Eingabehilfe:** Großes Touch-Target auf dem iPad, Tastaturkürzel am Desktop (`Enter` zum Prüfen/Weiter, `1–4` für Multiple Choice, `Leertaste` zum Umdrehen/Vorlesen).
 - **Automatisierte Tests:** Unit-Tests für Spaced-Repetition-Logik, CSV-Import/Export, Gruppen-Teilen/Zusammenfügen und API-Endpunkte.
+
+---
+
+## 9. Allgemeine Lernkarten für alle Schulfächer (Erweiterung)
+
+Zusätzlich zu den **DE ↔ EN Vokabeln** unterstützt `/lernkarten` nun auch **allgemeine Lernkarten (Frage ↔ Antwort)** für beliebige Schulfächer (Biologie, Geschichte, Geografie, Physik, Chemie, Mathe, Sachkunde, Deutsch, etc.):
+
+- **Gruppen-Typ & Fach:**
+  - Beim Anlegen einer Gruppe wählt man **Vokabeln (`DE ↔ EN`)** oder **Lernkarten / Wissen (`Frage ↔ Antwort`)** sowie optional ein **Fach** (`🧬 Biologie`, `🏛️ Geschichte`, `🌍 Geografie`, `⚡ Physik`, `📐 Mathe`, `🌿 Sachkunde`, etc.).
+- **KI-Fragen-Generator (`POST /api/flashcards/generate`):**
+  - Freie Eingabe wie *„Erstelle mir 25 Fragen zu Biologie 2. Klasse“* oder *„Erstelle mir 25 Fragen zu Biologie Thema 'Laubbäume'“* (inkl. optionalem Schwierigkeitsgrad `Leicht / Mittel / Schwer`).
+  - Liefert Frage, Antwort und eine kurze kindgerechte **Erklärung / Eselsbrücke** in einer bearbeitbaren Vorschau mit Häkchen.
+- **Schulbuch- / Heft-Scan für Lernkarten (`POST /api/flashcards/scan` mit Modus `quiz`):**
+  - Fotografiert eine Buchseite, ein Arbeitsblatt oder Heftnotizen und erstellt daraus automatisch passende Frage–Antwort-Lernkarten inkl. Merkhilfe.
+- **Abfrage-Modi für Wissenskarten:**
+  - **4 Auswahlfelder (Multiple Choice)**, **Karteikarte (3D-Flip)**, **Eintippen**, **Sprechen per Mikrofon 🎤** (auf Deutsch), **Hören & Antworten 🔊**.
+  - **Inhaltliche KI-Antwortprüfung (`POST /api/flashcards/check-answer`):** Bei offenen Sachfragen prüft Kiki flexibel, ob die Antwort des Kindes *inhaltlich* stimmt (ohne exakten Wortlaut zu verlangen), und gibt ermutigendes Feedback.
+  - **Prüfungssimulation (Test-Modus):** Abfrage einer festen Fragenzahl ohne Zwischenauflösung, am Ende Gesamtauswertung (Punkte, Prozent, Fehlerliste zum Nachlernen).
+  - **Erklärung / Eselsbrücke einblenden:** Nach der Antwort wird die gespeicherte Merkhilfe angezeigt und auf Wunsch auf Deutsch vorgelesen.

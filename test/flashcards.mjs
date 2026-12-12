@@ -89,6 +89,22 @@ check(altHit.correct && altHit.usedAlternative && altHit.officialExpected === 's
 const altOff = checkAnswerWithAlternatives('furchtbar', 'schrecklich, schlecht', []);
 check(!altOff.correct, 'alternative rejected when disabled/empty');
 
+const qGroup = createGroup({ name: 'Biologie Laubbäume', kind: 'quiz', subject: 'Biologie', emoji: '🧬' });
+check(qGroup.kind === 'quiz' && qGroup.subject === 'Biologie', 'quiz group preserves kind and subject');
+const qSplit = splitGroupEqual(qGroup, [
+  createCard({ groupId: qGroup.id, de: 'Frage 1', en: 'Antwort 1' }),
+  createCard({ groupId: qGroup.id, de: 'Frage 2', en: 'Antwort 2' }),
+], 2);
+check(qSplit.groups.every((g) => g.kind === 'quiz' && g.subject === 'Biologie'), 'split preserves quiz kind and subject');
+
+const itGroup = createGroup({ name: 'Italienisch Urlaub', lang: 'it' });
+check(itGroup.lang === 'it' && itGroup.emoji === '🇮🇹', 'Italian vocab group sets lang and flag');
+const itSplit = splitGroupEqual(itGroup, [
+  createCard({ groupId: itGroup.id, de: 'Hallo', en: 'ciao' }),
+  createCard({ groupId: itGroup.id, de: 'Danke', en: 'grazie' }),
+], 2);
+check(itSplit.groups.every((g) => g.lang === 'it'), 'split preserves vocab language');
+
 const choices = buildChoices(cards4[0], [cards4[0]], 'de-en', 4);
 check(choices.length === 4 && choices.filter((x) => x.correct).length === 1, 'choices padded to 4 with 1 correct');
 

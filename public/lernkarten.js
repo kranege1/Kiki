@@ -1,4 +1,5 @@
 import {
+  getVocabLang,
   createGroup,
   createCard,
   reviewCard,
@@ -30,6 +31,8 @@ const CHAT_IMPORT_KEY = 'ks_flashcards_chat_import';
 const state = {
   child: { id: 'default', name: 'Kind', avatar: '🦊' },
   visionLabel: 'KI-Modell',
+  groupFilter: 'all',
+  defaultImportMeta: { kind: 'vocab', lang: 'en', subject: '', emoji: '📚' },
   soundEnabled: localStorage.getItem(SOUND_KEY) !== 'off',
   data: { groups: [], cards: [], stats: { rounds: 0, stars: 0 } },
   activeGroupId: null,
@@ -275,11 +278,18 @@ function loadLocalData() {
 
 let syncTimer = null;
 
-async function pushFlashcardsToServer() {
+function setSyncBadge(synced) {
+  const emoji = AVATARS[state.child.avatar] || '🦊';
+  const name = state.child.name || 'Kind';
+  $('#childBadge').textContent = `${emoji} ${name}${synced ? ' ☁️' : ''}`;
+}
+
+async function pushFlashcardsToServer(keepalive = false) {
   if (!state.child?.id || state.child.id === 'default') return;
   try {
-    await fetch('/api/flashcards', {
+    const res = await fetch('/api/flashcards', {
       method: 'PUT',
+      keepalive,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         childId: state.child.id,
@@ -288,6 +298,7 @@ async function pushFlashcardsToServer() {
         stats: state.data.stats,
       }),
     });
+    if (res.ok) setSyncBadge(true);
   } catch {}
 }
 
@@ -297,9 +308,20 @@ function saveLocalData(sync = true) {
   } catch {}
   if (sync && state.child?.id && state.child.id !== 'default') {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(pushFlashcardsToServer, 350);
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      pushFlashcardsToServer(false);
+    }, 300);
   }
 }
+
+window.addEventListener('pagehide', () => {
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    pushFlashcardsToServer(true);
+  }
+});
 
 function showBanner(msg, warn = true) {
   const b = $('#statusBanner');
@@ -327,6 +349,10 @@ async function boot() {
       const match = bootData.children?.find((c) => c.id === savedId) || bootData.children?.[0];
       if (match) {
         state.child = match;
+        if (match.hasPassword && !match.unlocked) {
+          location.href = '/';
+          return;
+        }
       }
       if (bootData.provider?.visionLabel) {
         state.visionLabel = bootData.provider.visionLabel;
@@ -353,8 +379,9 @@ async function boot() {
           };
           saveLocalData(false);
         } else if (localHas) {
-          await pushFlashcardsToServer();
+          await pushFlashcardsToServer(false);
         }
+        setSyncBadge(true);
       }
     } catch {}
   }
@@ -391,8 +418,9 @@ function renderGroups() {
   const grid = $('#groupsGrid');
   grid.innerHTML = '';
 
-  const groups = state.data.groups;
-  $('#groupsEmpty').hidden = groups.length > 0;
+  const allGroups = state.data.groups;
+  const groups = allGroups.filter((g) => state.groupFilter === 'all' || (g.kind || 'vocab') === state.groupFilter);
+  $('#groupsEmpty').hidden = allGroups.length > 0;
 
   for (const g of groups) {
     const cards = state.data.cards.filter((c) => c.groupId === g.id);
@@ -404,10 +432,20 @@ function renderGroups() {
 
     const head = el('div', 'fc-group-head');
     const title = el('div', 'fc-group-title');
-    title.append(el('span', 'fc-group-emoji', g.emoji || '📚'), el('span', '', g.name));
+    title.append(el('span', 'fc-group-emoji', g.emoji || (g.kind === 'quiz' ? '🧠' : '📚')), el('span', '', g.name));
     head.append(title);
 
     const badges = el('div', 'fc-badges');
+    const langMeta = getVocabLang(g.lang);
+    badges.append(
+      el(
+        'span',
+        'fc-badge',
+        (g.kind || 'vocab') === 'quiz'
+          ? (g.subject ? `🧠 ${g.subject}` : '🧠 Lernkarten')
+          : `${langMeta.flag} ${langMeta.label}`
+      )
+    );
     badges.append(el('span', 'fc-badge', `${cards.length} Karten`));
     if (dueCount > 0) badges.append(el('span', 'fc-badge due', `${dueCount} fällig`));
     else if (cards.length > 0) badges.append(el('span', 'fc-badge', '✅ Alles geübt'));
@@ -449,7 +487,11 @@ function openGroupDetail(groupId) {
   state.activeGroupId = groupId;
   const g = state.data.groups.find((x) => x.id === groupId);
   if (!g) return renderGroups();
-  $('#detailTitle').textContent = `${g.emoji || '📚'} ${g.name}`;
+  const isQuiz = (g.kind || 'vocab') === 'quiz';
+  $('#detailTitle').textContent = `${g.emoji || (isQuiz ? '🧠' : '📚')} ${g.name}`;
+  $('#detailFetchSynonymsBtn').hidden = isQuiz;
+  $('#detailTranslateMissingBtn').hidden = isQuiz;
+  $('#detailGenerateExamplesBtn').hidden = isQuiz;
   $('#cardSearchInput').value = '';
   showView('#groupDetailView');
   renderCardList();
@@ -495,9 +537,12 @@ function renderCardList() {
     actions.style.alignItems = 'center';
 
     const boxTag = el('span', `fc-box-tag box-${clampBox(c.box)}`, `Box ${clampBox(c.box)}`);
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const isQuizRow = (activeGrp?.kind || 'vocab') === 'quiz';
+    const rowLangMeta = getVocabLang(activeGrp?.lang);
     const speakBtn = el('button', 'fc-btn small', '🔊');
-    speakBtn.title = 'Englisch vorlesen';
-    speakBtn.onclick = () => speakWord(c.en, 'en-US');
+    speakBtn.title = isQuizRow ? 'Frage vorlesen' : `${rowLangMeta.label} vorlesen`;
+    speakBtn.onclick = () => speakWord(isQuizRow ? c.de : c.en, isQuizRow ? 'de-DE' : rowLangMeta.bcp47);
 
     const editBtn = el('button', 'fc-btn small', '✏️');
     editBtn.onclick = () => openCardModal(c);
@@ -521,12 +566,22 @@ function closeAllModals() {
   document.querySelectorAll('.overlay').forEach((o) => (o.hidden = true));
 }
 
+function syncGroupModalFields() {
+  const isQuiz = $('#groupKindInput').value === 'quiz';
+  $('#groupLangWrap').hidden = isQuiz;
+  $('#groupSubjectWrap').hidden = !isQuiz;
+}
+
 function openGroupModal(group = null) {
   state.editingGroupId = group ? group.id : null;
   $('#groupModalTitle').textContent = group ? 'Gruppe bearbeiten' : 'Neue Gruppe anlegen';
+  $('#groupKindInput').value = group ? group.kind || 'vocab' : 'vocab';
+  $('#groupLangInput').value = group ? group.lang || 'en' : 'en';
+  $('#groupSubjectInput').value = group ? group.subject || '' : '';
   $('#groupNameInput').value = group ? group.name : '';
   $('#groupEmojiInput').value = group ? group.emoji || '📚' : '📚';
   $('#groupExamInput').value = group ? group.examDate || '' : '';
+  syncGroupModalFields();
   $('#groupModal').hidden = false;
   $('#groupNameInput').focus();
 }
@@ -534,6 +589,9 @@ function openGroupModal(group = null) {
 function saveGroupModal() {
   const name = $('#groupNameInput').value.trim();
   if (!name) return showBanner('Bitte gib der Gruppe einen Namen.');
+  const kind = $('#groupKindInput').value;
+  const lang = $('#groupLangInput').value || 'en';
+  const subject = $('#groupSubjectInput').value.trim();
   const emoji = $('#groupEmojiInput').value;
   const examDate = $('#groupExamInput').value;
 
@@ -541,11 +599,14 @@ function saveGroupModal() {
     const g = state.data.groups.find((x) => x.id === state.editingGroupId);
     if (g) {
       g.name = name;
+      g.kind = kind;
+      g.lang = lang;
+      g.subject = subject;
       g.emoji = emoji;
       g.examDate = examDate;
     }
   } else {
-    state.data.groups.push(createGroup({ name, emoji, examDate }));
+    state.data.groups.push(createGroup({ name, kind, lang, subject, emoji, examDate }));
   }
   saveLocalData();
   closeAllModals();
@@ -555,7 +616,19 @@ function saveGroupModal() {
 
 function openCardModal(card = null) {
   state.editingCardId = card ? card.id : null;
+  const activeGroup = state.data.groups.find((g) => g.id === (card?.groupId || state.activeGroupId));
+  const isQuiz = (activeGroup?.kind || 'vocab') === 'quiz';
+  const langMeta = getVocabLang(activeGroup?.lang);
   $('#cardModalTitle').textContent = card ? 'Karte bearbeiten' : 'Neue Lernkarte';
+  $('#cardDeLabel').textContent = isQuiz ? 'Frage' : 'Deutsch';
+  $('#cardEnLabel').textContent = isQuiz ? 'Antwort' : langMeta.label;
+  $('#cardDeInput').placeholder = isQuiz ? 'z. B. Warum verlieren Laubbäume im Herbst ihre Blätter?' : 'z. B. der Apfel';
+  $('#cardEnInput').placeholder = isQuiz ? 'z. B. Um im Winter Wasser zu sparen' : 'z. B. apple';
+  $('#cardExEnWrap').hidden = isQuiz;
+  $('#cardVocabToolsWrap').hidden = isQuiz;
+  $('#cardExDeLabel').textContent = isQuiz ? 'Erklärung / Merkhilfe (optional)' : 'Beispielsatz Deutsch (optional)';
+  $('#cardExDeInput').placeholder = isQuiz ? 'z. B. Über die Blätter verdunstet Wasser.' : 'Ich esse jeden Tag einen Apfel.';
+
   $('#cardDeInput').value = card ? card.de : '';
   $('#cardEnInput').value = card ? card.en : '';
   $('#cardExEnInput').value = card ? card.exampleEn || '' : '';
@@ -640,6 +713,11 @@ async function compressImage(file) {
 }
 
 function openScanModal() {
+  const activeGroup = state.data.groups.find((g) => g.id === state.activeGroupId);
+  const isQuiz = (activeGroup?.kind || 'vocab') === 'quiz';
+  $('#scanModeSelect').value = isQuiz ? 'quiz' : 'vocab';
+  $('#scanLangSelect').value = activeGroup?.lang || 'en';
+  $('#scanLangWrap').hidden = isQuiz;
   $('#scanStatus').textContent = state.visionLabel ? `Aktives Scan-Modell: ${state.visionLabel}` : '';
   $('#scanProgressWrap').hidden = true;
   $('#scanProgressFill').style.width = '0%';
@@ -677,10 +755,12 @@ async function handleScanFile(file) {
       }
     }, 450);
 
+    const scanMode = $('#scanModeSelect').value;
+    const scanLang = $('#scanLangSelect').value || 'en';
     const res = await fetch('/api/flashcards/scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ childId: state.child.id, image: dataUrl }),
+      body: JSON.stringify({ childId: state.child.id, image: dataUrl, mode: scanMode, lang: scanLang }),
     });
     clearInterval(timer);
     const data = await res.json().catch(() => ({}));
@@ -723,10 +803,13 @@ async function handleScanFile(file) {
     setProg(100, '✅ Fertig!');
     setTimeout(() => {
       closeAllModals();
+      const scanLang = $('#scanLangSelect').value || 'en';
+      const lm = getVocabLang(scanLang);
       openImportPreview(data.items || [], {
-        title: `📷 Gescannte Vokabeln (${data.model || state.visionLabel})`,
+        title: `📷 Gescannte ${scanMode === 'quiz' ? 'Lernkarten' : 'Vokabeln'} (${data.model || state.visionLabel})`,
         showSourceControls: false,
-        defaultGroupName: 'Buchseite Scan',
+        defaultGroupName: scanMode === 'quiz' ? 'Schulbuch Lernkarten' : `${lm.label} Scan`,
+        defaultGroupMeta: { kind: scanMode, lang: scanLang, subject: '', emoji: scanMode === 'quiz' ? '🧠' : lm.flag },
         emptyNote: data.rawNote || '',
       });
     }, 220);
@@ -778,7 +861,10 @@ async function openChatImport() {
   if (!items.length) {
     items = parseExternalVocabText(text);
   }
-  items = await autoTranslateMissingItems(items);
+  const activeGrpChat = state.data.groups.find((g) => g.id === state.activeGroupId);
+  if ((activeGrpChat?.kind || 'vocab') !== 'quiz') {
+    items = await autoTranslateMissingItems(items, activeGrpChat?.lang || 'en');
+  }
 
   openImportPreview(items, {
     title: '💬 Vokabeln aus KI-Antwort',
@@ -788,14 +874,14 @@ async function openChatImport() {
   });
 }
 
-async function autoTranslateMissingItems(items) {
+async function autoTranslateMissingItems(items, langCode = 'en') {
   const needs = items.some((x) => !x.de || !x.en || x.de.toLowerCase() === x.en.toLowerCase());
   if (!needs) return items;
   try {
     const res = await fetch('/api/flashcards/translate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ childId: state.child.id, items }),
+      body: JSON.stringify({ childId: state.child.id, lang: langCode, items }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -805,7 +891,8 @@ async function autoTranslateMissingItems(items) {
   return items;
 }
 
-function openImportPreview(items = [], { title = '📥 Vokabeln importieren', showSourceControls = true, rawText = '', defaultGroupName = 'Importierte Vokabeln', emptyNote = '' } = {}) {
+function openImportPreview(items = [], { title = '📥 Vokabeln importieren', showSourceControls = true, rawText = '', defaultGroupName = 'Importierte Vokabeln', defaultGroupMeta = { kind: 'vocab', subject: '', emoji: '📚' }, emptyNote = '' } = {}) {
+  state.defaultImportMeta = defaultGroupMeta || { kind: 'vocab', subject: '', emoji: '📚' };
   state.importItems = items.map((x) => ({
     checked: true,
     de: x.de || '',
@@ -819,18 +906,23 @@ function openImportPreview(items = [], { title = '📥 Vokabeln importieren', sh
   $('#importSourceControls').hidden = !showSourceControls;
   $('#importTextArea').value = rawText;
 
+  const targetKind = state.defaultImportMeta.kind || 'vocab';
+  const matchingGroups = state.data.groups.filter((g) => (g.kind || 'vocab') === targetKind);
+
   const sel = $('#importTargetGroup');
   sel.innerHTML = '';
-  if (state.activeGroupId) {
-    const active = state.data.groups.find((g) => g.id === state.activeGroupId);
-    if (active) sel.append(new Option(`Aktuelle Gruppe: ${active.name}`, active.id));
+  const active = state.activeGroupId ? matchingGroups.find((g) => g.id === state.activeGroupId) : null;
+  if (active) {
+    sel.append(new Option(`Aktuelle Gruppe: ${active.name}`, active.id));
   }
-  for (const g of state.data.groups) {
-    if (g.id === state.activeGroupId) continue;
-    sel.append(new Option(`${g.emoji || '📚'} ${g.name}`, g.id));
+  for (const g of matchingGroups) {
+    if (g.id === active?.id) continue;
+    sel.append(new Option(`${g.emoji || (targetKind === 'quiz' ? '🧠' : '📚')} ${g.name}`, g.id));
   }
   sel.append(new Option('＋ Neue Gruppe anlegen…', '__new__'));
-  if (!state.data.groups.length) sel.value = '__new__';
+  if (!active && (targetKind === 'quiz' || !matchingGroups.length)) {
+    sel.value = '__new__';
+  }
 
   $('#importNewGroupWrap').hidden = sel.value !== '__new__';
   $('#importNewGroupName').value = defaultGroupName;
@@ -848,11 +940,12 @@ function renderImportPreviewList(emptyNote = '') {
   const list = $('#importPreviewList');
   list.innerHTML = '';
   const items = state.importItems;
+  const isQuiz = state.defaultImportMeta?.kind === 'quiz';
   $('#importPreviewCount').textContent = items.length
-    ? `${items.length} Vokabeln erkannt – du kannst sie hier noch bearbeiten:`
+    ? `${items.length} ${isQuiz ? 'Lernkarten' : 'Vokabeln'} erkannt – du kannst sie hier noch bearbeiten:`
     : emptyNote
-      ? `Keine Vokabeln erkannt (KI-Antwort: ${emptyNote})`
-      : 'Noch keine Vokabeln erkannt.';
+      ? `Keine Einträge erkannt (KI-Antwort: ${emptyNote})`
+      : 'Noch keine Einträge erkannt.';
   updateConfirmImportState();
 
   if (!items.length) return;
@@ -862,7 +955,12 @@ function renderImportPreviewList(emptyNote = '') {
   header.style.padding = '2px 8px';
   header.style.fontWeight = '700';
   header.style.fontSize = '0.85rem';
-  header.append(el('span', '', ''), el('span', '', '🇩🇪 Deutsch'), el('span', '', '🇬🇧 Englisch'));
+  const lm = getVocabLang(state.defaultImportMeta?.lang);
+  header.append(
+    el('span', '', ''),
+    el('span', '', isQuiz ? '❓ Frage' : '🇩🇪 Deutsch'),
+    el('span', '', isQuiz ? '💡 Antwort' : `${lm.flag} ${lm.label}`)
+  );
   list.append(header);
 
   items.forEach((item, idx) => {
@@ -915,7 +1013,8 @@ function confirmImport() {
   let targetGroupId = $('#importTargetGroup').value;
   if (targetGroupId === '__new__') {
     const name = $('#importNewGroupName').value.trim() || 'Neue Gruppe';
-    const g = createGroup({ name, emoji: '📚' });
+    const meta = state.defaultImportMeta || {};
+    const g = createGroup({ name, kind: meta.kind || 'vocab', lang: meta.lang || 'en', subject: meta.subject || '', emoji: meta.emoji || '📚' });
     state.data.groups.push(g);
     targetGroupId = g.id;
   }
@@ -926,7 +1025,8 @@ function confirmImport() {
     if (item.group && $('#importTargetGroup').value === '__new__' && selected.some((x) => x.group)) {
       let existing = state.data.groups.find((g) => g.name.toLowerCase() === item.group.toLowerCase());
       if (!existing) {
-        existing = createGroup({ name: item.group });
+        const meta = state.defaultImportMeta || {};
+        existing = createGroup({ name: item.group, kind: meta.kind || 'vocab', lang: meta.lang || 'en', subject: meta.subject || '' });
         state.data.groups.push(existing);
       }
       gid = existing.id;
@@ -942,16 +1042,24 @@ function confirmImport() {
     addedIds.push(card.id);
   }
 
+  const targetGroup = state.data.groups.find((g) => g.id === targetGroupId);
+  const isQuizGroup = (targetGroup?.kind || 'vocab') === 'quiz';
+
   saveLocalData();
   closeAllModals();
-  showBanner(`${selected.length} Vokabeln gespeichert! 🌐 Google Translate prüft im Hintergrund…`, false);
+  showBanner(
+    isQuizGroup
+      ? `${selected.length} Lernkarten gespeichert! 🎉`
+      : `${selected.length} Vokabeln gespeichert! 🌐 Google Translate prüft im Hintergrund…`,
+    false
+  );
   if (state.activeGroupId && !$('#groupDetailView').hidden) renderCardList();
   else renderGroups();
 
-  runBackgroundGoogleEnrich(addedIds);
+  if (!isQuizGroup) runBackgroundGoogleEnrich(addedIds, targetGroup?.lang || 'en');
 }
 
-async function runBackgroundGoogleEnrich(cardIds) {
+async function runBackgroundGoogleEnrich(cardIds, langCode = 'en') {
   if (!cardIds.length) return;
   let changed = false;
 
@@ -965,6 +1073,7 @@ async function runBackgroundGoogleEnrich(cardIds) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           childId: state.child.id,
+          lang: langCode,
           items: missing.map((c) => ({ id: c.id, de: c.de, en: c.en })),
         }),
       });
@@ -991,7 +1100,7 @@ async function runBackgroundGoogleEnrich(cardIds) {
           const res = await fetch('/api/flashcards/synonyms', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en }),
+            body: JSON.stringify({ childId: state.child.id, lang: langCode, de: c.de, en: c.en }),
           });
           if (res.ok) {
             const data = await res.json();
@@ -1070,18 +1179,42 @@ function openPracticeSetup(groupId) {
   state.activeGroupId = groupId;
   const g = state.data.groups.find((x) => x.id === groupId);
   if (!g) return;
-  $('#setupGroupTitle').textContent = `${g.emoji || '📚'} ${g.name}`;
+  const isQuiz = (g.kind || 'vocab') === 'quiz';
+  const lm = getVocabLang(g.lang);
+  $('#setupGroupTitle').textContent = `${g.emoji || (isQuiz ? '🧠' : lm.flag)} ${g.name}`;
+
+  const dirSel = $('#setupDirection');
+  dirSel.options[0].text = isQuiz ? 'Frage → Antwort' : `Deutsch → ${lm.label}`;
+  dirSel.options[1].text = isQuiz ? 'Antwort → Frage' : `${lm.label} → Deutsch`;
+
+  const modeSel = $('#setupMode');
+  for (const opt of modeSel.options) {
+    if (['listen', 'scramble', 'sentence'].includes(opt.value)) opt.hidden = isQuiz;
+    if (opt.value === 'ai-answer') opt.hidden = !isQuiz;
+  }
+  if (isQuiz && ['listen', 'scramble', 'sentence'].includes(modeSel.value)) {
+    modeSel.value = 'choice';
+  } else if (!isQuiz && modeSel.value === 'ai-answer') {
+    modeSel.value = 'choice';
+  }
+  $('#setupShowExampleLabel').textContent = isQuiz
+    ? 'Erklärung / Merkhilfe bei der Antwort einblenden'
+    : 'Beispielsatz bei der Antwort einblenden';
+  $('#setupAllowAltsWrap').hidden = isQuiz;
+
   showView('#practiceSetupView');
 }
 
 function startPractice() {
+  const g = state.data.groups.find((x) => x.id === state.activeGroupId);
+  const groupKind = (g?.kind || 'vocab') === 'quiz' ? 'quiz' : 'vocab';
   const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
   const scope = $('#setupScope').value;
   const direction = $('#setupDirection').value;
   const mode = $('#setupMode').value;
   const limit = Number.parseInt($('#setupLimit').value, 10) || 10;
   const showExample = $('#setupShowExample').checked;
-  const allowAlts = $('#setupAllowAlts').checked;
+  const allowAlts = groupKind === 'vocab' && $('#setupAllowAlts').checked;
 
   let queue = selectPracticeCards(groupCards, { mode: scope, limit });
   if (!queue.length && scope === 'due') {
@@ -1093,6 +1226,8 @@ function startPractice() {
   }
 
   state.practice = {
+    groupKind,
+    groupLang: g?.lang || 'en',
     groupCards,
     queue,
     index: 0,
@@ -1105,6 +1240,7 @@ function startPractice() {
     streak: 0,
     wrongIds: new Set(),
     retriedIds: new Set(),
+    examResults: [],
     answered: false,
   };
 
@@ -1139,24 +1275,39 @@ function renderPracticeCard() {
 
   const promptText = dir === 'de-en' ? card.de : card.en;
   const targetText = dir === 'de-en' ? card.en : card.de;
-  const promptLang = dir === 'de-en' ? 'de-DE' : 'en-US';
-  const targetLang = dir === 'de-en' ? 'en-US' : 'de-DE';
+  const isQuiz = p.groupKind === 'quiz';
+  const lm = getVocabLang(p.groupLang);
+  const promptLang = isQuiz ? 'de-DE' : (dir === 'de-en' ? 'de-DE' : lm.bcp47);
+  const targetLang = isQuiz ? 'de-DE' : (dir === 'de-en' ? lm.bcp47 : 'de-DE');
 
   $('#practiceCounter').textContent = `${p.index + 1} / ${p.queue.length}`;
-  $('#practiceStreak').textContent = `🔥 ${p.streak}`;
+  $('#practiceStreak').textContent = p.mode === 'exam' ? '📝 Test' : `🔥 ${p.streak}`;
   $('#practiceProgressFill').style.width = `${Math.round((p.index / p.queue.length) * 100)}%`;
 
-  setMascot('🦊', p.mode === 'sentence' ? 'Schreib oder sprich einen eigenen Satz mit dem Wort!' : 'Du schaffst das!');
+  setMascot(
+    '🦊',
+    p.mode === 'sentence'
+      ? 'Schreib oder sprich einen eigenen Satz mit dem Wort!'
+      : p.mode === 'ai-answer'
+        ? 'Antworte in deinen eigenen Worten – Kiki prüft den Sinn!'
+        : p.mode === 'exam'
+          ? 'Prüfungsmodus: Die Auswertung kommt am Schluss!'
+          : 'Du schaffst das!'
+  );
 
   const stage = $('#practiceStageBody');
   stage.innerHTML = '';
+
+  const dirLabelText = isQuiz
+    ? (dir === 'de-en' ? 'Frage → Antwort' : 'Antwort → Frage')
+    : (dir === 'de-en' ? `Deutsch → ${lm.label}` : `${lm.label} → Deutsch`);
 
   if (p.mode === 'flip') {
     const scene = el('div', 'fc-flip-scene');
     const flipCard = el('div', 'fc-flip-card');
     const front = el('div', 'fc-face');
     front.append(
-      el('div', 'fc-dir-label', dir === 'de-en' ? 'Deutsch → Englisch' : 'Englisch → Deutsch'),
+      el('div', 'fc-dir-label', dirLabelText),
       el('div', 'fc-word-big', promptText)
     );
     const speakFront = el('button', 'fc-btn small', '🔊 Vorlesen');
@@ -1218,8 +1369,12 @@ function renderPracticeCard() {
     p.mode === 'listen'
       ? 'Höre genau zu und tippe das Wort'
       : p.mode === 'sentence'
-        ? `Beispielsatz bilden (${targetLang === 'en-US' ? 'Englisch' : 'Deutsch'})`
-        : dir === 'de-en' ? 'Deutsch → Englisch' : 'Englisch → Deutsch'
+        ? `Beispielsatz bilden (${targetLang === 'de-DE' ? 'Deutsch' : lm.label})`
+        : p.mode === 'ai-answer'
+          ? 'Freie Antwort (KI-geprüft)'
+          : p.mode === 'exam'
+            ? `Prüfung · ${dirLabelText}`
+            : dirLabelText
   );
   promptCard.append(dirLabel);
 
@@ -1233,7 +1388,7 @@ function renderPracticeCard() {
     const wordEl = el('div', 'fc-word-big', p.mode === 'sentence' ? `${card.en} (${card.de})` : promptText);
     promptCard.append(wordEl);
     const speakBtn = el('button', 'fc-btn small', '🔊 Vorlesen');
-    speakBtn.onclick = () => speakWord(p.mode === 'sentence' ? card.en : promptText, p.mode === 'sentence' ? 'en-US' : promptLang);
+    speakBtn.onclick = () => speakWord(p.mode === 'sentence' ? card.en : promptText, p.mode === 'sentence' ? lm.bcp47 : promptLang);
     const editBtn = el('button', 'fc-btn small', '✏️ Bereinigen');
     editBtn.title = 'Vokabel direkt bearbeiten';
     editBtn.onclick = () => { stopMicSession(); openCardModal(card); };
@@ -1246,7 +1401,7 @@ function renderPracticeCard() {
   }
   stage.append(promptCard);
 
-  if (p.mode === 'choice') {
+  if (p.mode === 'choice' || p.mode === 'exam') {
     const choices = buildChoices(card, p.groupCards, dir, 4);
     const grid = el('div', 'fc-choices');
     choices.forEach((ch, idx) => {
@@ -1254,6 +1409,19 @@ function renderPracticeCard() {
       btn.append(el('span', 'fc-choice-num', String(idx + 1)), el('span', '', ch.text));
       btn.onclick = () => {
         if (p.answered) return;
+        if (p.mode === 'exam') {
+          p.answered = true;
+          p.examResults.push({ card, promptText, expected: targetText, userAnswer: ch.text, correct: ch.correct });
+          const updated = reviewCard(card, ch.correct);
+          const idxInStore = state.data.cards.findIndex((c) => c.id === card.id);
+          if (idxInStore >= 0) state.data.cards[idxInStore] = updated;
+          if (ch.correct) p.correct += 1;
+          else { p.wrong += 1; p.wrongIds.add(card.id); }
+          saveLocalData();
+          p.index += 1;
+          renderPracticeCard();
+          return;
+        }
         grid.querySelectorAll('button').forEach((b, i) => {
           b.disabled = true;
           if (choices[i].correct) b.classList.add('is-correct');
@@ -1373,6 +1541,37 @@ function renderPracticeCard() {
     const val = input.value.trim();
     if (!val) return;
 
+    if (p.mode === 'ai-answer') {
+      submitBtn.disabled = true;
+      setMascot('🦊', 'Kiki prüft deine Antwort…');
+      try {
+        const res = await fetch('/api/flashcards/check-answer', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            childId: state.child.id,
+            question: promptText,
+            expectedAnswer: targetText,
+            userAnswer: val,
+            explanation: card.exampleDe || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          submitBtn.disabled = false;
+          return showBanner(data.error || 'Prüfung fehlgeschlagen.');
+        }
+        const msg = data.correct
+          ? data.feedback
+          : `${data.feedback} (Musterantwort: ${targetText})`;
+        recordOutcome(Boolean(data.correct), msg, data.score === 'almost');
+      } catch {
+        submitBtn.disabled = false;
+        showBanner('Verbindung fehlgeschlagen.');
+      }
+      return;
+    }
+
     if (p.mode === 'sentence') {
       submitBtn.disabled = true;
       setMascot('🦊', 'Kiki liest deinen Satz…');
@@ -1384,6 +1583,7 @@ function renderPracticeCard() {
             childId: state.child.id,
             wordDe: card.de,
             wordEn: card.en,
+            lang: p.groupLang || 'en',
             targetLang: dir === 'de-en' ? 'en' : 'de',
             userSentence: val,
             storedExample: dir === 'de-en' ? card.exampleEn : card.exampleDe,
@@ -1476,10 +1676,13 @@ function recordOutcome(isCorrect, message, isAlmost = false) {
     exBox.style.justifyContent = 'space-between';
     exBox.style.gap = '8px';
     const exText = [card.exampleEn, card.exampleDe].filter(Boolean).join(' — ');
-    exBox.append(el('span', 'muted', `💬 Beispiel: ${exText}`));
-    if (card.exampleEn) {
+    const prefix = p.groupKind === 'quiz' ? '💡 Erklärung' : '💬 Beispiel';
+    exBox.append(el('span', 'muted', `${prefix}: ${exText}`));
+    const speakTextEx = card.exampleEn || card.exampleDe;
+    const speakLangEx = card.exampleEn ? getVocabLang(p.groupLang).bcp47 : 'de-DE';
+    if (speakTextEx) {
       const spk = el('button', 'fc-btn small', '🔊');
-      spk.onclick = () => speakWord(card.exampleEn, 'en-US');
+      spk.onclick = () => speakWord(speakTextEx, speakLangEx);
       exBox.append(spk);
     }
     fb.append(exBox);
@@ -1507,11 +1710,30 @@ function finishPractice() {
   $('#practiceNextWrap').hidden = true;
 
   const summary = el('div', 'fc-prompt-card is-pop');
-  summary.innerHTML = `
-    <div style="font-size:2.8rem">🏆⭐</div>
-    <h2>Runde geschafft!</h2>
-    <p>Richtig: <strong>${p.correct}</strong> · Nochmal geübt: <strong>${p.wrong}</strong></p>
-  `;
+  const totalExam = p.examResults?.length || 0;
+  const pctExam = totalExam ? Math.round((p.correct / totalExam) * 100) : 0;
+  summary.innerHTML = p.mode === 'exam'
+    ? `
+      <div style="font-size:2.8rem">📝🏆</div>
+      <h2>Prüfung beendet!</h2>
+      <p>Punkte: <strong>${p.correct} / ${totalExam}</strong> (${pctExam}%)</p>
+    `
+    : `
+      <div style="font-size:2.8rem">🏆⭐</div>
+      <h2>Runde geschafft!</h2>
+      <p>Richtig: <strong>${p.correct}</strong> · Nochmal geübt: <strong>${p.wrong}</strong></p>
+    `;
+  if (p.mode === 'exam' && p.examResults.some((r) => !r.correct)) {
+    const errList = el('div', '');
+    errList.style.textAlign = 'left';
+    errList.style.marginTop = '12px';
+    errList.append(el('strong', '', 'Zum Nachlernen:'));
+    for (const r of p.examResults.filter((x) => !x.correct)) {
+      const item = el('div', 'fc-row-ex', `❌ ${r.promptText} → Deine Wahl: „${r.userAnswer}“ · Richtig: „${r.expected}“`);
+      errList.append(item);
+    }
+    summary.append(errList);
+  }
   const btnRow = el('div', '');
   btnRow.style.display = 'flex';
   btnRow.style.gap = '10px';
@@ -1586,7 +1808,69 @@ function bindEvents() {
     renderGroups();
   };
 
+  $('#groupKindInput').onchange = syncGroupModalFields;
+  $('#scanModeSelect').onchange = () => {
+    $('#scanLangWrap').hidden = $('#scanModeSelect').value === 'quiz';
+  };
   $('#saveGroupBtn').onclick = saveGroupModal;
+
+  $('#groupFilterBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-group-filter]');
+    if (!btn) return;
+    state.groupFilter = btn.dataset.groupFilter;
+    document.querySelectorAll('[data-group-filter]').forEach((b) =>
+      b.classList.toggle('primary', b === btn)
+    );
+    renderGroups();
+  });
+
+  $('#aiGenBtn').onclick = () => {
+    state.activeGroupId = null;
+    $('#aiGenStatus').textContent = '';
+    $('#aiGenModal').hidden = false;
+    $('#aiGenPromptInput').focus();
+  };
+  document.querySelectorAll('[data-ai-preset]').forEach((btn) => {
+    btn.onclick = () => {
+      $('#aiGenPromptInput').value = btn.dataset.aiPreset;
+    };
+  });
+  $('#runAiGenBtn').onclick = async () => {
+    const prompt = $('#aiGenPromptInput').value.trim();
+    if (!prompt) return ($('#aiGenStatus').textContent = 'Bitte gib ein Thema ein.');
+    const count = Number($('#aiGenCountInput').value) || 25;
+    const difficulty = $('#aiGenDiffInput').value;
+    const subject = $('#aiGenSubjectInput').value.trim();
+    const btn = $('#runAiGenBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Erstelle Fragen…';
+    $('#aiGenStatus').textContent = `🤖 Kiki erstellt ${count} Lernkarten…`;
+    try {
+      const res = await fetch('/api/flashcards/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ childId: state.child.id, prompt, count, difficulty, subject }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $('#aiGenStatus').textContent = data.error || 'Fehler beim Erstellen.';
+        return;
+      }
+      closeAllModals();
+      const shortTitle = subject || prompt.slice(0, 32);
+      openImportPreview(data.items || [], {
+        title: `🤖 Generierte Lernkarten (${data.items?.length || 0})`,
+        showSourceControls: false,
+        defaultGroupName: shortTitle,
+        defaultGroupMeta: { kind: 'quiz', subject, emoji: '🧠' },
+      });
+    } catch {
+      $('#aiGenStatus').textContent = 'Verbindung fehlgeschlagen.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🚀 Fragen erstellen';
+    }
+  };
   $('#backToGroupsBtn').onclick = renderGroups;
   $('#detailPracticeBtn').onclick = () => openPracticeSetup(state.activeGroupId);
   $('#detailEditGroupBtn').onclick = () => openGroupModal(state.data.groups.find((g) => g.id === state.activeGroupId));
@@ -1606,12 +1890,14 @@ function bindEvents() {
     const de = $('#cardDeInput').value.trim();
     const en = $('#cardEnInput').value.trim();
     if (!de && !en) return;
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const langCode = activeGrp?.lang || 'en';
     $('#cardSynonymsStatus').textContent = '⏳ Erstelle Beispielsatz…';
     try {
       const res = await fetch('/api/flashcards/example', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ childId: state.child.id, de, en }),
+        body: JSON.stringify({ childId: state.child.id, de, en, lang: langCode }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1628,6 +1914,8 @@ function bindEvents() {
 
   $('#detailTranslateMissingBtn').onclick = async () => {
     const btn = $('#detailTranslateMissingBtn');
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const langCode = activeGrp?.lang || 'en';
     const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
     const todo = groupCards.filter((c) => !c.de || !c.en || c.de.toLowerCase() === c.en.toLowerCase());
     if (!todo.length) {
@@ -1639,7 +1927,7 @@ function bindEvents() {
       const res = await fetch('/api/flashcards/translate', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ childId: state.child.id, items: todo.map((c) => ({ id: c.id, de: c.de, en: c.en })) }),
+        body: JSON.stringify({ childId: state.child.id, lang: langCode, items: todo.map((c) => ({ id: c.id, de: c.de, en: c.en })) }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -1664,6 +1952,8 @@ function bindEvents() {
 
   $('#detailGenerateExamplesBtn').onclick = async () => {
     const btn = $('#detailGenerateExamplesBtn');
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const langCode = activeGrp?.lang || 'en';
     const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
     const todo = groupCards.filter((c) => !c.exampleEn);
     if (!todo.length) {
@@ -1677,7 +1967,7 @@ function bindEvents() {
         const res = await fetch('/api/flashcards/example', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en }),
+          body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en, lang: langCode }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -1698,12 +1988,14 @@ function bindEvents() {
     const de = $('#cardDeInput').value.trim();
     const en = $('#cardEnInput').value.trim();
     if (!de && !en) return;
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const langCode = activeGrp?.lang || 'en';
     $('#cardSynonymsStatus').textContent = '⏳ Suche Bedeutungen…';
     try {
       const res = await fetch('/api/flashcards/synonyms', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ childId: state.child.id, de, en }),
+        body: JSON.stringify({ childId: state.child.id, de, en, lang: langCode }),
       });
       const data = await res.json().catch(() => ({}));
       const merge = (curStr, extra) => {
@@ -1728,6 +2020,8 @@ function bindEvents() {
 
   $('#detailFetchSynonymsBtn').onclick = async () => {
     const btn = $('#detailFetchSynonymsBtn');
+    const activeGrp = state.data.groups.find((g) => g.id === state.activeGroupId);
+    const langCode = activeGrp?.lang || 'en';
     const groupCards = state.data.cards.filter((c) => c.groupId === state.activeGroupId);
     const todo = groupCards.filter((c) => !(c.altDe?.length || c.altEn?.length));
     if (!todo.length) {
@@ -1741,7 +2035,7 @@ function bindEvents() {
         const res = await fetch('/api/flashcards/synonyms', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en }),
+          body: JSON.stringify({ childId: state.child.id, de: c.de, en: c.en, lang: langCode }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -1820,12 +2114,13 @@ function bindEvents() {
   };
 
   // Import
-  $('#importChatBtn').onclick = openChatImport;
-  $('#importExternalBtn').onclick = () => openImportPreview([], { title: '📥 CSV / Anki / Quizlet importieren', showSourceControls: true });
+  $('#importChatBtn').onclick = () => { state.activeGroupId = null; openChatImport(); };
+  $('#importExternalBtn').onclick = () => { state.activeGroupId = null; openImportPreview([], { title: '📥 CSV / Anki / Quizlet importieren', showSourceControls: true }); };
   $('#exportAllCsvBtn').onclick = () => downloadCsv(null);
   $('#chooseImportFileBtn').onclick = () => $('#importFileInput').click();
   $('#importFileInput').onchange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const text = await file.text();
     if (file.name.endsWith('.json')) {
@@ -1843,14 +2138,20 @@ function bindEvents() {
     }
     $('#importTextArea').value = text;
     const parsed = file.name.endsWith('.csv') ? parseCsvFlashcards(text) : parseExternalVocabText(text);
-    const items = await autoTranslateMissingItems(parsed);
+    const targetGrp = state.data.groups.find((g) => g.id === $('#importTargetGroup').value);
+    const items = (targetGrp?.kind || 'vocab') === 'quiz'
+      ? parsed
+      : await autoTranslateMissingItems(parsed, targetGrp?.lang || 'en');
     state.importItems = items.map((x) => ({ checked: true, de: x.de, en: x.en, exampleDe: x.exampleDe || '', exampleEn: x.exampleEn || '', group: x.group || '' }));
     renderImportPreviewList();
   };
   $('#parseImportTextBtn').onclick = async () => {
     const raw = $('#importTextArea').value;
     const parsed = raw.includes(';') && raw.toLowerCase().includes('group') ? parseCsvFlashcards(raw) : parseExternalVocabText(raw);
-    const items = await autoTranslateMissingItems(parsed);
+    const targetGrp = state.data.groups.find((g) => g.id === $('#importTargetGroup').value);
+    const items = (targetGrp?.kind || 'vocab') === 'quiz'
+      ? parsed
+      : await autoTranslateMissingItems(parsed, targetGrp?.lang || 'en');
     state.importItems = items.map((x) => ({ checked: true, de: x.de, en: x.en, exampleDe: x.exampleDe || '', exampleEn: x.exampleEn || '', group: x.group || '' }));
     renderImportPreviewList();
   };
@@ -1903,7 +2204,14 @@ function bindEvents() {
     if (ids.length < 2) return showBanner('Bitte mindestens 2 Gruppen auswählen.');
     const targetName = $('#mergeTargetName').value.trim() || 'Zusammengefasste Gruppe';
     const dedupe = $('#mergeDedupeCheck').checked;
-    const res = mergeGroups(ids, state.data.cards, targetName, { dedupe });
+    const firstSrc = state.data.groups.find((g) => g.id === ids[0]);
+    const res = mergeGroups(ids, state.data.cards, targetName, {
+      kind: firstSrc?.kind || 'vocab',
+      lang: firstSrc?.lang || 'en',
+      subject: firstSrc?.subject || '',
+      emoji: firstSrc?.emoji || '📚',
+      dedupe,
+    });
     state.data.groups.push(res.group);
     state.data.cards.push(...res.cards);
     saveLocalData();

@@ -21,6 +21,7 @@
       <span class="fc-pill" id="childBadge">🦊 Kind</span>
       <button class="fc-btn small" id="soundToggleBtn" type="button" title="Töne an/aus">🔊 Töne</button>
       <button class="fc-btn primary small" id="newGroupBtn" type="button">＋ Gruppe</button>
+      <a class="fc-btn small" href="/admin?reauth=1" title="Elternbereich (Passwort)">⚙️ Eltern</a>
     </div>
   </header>
 
@@ -29,11 +30,18 @@
   <!-- VIEW 1: Gruppen-Übersicht -->
   <main id="groupsView">
     <div class="fc-actions">
+      <button class="fc-btn primary" id="aiGenBtn" type="button">🤖 KI-Fragen erstellen</button>
       <button class="fc-btn secondary" id="scanBtn" type="button">📷 Buchseite scannen</button>
       <button class="fc-btn soft" id="importChatBtn" type="button">💬 Aus letzter KI-Antwort</button>
       <button class="fc-btn" id="importExternalBtn" type="button">📥 Import (CSV / Anki / Quizlet)</button>
       <button class="fc-btn" id="exportAllCsvBtn" type="button">📤 Alle als CSV</button>
       <button class="fc-btn" id="splitMergeBtn" type="button">🔀 Teilen / Zusammenfügen</button>
+    </div>
+
+    <div class="fc-actions" id="groupFilterBar" style="margin-bottom:12px">
+      <button class="fc-btn small primary" data-group-filter="all" type="button">Alle</button>
+      <button class="fc-btn small" data-group-filter="vocab" type="button">🇬🇧 Vokabeln</button>
+      <button class="fc-btn small" data-group-filter="quiz" type="button">🧠 Lernkarten (Alle Fächer)</button>
     </div>
 
     <div id="groupsEmpty" class="fc-prompt-card" hidden>
@@ -94,7 +102,7 @@
         </select>
       </div>
 
-      <div class="fc-field">
+      <div class="fc-field" id="setupDirectionWrap">
         <label for="setupDirection">Richtung</label>
         <select class="fc-select" id="setupDirection">
           <option value="de-en">Deutsch → Englisch</option>
@@ -113,6 +121,8 @@
           <option value="listen">Hören &amp; Tippen (Diktat) 🔊</option>
           <option value="scramble">Buchstabensalat 🧩</option>
           <option value="sentence">Beispielsatz bilden (KI-geprüft) ✍️</option>
+          <option value="ai-answer">Freie Antwort (KI-geprüft) 🤖</option>
+          <option value="exam">Prüfungssimulation (Test-Modus) 📝</option>
         </select>
       </div>
 
@@ -128,10 +138,10 @@
 
       <label style="display:flex;align-items:center;gap:8px;margin:10px 0 8px;cursor:pointer">
         <input type="checkbox" id="setupShowExample" checked />
-        <span>Beispielsatz bei der Antwort einblenden</span>
+        <span id="setupShowExampleLabel">Beispielsatz bei der Antwort einblenden</span>
       </label>
 
-      <label style="display:flex;align-items:center;gap:8px;margin:0 0 16px;cursor:pointer">
+      <label id="setupAllowAltsWrap" style="display:flex;align-items:center;gap:8px;margin:0 0 16px;cursor:pointer">
         <input type="checkbox" id="setupAllowAlts" checked />
         <span>Andere Bedeutungen zulassen (mit Hinweis auf offizielle Antwort)</span>
       </label>
@@ -175,8 +185,30 @@
 <div class="overlay" id="groupModal" hidden>
   <div class="sheet fc-modal">
     <h2 id="groupModalTitle">Neue Gruppe</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fc-field">
+        <label for="groupKindInput">Typ</label>
+        <select class="fc-select" id="groupKindInput">
+          <option value="vocab">🇬🇧 Vokabeln (DE ↔ Fremdsprache)</option>
+          <option value="quiz">🧠 Lernkarten (Frage ↔ Antwort)</option>
+        </select>
+      </div>
+      <div class="fc-field" id="groupLangWrap">
+        <label for="groupLangInput">Sprache</label>
+        <select class="fc-select" id="groupLangInput">
+          <option value="en">🇬🇧 Englisch</option>
+          <option value="it">🇮🇹 Italienisch</option>
+          <option value="fr">🇫🇷 Französisch</option>
+          <option value="es">🇪🇸 Spanisch</option>
+        </select>
+      </div>
+      <div class="fc-field" id="groupSubjectWrap" hidden>
+        <label for="groupSubjectInput">Fach (optional)</label>
+        <input class="fc-input" id="groupSubjectInput" type="text" maxlength="40" placeholder="z. B. Biologie, Geschichte" />
+      </div>
+    </div>
     <div class="fc-field">
-      <label for="groupNameInput">Name (z. B. Englisch Unit 3 – Schularbeit)</label>
+      <label for="groupNameInput">Name (z. B. Englisch Unit 3 oder Biologie Laubbäume)</label>
       <input class="fc-input" id="groupNameInput" type="text" maxlength="60" placeholder="Englisch Unit 3" />
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -185,10 +217,19 @@
         <select class="fc-select" id="groupEmojiInput">
           <option value="📚">📚 Buch</option>
           <option value="🇬🇧">🇬🇧 Englisch</option>
+          <option value="🇮🇹">🇮🇹 Italienisch</option>
+          <option value="🇫🇷">🇫🇷 Französisch</option>
+          <option value="🇪🇸">🇪🇸 Spanisch</option>
+          <option value="🧠">🧠 Wissen</option>
+          <option value="🧬">🧬 Biologie</option>
+          <option value="🏛️">🏛️ Geschichte</option>
+          <option value="🌍">🌍 Geografie</option>
+          <option value="⚡">⚡ Physik</option>
+          <option value="📐">📐 Mathe</option>
+          <option value="🌿">🌿 Sachkunde</option>
           <option value="✏️">✏️ Test</option>
           <option value="🦊">🦊 Kiki</option>
           <option value="⭐">⭐ Stern</option>
-          <option value="🚀">🚀 Rakete</option>
         </select>
       </div>
       <div class="fc-field">
@@ -208,33 +249,35 @@
   <div class="sheet fc-modal">
     <h2 id="cardModalTitle">Neue Lernkarte</h2>
     <div class="fc-field">
-      <label for="cardDeInput">Deutsch</label>
+      <label for="cardDeInput" id="cardDeLabel">Deutsch</label>
       <input class="fc-input" id="cardDeInput" type="text" placeholder="z. B. der Apfel" />
     </div>
     <div class="fc-field">
-      <label for="cardEnInput">Englisch</label>
+      <label for="cardEnInput" id="cardEnLabel">Englisch</label>
       <input class="fc-input" id="cardEnInput" type="text" placeholder="z. B. apple" />
     </div>
-    <div class="fc-field">
+    <div class="fc-field" id="cardExEnWrap">
       <label for="cardExEnInput">Beispielsatz Englisch (optional)</label>
       <input class="fc-input" id="cardExEnInput" type="text" placeholder="I eat an apple every day." />
     </div>
     <div class="fc-field">
-      <label for="cardExDeInput">Beispielsatz Deutsch (optional)</label>
+      <label for="cardExDeInput" id="cardExDeLabel">Beispielsatz Deutsch (optional)</label>
       <input class="fc-input" id="cardExDeInput" type="text" placeholder="Ich esse jeden Tag einen Apfel." />
     </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
-      <button class="fc-btn small soft" id="generateCardExampleBtn" type="button">✨ Beispielsatz erstellen (KI / Google)</button>
-      <button class="fc-btn small soft" id="fetchCardSynonymsBtn" type="button">🌐 Weitere Bedeutungen von Google Translate holen</button>
-      <span id="cardSynonymsStatus" class="muted" style="font-size:.82rem"></span>
-    </div>
-    <div class="fc-field">
-      <label for="cardAltDeInput">Weitere deutsche Bedeutungen (kommagetrennt)</label>
-      <input class="fc-input" id="cardAltDeInput" type="text" placeholder="z. B. furchtbar, grauenhaft" />
-    </div>
-    <div class="fc-field">
-      <label for="cardAltEnInput">Weitere englische Bedeutungen (kommagetrennt)</label>
-      <input class="fc-input" id="cardAltEnInput" type="text" placeholder="z. B. terrible, dreadful" />
+    <div id="cardVocabToolsWrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
+        <button class="fc-btn small soft" id="generateCardExampleBtn" type="button">✨ Beispielsatz erstellen (KI / Google)</button>
+        <button class="fc-btn small soft" id="fetchCardSynonymsBtn" type="button">🌐 Weitere Bedeutungen von Google Translate holen</button>
+        <span id="cardSynonymsStatus" class="muted" style="font-size:.82rem"></span>
+      </div>
+      <div class="fc-field">
+        <label for="cardAltDeInput">Weitere deutsche Bedeutungen (kommagetrennt)</label>
+        <input class="fc-input" id="cardAltDeInput" type="text" placeholder="z. B. furchtbar, grauenhaft" />
+      </div>
+      <div class="fc-field">
+        <label for="cardAltEnInput">Weitere englische Bedeutungen (kommagetrennt)</label>
+        <input class="fc-input" id="cardAltEnInput" type="text" placeholder="z. B. terrible, dreadful" />
+      </div>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
       <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
@@ -248,6 +291,24 @@
   <div class="sheet fc-modal" id="scanDropZone">
     <h2>📷 Buchseite scannen</h2>
     <p class="muted">Wähle ein Foto, füge es per <strong>Cmd+V</strong> ein oder ziehe die Bilddatei einfach hierher (Drag &amp; Drop).</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+      <div class="fc-field">
+        <label for="scanModeSelect">Was steht auf der Seite?</label>
+        <select class="fc-select" id="scanModeSelect">
+          <option value="vocab">🌍 Vokabelliste (DE ↔ Fremdsprache)</option>
+          <option value="quiz">🧠 Schulbuch / Heft → Lernkarten (Frage ↔ Antwort)</option>
+        </select>
+      </div>
+      <div class="fc-field" id="scanLangWrap">
+        <label for="scanLangSelect">Sprache</label>
+        <select class="fc-select" id="scanLangSelect">
+          <option value="en">🇬🇧 Englisch</option>
+          <option value="it">🇮🇹 Italienisch</option>
+          <option value="fr">🇫🇷 Französisch</option>
+          <option value="es">🇪🇸 Spanisch</option>
+        </select>
+      </div>
+    </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
       <button class="fc-btn secondary" id="pickCameraBtn" type="button">📸 Kamera</button>
       <button class="fc-btn" id="pickLibraryBtn" type="button">🖼️ Foto aus Galerie</button>
@@ -303,6 +364,52 @@
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
       <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
       <button class="fc-btn primary" id="confirmImportBtn" type="button" disabled>Ausgewählte speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: KI-Fragen erstellen -->
+<div class="overlay" id="aiGenModal" hidden>
+  <div class="sheet fc-modal">
+    <h2>🤖 Lernkarten mit KI erstellen</h2>
+    <p class="muted">Beschreibe einfach dein Thema oder deine Klasse – Kiki erstellt passende Frage–Antwort-Karten mit Erklärung.</p>
+    <div class="fc-field">
+      <label for="aiGenPromptInput">Was soll abgefragt werden?</label>
+      <textarea class="fc-textarea" id="aiGenPromptInput" rows="3" placeholder="z. B. Erstelle mir 25 Fragen zu Biologie Thema 'Laubbäume'"></textarea>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="fc-btn small" type="button" data-ai-preset="Erstelle mir 25 Fragen zu Biologie 2. Klasse">🧬 Bio 2. Klasse</button>
+      <button class="fc-btn small" type="button" data-ai-preset="Erstelle mir 25 Fragen zu Biologie Thema 'Laubbäume'">🌳 Laubbäume</button>
+      <button class="fc-btn small" type="button" data-ai-preset="Erstelle 15 Fragen zu Römische Geschichte 6. Klasse">🏛️ Römer</button>
+      <button class="fc-btn small" type="button" data-ai-preset="Erstelle 15 Kopfrechen- und Einmaleins-Fragen für die 3. Klasse">📐 Einmaleins</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <div class="fc-field">
+        <label for="aiGenCountInput">Anzahl</label>
+        <select class="fc-select" id="aiGenCountInput">
+          <option value="10">10 Fragen</option>
+          <option value="15">15 Fragen</option>
+          <option value="25" selected>25 Fragen</option>
+          <option value="35">35 Fragen</option>
+        </select>
+      </div>
+      <div class="fc-field">
+        <label for="aiGenDiffInput">Schwierigkeit</label>
+        <select class="fc-select" id="aiGenDiffInput">
+          <option value="leicht">Leicht</option>
+          <option value="mittel" selected>Mittel</option>
+          <option value="schwer">Schwer</option>
+        </select>
+      </div>
+      <div class="fc-field">
+        <label for="aiGenSubjectInput">Fach</label>
+        <input class="fc-input" id="aiGenSubjectInput" type="text" placeholder="Biologie" />
+      </div>
+    </div>
+    <div id="aiGenStatus" class="muted" style="margin:6px 0"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button class="fc-btn" data-close="1" type="button">Abbrechen</button>
+      <button class="fc-btn primary" id="runAiGenBtn" type="button">🚀 Fragen erstellen</button>
     </div>
   </div>
 </div>

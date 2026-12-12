@@ -47,4 +47,11 @@ assert.ok(!fence.includes('<table>'), 'code fence is not a table');
 const lone = renderMarkdown('| nur | text |');
 assert.ok(!lone.includes('<table>'));
 
-console.log('markdown: 15 assertions passed');
+// Math rendering: fractions, sqrt, superscripts, and currency preservation
+const mathHtml = renderMarkdown('Aufgabe:\n$$\\frac{1}{4} + \\frac{1}{4} = ?$$\nUnd inline $\\sqrt{9} = 3$, Preis $10.');
+assert.ok(mathHtml.includes('class="math-block"'), 'display math block rendered');
+assert.ok(mathHtml.includes('class="math-frac"') && mathHtml.includes('class="math-num">1<') && mathHtml.includes('class="math-den">4<'), 'fraction rendered as stacked numerator/denominator');
+assert.ok(mathHtml.includes('class="math-sqrt"'), 'square root rendered');
+assert.ok(mathHtml.includes('$10.'), 'standalone currency $10 not treated as math');
+
+console.log('markdown: 19 assertions passed');

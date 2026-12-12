@@ -1,6 +1,6 @@
-/* Minimal, safe Markdown renderer (no dependencies).
+/* Minimal, safe Markdown + Math renderer (no dependencies).
    Supports: paragraphs, **bold**, *italic*, `code`, fenced code,
-   ordered/unordered lists, headings and GitHub-style tables. */
+   ordered/unordered lists, headings, GitHub-style tables, and LaTeX math. */
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -10,11 +10,127 @@ export function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+function readBraced(str, startIdx) {
+  if (str[startIdx] !== '{') return null;
+  let depth = 0;
+  for (let i = startIdx; i < str.length; i++) {
+    if (str[i] === '{') depth++;
+    else if (str[i] === '}') {
+      depth--;
+      if (depth === 0) {
+        return { content: str.slice(startIdx + 1, i), end: i + 1 };
+      }
+    }
+  }
+  return null;
+}
+
+export function renderLatexMath(expr) {
+  let s = String(expr ?? '').trim();
+
+  // Recursively replace \frac{a}{b} and \dfrac{a}{b}
+  let guard = 0;
+  while (/\\d?frac\s*\{/.test(s) && guard++ < 20) {
+    const m = s.match(/\\d?frac\s*\{/);
+    if (!m) break;
+    const idx = m.index;
+    const firstBrace = idx + m[0].length - 1;
+    const num = readBraced(s, firstBrace);
+    if (!num) break;
+    let denStart = num.end;
+    while (denStart < s.length && /\s/.test(s[denStart])) denStart++;
+    const den = readBraced(s, denStart);
+    if (!den) break;
+    const html = `<span class="math-frac"><span class="math-num">${renderLatexMath(num.content)}</span><span class="math-den">${renderLatexMath(den.content)}</span></span>`;
+    s = s.slice(0, idx) + html + s.slice(den.end);
+  }
+
+  // \sqrt{x}
+  guard = 0;
+  while (/\\sqrt\s*\{/.test(s) && guard++ < 20) {
+    const m = s.match(/\\sqrt\s*\{/);
+    if (!m) break;
+    const idx = m.index;
+    const braceIdx = idx + m[0].length - 1;
+    const inner = readBraced(s, braceIdx);
+    if (!inner) break;
+    const html = `<span class="math-sqrt-wrap"><span class="math-rad">√</span><span class="math-sqrt">${renderLatexMath(inner.content)}</span></span>`;
+    s = s.slice(0, idx) + html + s.slice(inner.end);
+  }
+
+  // \text{...}
+  s = s.replace(/\\text\s*\{([^}]*)\}/g, '<span class="math-text">$1</span>');
+
+  // Common LaTeX symbols
+  const symbols = {
+    '\\cdot': '·',
+    '\\times': '×',
+    '\\div': '÷',
+    '\\pm': '±',
+    '\\mp': '∓',
+    '\\leq': '≤',
+    '\\le': '≤',
+    '\\geq': '≥',
+    '\\ge': '≥',
+    '\\neq': '≠',
+    '\\ne': '≠',
+    '\\approx': '≈',
+    '\\equiv': '≡',
+    '\\infty': '∞',
+    '\\pi': 'π',
+    '\\alpha': 'α',
+    '\\beta': 'β',
+    '\\gamma': 'γ',
+    '\\delta': 'δ',
+    '\\degree': '°',
+    '\\circ': '°',
+    '\\rightarrow': '→',
+    '\\to': '→',
+    '\\leftarrow': '←',
+    '\\leftrightarrow': '↔',
+    '\\quad': ' ',
+    '\\qquad': '  ',
+    '\\,': ' ',
+    '\\;': ' ',
+    '\\left': '',
+    '\\right': '',
+  };
+  for (const [cmd, rep] of Object.entries(symbols)) {
+    s = s.split(cmd).join(rep);
+  }
+
+  // Superscripts & subscripts: ^{2} / ^2, _{1} / _1
+  s = s
+    .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>')
+    .replace(/\^([A-Za-z0-9°])/g, '<sup>$1</sup>')
+    .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>')
+    .replace(/_([A-Za-z0-9])/g, '<sub>$1</sub>');
+
+  return s;
+}
+
 export function inline(s) {
-  return s
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
+  const tokens = [];
+  const hold = (html) => {
+    const id = `\u0000M${tokens.length}\u0000`;
+    tokens.push(html);
+    return id;
+  };
+
+  let out = String(s)
+    .replace(/`([^`]+)`/g, (_, code) => hold(`<code>${code}</code>`))
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => hold(`<span class="math-inline">${renderLatexMath(m)}</span>`))
+    .replace(/(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$0-9])\$(?!\d)/g, (_, pre, m) =>
+      `${pre}${hold(`<span class="math-inline">${renderLatexMath(m)}</span>`)}`
+    );
+
+  out = out
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+
+  return out.replace(/\u0000M(\d+)\u0000/g, (_, i) => tokens[Number(i)]);
 }
 
 const hasPipe = (line) => line.includes('|') && !/^\s*[-*•]\s+/.test(line) && !/^\s*\d+[.)]\s+/.test(line);
@@ -97,6 +213,30 @@ export function renderText(text) {
         list = type;
       }
       html += `<li>${inline(ul ? ul[1] : ol[1])}</li>`;
+      continue;
+    }
+
+    const trimmed = line.trim();
+    if (trimmed === '$$' || trimmed === '\\[') {
+      flush();
+      const close = trimmed === '$$' ? '$$' : '\\]';
+      const mathLines = [];
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() !== close) {
+        mathLines.push(lines[j]);
+        j++;
+      }
+      if (j < lines.length) {
+        html += `<div class="math-block">${renderLatexMath(mathLines.join('\n'))}</div>`;
+        i = j;
+        continue;
+      }
+    }
+
+    if (/^\$\$[\s\S]+\$\$$/.test(trimmed) || /^\\\[[\s\S]+\\\]$/.test(trimmed)) {
+      flush();
+      const inner = trimmed.slice(2, -2);
+      html += `<div class="math-block">${renderLatexMath(inner)}</div>`;
       continue;
     }
 

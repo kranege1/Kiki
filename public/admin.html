@@ -50,6 +50,8 @@
     <button class="nav-item" data-view="children">🧒 Kinder</button>
     <button class="nav-item" data-view="settings">⚙️ Einstellungen</button>
     <div class="spacer"></div>
+    <button class="nav-item" id="toKidsChatBtn" type="button">🦊 Zum Kinder-Chat</button>
+    <button class="nav-item" id="toKidsCardsBtn" type="button">🃏 Zu den Lernkarten</button>
     <a class="nav-item" href="/how-to">❓ Anleitung</a>
     <button class="nav-item" id="logoutBtn">↩︎ Abmelden</button>
     <div class="foot" id="footNote"></div>
@@ -212,13 +214,14 @@
 
       <div class="panel">
         <h2>🃏 Buchseite für Lernkarten scannen (Eltern)</h2>
-        <p class="muted">Scannen ohne Kinder-Budget: Extrahiert Vokabeln + Beispielsätze exakt von der Buchseite als CSV oder direkt ins lokale Profil.</p>
+        <p class="muted">Scannen ohne Kinder-Budget: Extrahiert Vokabeln + Beispielsätze direkt ins zentrale Profil des Kindes (Netlify Blobs) oder als CSV.</p>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
           <input type="file" id="adminScanInput" accept="image/*" hidden />
           <button class="btn" id="adminScanBtn" type="button">📷 Buchseite wählen</button>
+          <select id="adminScanChildSelect" style="max-width:180px"></select>
           <input type="text" id="adminScanGroupName" placeholder="Gruppenname (z. B. Unit 3)" style="max-width:220px" />
           <button class="btn ghost" id="adminScanDownloadCsv" type="button" hidden>📤 Als CSV herunterladen</button>
-          <button class="btn" id="adminScanSaveLocal" type="button" hidden>💾 Auf diesem Gerät speichern</button>
+          <button class="btn" id="adminScanSaveLocal" type="button" hidden>☁️ Für Kind speichern</button>
         </div>
         <div id="adminScanStatus" class="muted"></div>
       </div>

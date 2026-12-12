@@ -74,6 +74,13 @@ async function init() {
       : 'Tipp: Das Passwort kann auch über die Umgebungsvariable ADMIN_PASSWORD gesetzt werden.';
   }
 
+  const reauth = new URLSearchParams(location.search).get('reauth') === '1';
+  if (reauth && session.authed) {
+    await api('/admin/logout', { method: 'POST' }).catch(() => {});
+    session.authed = false;
+    history.replaceState(null, '', '/admin');
+  }
+
   if (session.setupRequired) showSetup();
   else if (session.authed) showAdmin();
   else showLogin();
@@ -142,6 +149,14 @@ $('#logoutBtn').addEventListener('click', async () => {
   await api('/admin/logout', { method: 'POST' }).catch(() => {});
   showLogin();
 });
+
+async function switchToKidsMode(targetUrl) {
+  await api('/admin/logout', { method: 'POST' }).catch(() => {});
+  await fetch('/api/child-logout', { method: 'POST' }).catch(() => {});
+  location.href = targetUrl;
+}
+$('#toKidsChatBtn')?.addEventListener('click', () => switchToKidsMode('/'));
+$('#toKidsCardsBtn')?.addEventListener('click', () => switchToKidsMode('/lernkarten'));
 
 /* ------------------------------ navigation --------------------------- */
 
@@ -420,6 +435,12 @@ async function loadChildren() {
   }
   state.children = data.children || [];
   const host = $('#childrenList');
+  const scanSel = $('#adminScanChildSelect');
+  if (scanSel) {
+    const prev = scanSel.value;
+    scanSel.innerHTML = data.children.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    if (prev && data.children.some((c) => c.id === prev)) scanSel.value = prev;
+  }
   if (!state.children.length) {
     host.innerHTML = '<div class="panel muted">Noch keine Kinder angelegt.</div>';
     return;
@@ -547,10 +568,11 @@ function providerLabel(settings, kind) {
 }
 
 function providerCard(kind, p) {
+  const hint = p.keyHint ? ` (${esc(p.keyHint)})` : '';
   const badge = p.keyFromEnv
-    ? '<span class="badge ok">Key aus Umgebungsvariable</span>'
+    ? `<span class="badge ok">Key aus Umgebungsvariable${hint}</span>`
     : p.hasKey
-      ? '<span class="badge ok">Key gespeichert</span>'
+      ? `<span class="badge ok">Key gespeichert${hint}</span>`
       : '<span class="badge warn">Kein Key</span>';
   return `<div class="panel" data-provider="${kind}">
     <div class="row between" style="margin-bottom:6px">
@@ -958,18 +980,26 @@ $('#adminScanDownloadCsv')?.addEventListener('click', () => {
   a.click();
 });
 
-$('#adminScanSaveLocal')?.addEventListener('click', () => {
+$('#adminScanSaveLocal')?.addEventListener('click', async () => {
   if (!adminScannedItems.length) return;
-  const childId = localStorage.getItem('ks_child_id') || 'default';
-  const key = `ks_flashcards_v1_${childId}`;
+  const childId = $('#adminScanChildSelect')?.value || localStorage.getItem('ks_child_id') || '';
+  if (!childId) return toast('Bitte zuerst ein Kinderprofil auswählen.');
+
   let data = { groups: [], cards: [], stats: { rounds: 0, stars: 0 } };
   try {
-    const raw = localStorage.getItem(key);
-    if (raw) data = { ...data, ...JSON.parse(raw) };
+    const remote = await api(`/flashcards?childId=${encodeURIComponent(childId)}`);
+    if (remote && Array.isArray(remote.groups)) {
+      data = {
+        groups: remote.groups,
+        cards: Array.isArray(remote.cards) ? remote.cards : [],
+        stats: remote.stats || { rounds: 0, stars: 0 },
+      };
+    }
   } catch {}
+
   const gId = 'grp_' + Math.random().toString(36).slice(2, 10);
   const gName = ($('#adminScanGroupName').value || 'Buchseite Scan').trim();
-  data.groups.push({ id: gId, name: gName, emoji: '📷', examDate: '', createdAt: new Date().toISOString() });
+  data.groups.push({ id: gId, name: gName, kind: 'vocab', lang: 'en', emoji: '📷', examDate: '', createdAt: new Date().toISOString() });
   for (const item of adminScannedItems) {
     data.cards.push({
       id: 'card_' + Math.random().toString(36).slice(2, 10),
@@ -978,6 +1008,8 @@ $('#adminScanSaveLocal')?.addEventListener('click', () => {
       en: item.en,
       exampleDe: item.exampleDe || '',
       exampleEn: item.exampleEn || '',
+      altDe: [],
+      altEn: [],
       box: 1,
       correctCount: 0,
       wrongCount: 0,
@@ -986,8 +1018,17 @@ $('#adminScanSaveLocal')?.addEventListener('click', () => {
       createdAt: new Date().toISOString(),
     });
   }
-  localStorage.setItem(key, JSON.stringify(data));
-  toast(`${adminScannedItems.length} Vokabeln lokal gespeichert!`);
+
+  try {
+    await api('/flashcards', {
+      method: 'PUT',
+      body: JSON.stringify({ childId, ...data }),
+    });
+    try { localStorage.setItem(`ks_flashcards_v1_${childId}`, JSON.stringify(data)); } catch {}
+    toast(`${adminScannedItems.length} Vokabeln zentral für das Kind gespeichert! ☁️`);
+  } catch (err) {
+    toast(err.message);
+  }
 });
 
 init();

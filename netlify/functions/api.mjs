@@ -683,6 +683,21 @@ function normalizeExtractedItems(items, { stripNumbers = false } = {}) {
     .slice(0, 120);
 }
 
+const FLASHCARD_LANG_LABELS = {
+  en: 'Englisch',
+  it: 'Italienisch',
+  fr: 'Französisch',
+  es: 'Spanisch',
+};
+
+function flashcardLangCode(lang) {
+  return FLASHCARD_LANG_LABELS[lang] ? lang : 'en';
+}
+
+function flashcardLangLabel(lang) {
+  return FLASHCARD_LANG_LABELS[flashcardLangCode(lang)];
+}
+
 async function handleFlashcardScan(req, db, store) {
   const body = await req.json().catch(() => ({}));
   const auth = authorizeFlashcardCaller(req, db, body);
@@ -693,16 +708,28 @@ async function handleFlashcardScan(req, db, store) {
     return bad('Bitte ein gültiges Bild (max. 2,5 MB) auswählen.');
   }
 
-  const systemPrompt = `Du bist ein präziser Vokabel-Scanner für Schulbücher (Deutsch ↔ Englisch).
+  const mode = body.mode === 'quiz' ? 'quiz' : 'vocab';
+  const langCode = flashcardLangCode(body.lang);
+  const langName = flashcardLangLabel(langCode);
+  const systemPrompt = mode === 'quiz'
+    ? `Du bist ein Lernkarten-Assistent für Schüler (alle Schulfächer auf Deutsch).
+Lies den Inhalt der abgebildeten Schulbuch-/Heftseite und erstelle daraus präzise, kindgerechte Frage-Antwort-Lernkarten – bleibe streng bei den Inhalten auf dem Foto.
+Format: "de" = kurze, klare Frage; "en" = knappe, richtige Antwort; "exampleDe" = kurze Erklärung oder Merkhilfe (falls hilfreich, sonst ""). "exampleEn" bleibt "".
+Antworte ausschließlich mit validem JSON:
+{"items":[{"de":"...","en":"...","exampleDe":"...","exampleEn":""}]}`
+    : `Du bist ein präziser Vokabel-Scanner für Schulbücher (Deutsch ↔ ${langName}).
 Extrahiere GENAU die Vokabeln, die auf der abgebildeten Buchseite stehen – erfinde keine neuen Wörter dazu.
+Ordne immer das deutsche Wort in "de" und das ${langName}-Wort in "en" ein.
 Wichtig: Lektions-/Seitenzahlen (z. B. "8", "14", "p. 83") und Lautschrift (z. B. "[ə'baut]") NICHT mit in "de" oder "en" übernehmen.
-Wenn auf der Seite ein Beispielsatz zu einer Vokabel steht, übernimm diesen Satz exakt (inkl. Übersetzung, falls abgedruckt). Wenn kein Beispielsatz vorhanden ist, lasse exampleEn und exampleDe als "".
+Wenn auf der Seite ein Beispielsatz zu einer Vokabel steht, übernimm diesen Satz exakt (Fremdsprache in "exampleEn", deutsche Übersetzung falls abgedruckt in "exampleDe"). Wenn kein Beispielsatz vorhanden ist, lasse exampleEn und exampleDe als "".
 Antworte ausschließlich mit validem JSON in genau diesem Format:
 {"items":[{"de":"...","en":"...","exampleEn":"...","exampleDe":"..."}]}`;
 
   const res = await runProviderText(db, store, auth, {
     systemPrompt,
-    userPrompt: 'Bitte lies alle Vokabeln und zugehörigen Beispielsätze exakt von dieser Buchseite aus.',
+    userPrompt: mode === 'quiz'
+      ? 'Bitte erstelle aus dieser Schulbuch-/Heftseite passende Lernkarten (Frage, Antwort, Merkhilfe).'
+      : `Bitte lies alle Deutsch-${langName}-Vokabeln und zugehörigen Beispielsätze exakt von dieser Buchseite aus.`,
     images: [image],
     maxTokens: 8192,
     requireVision: true,
@@ -713,14 +740,14 @@ Antworte ausschließlich mit validem JSON in genau diesem Format:
   }
 
   const parsed = extractJsonObject(res.text);
-  let items = normalizeExtractedItems(parsed?.items, { stripNumbers: true });
+  let items = normalizeExtractedItems(parsed?.items, { stripNumbers: mode === 'vocab' });
 
-  // Fill missing or identical translations (e.g. "apple" <-> "apple") via Google Translate
-  if (items.length) {
+  // Fill missing or identical translations (e.g. "apple" <-> "apple") via Google Translate (vocab only)
+  if (mode === 'vocab' && items.length) {
     items = await Promise.all(
       items.map(async (item) => {
         if ((!item.de || item.de.toLowerCase() === item.en.toLowerCase()) && item.en) {
-          const tr = await fetchGoogleTranslateSynonyms(item.en, 'en', 'de').catch(() => []);
+          const tr = await fetchGoogleTranslateSynonyms(item.en, langCode, 'de').catch(() => []);
           if (tr[0]) return { ...item, de: tr[0] };
         }
         return item;
@@ -777,6 +804,8 @@ async function handleFlashcardCheckSentence(req, db, store) {
   const wordDe = String(body.wordDe || '').trim().slice(0, 120);
   const wordEn = String(body.wordEn || '').trim().slice(0, 120);
   const targetLang = body.targetLang === 'de' ? 'de' : 'en';
+  const foreignCode = flashcardLangCode(body.lang);
+  const foreignLabel = flashcardLangLabel(foreignCode);
   const userSentence = String(body.userSentence || '').trim().slice(0, 400);
   const storedExample = String(body.storedExample || '').trim().slice(0, 400);
 
@@ -788,7 +817,7 @@ async function handleFlashcardCheckSentence(req, db, store) {
   if (mod.action === 'block') return json({ correct: false, score: 'retry', feedback: BLOCKED_ANSWER });
 
   const targetWord = targetLang === 'de' ? wordDe : wordEn;
-  const langLabel = targetLang === 'de' ? 'Deutsch' : 'Englisch';
+  const langLabel = targetLang === 'de' ? 'Deutsch' : foreignLabel;
   const systemPrompt = `Du bist Kiki, ein freundlicher Lernbegleiter für Kinder.
 Ein Kind soll einen eigenen Beispielsatz auf ${langLabel} mit der Vokabel "${targetWord}" (Bedeutung: "${wordDe}" = "${wordEn}") bilden.
 Wichtig: Der Satz muss NICHT zum gespeicherten Beispielsatz passen – jeder eigene, sinnvolle Satz ist willkommen!
@@ -899,12 +928,13 @@ async function handleFlashcardSynonyms(req, db) {
 
   const de = String(body.de || '').trim();
   const en = String(body.en || '').trim();
+  const langCode = flashcardLangCode(body.lang);
   if (!de && !en) return bad('Wort fehlt.');
 
   try {
     const [altEn, altDe] = await Promise.all([
-      de ? fetchGoogleTranslateSynonyms(de, 'de', 'en') : Promise.resolve([]),
-      en ? fetchGoogleTranslateSynonyms(en, 'en', 'de') : Promise.resolve([]),
+      de ? fetchGoogleTranslateSynonyms(de, 'de', langCode) : Promise.resolve([]),
+      en ? fetchGoogleTranslateSynonyms(en, langCode, 'de') : Promise.resolve([]),
     ]);
     return json({ altDe, altEn, source: 'google-translate' });
   } catch (err) {
@@ -912,21 +942,132 @@ async function handleFlashcardSynonyms(req, db) {
   }
 }
 
+async function handleFlashcardGenerate(req, db, store) {
+  const body = await req.json().catch(() => ({}));
+  const auth = authorizeFlashcardCaller(req, db, body);
+  if (auth.error) return auth.error;
+
+  const prompt = String(body.prompt || '').trim().slice(0, 600);
+  if (!prompt) return bad('Bitte beschreibe das Thema für die Lernkarten.');
+
+  const mod = moderateInput(prompt);
+  if (mod.action === 'crisis') return bad(CRISIS_ANSWER, 400);
+  if (mod.action === 'block') return bad(BLOCKED_ANSWER, 400);
+
+  const count = clampInt(body.count, 1, 40, 15);
+  const difficulty = ['leicht', 'mittel', 'schwer'].includes(String(body.difficulty || '').toLowerCase())
+    ? String(body.difficulty).toLowerCase()
+    : 'mittel';
+  const subject = String(body.subject || '').trim().slice(0, 60);
+
+  const systemPrompt = `Du bist Kiki, ein kindgerechter Lernkarten-Autor für Schüler.
+Erstelle genau ${count} abwechslungsreiche Lernkarten (Frage ↔ Antwort) auf Deutsch zum Wunsch des Nutzers.
+Schwierigkeitsgrad: ${difficulty}.${subject ? ` Fach: ${subject}.` : ''}
+Regeln:
+- "de" = kurze, klare Frage (1–2 Sätze).
+- "en" = prägnante, eindeutige richtige Antwort (möglichst kurz, damit sie auch als Auswahlfeld passt).
+- "exampleDe" = kurze kindgerechte Erklärung oder Eselsbrücke (1 Satz).
+- "exampleEn" = "".
+Antworte ausschließlich mit validem JSON:
+{"items":[{"de":"...","en":"...","exampleDe":"...","exampleEn":""}]}`;
+
+  const res = await runProviderText(db, store, auth, {
+    systemPrompt,
+    userPrompt: `Auftrag: ${prompt} (Anzahl: ${count}, Schwierigkeit: ${difficulty})`,
+    maxTokens: 6000,
+    requireVision: false,
+  });
+  if (res.error) return res.error;
+  if (res.mock) {
+    return json({
+      items: [
+        { de: 'Warum verlieren Laubbäume im Herbst ihre Blätter?', en: 'Um im Winter Wasser zu sparen', exampleDe: 'Über die Blätter verdunstet Wasser; im gefrorenen Boden können Wurzeln kein neues aufnehmen.', exampleEn: '' },
+        { de: 'Nenne drei typische heimische Laubbäume.', en: 'Eiche, Buche, Birke', exampleDe: 'Auch Ahorn, Linde und Kastanie gehören zu den Laubbäumen.', exampleEn: '' },
+        { de: 'Wie heißt der grüne Farbstoff in den Blättern?', en: 'Chlorophyll', exampleDe: 'Mit Chlorophyll betreibt der Baum Fotosynthese.', exampleEn: '' },
+      ],
+      source: 'mock',
+    });
+  }
+
+  const parsed = extractJsonObject(res.text);
+  const items = normalizeExtractedItems(parsed?.items, { stripNumbers: false });
+  return json({ items, provider: res.provider, model: res.model });
+}
+
+async function handleFlashcardCheckAnswer(req, db, store) {
+  const body = await req.json().catch(() => ({}));
+  const auth = authorizeFlashcardCaller(req, db, body);
+  if (auth.error) return auth.error;
+
+  const question = String(body.question || '').trim().slice(0, 300);
+  const expectedAnswer = String(body.expectedAnswer || '').trim().slice(0, 300);
+  const userAnswer = String(body.userAnswer || '').trim().slice(0, 500);
+  const explanation = String(body.explanation || '').trim().slice(0, 400);
+  if (!userAnswer) return bad('Bitte gib zuerst eine Antwort ein.');
+
+  const mod = moderateInput(userAnswer);
+  if (mod.action === 'crisis') return json({ correct: false, score: 'retry', feedback: CRISIS_ANSWER });
+  if (mod.action === 'block') return json({ correct: false, score: 'retry', feedback: BLOCKED_ANSWER });
+
+  const systemPrompt = `Du bist Kiki, ein freundlicher Lernbegleiter für Kinder.
+Prüfe, ob die Antwort des Kindes auf eine Sachfrage inhaltlich richtig ist.
+Wichtig: Das Kind muss NICHT den exakten Wortlaut der Musterantwort treffen – wenn der Kern stimmt, ist es richtig!
+Antworte ausschließlich mit validem JSON:
+{"correct":true,"score":"great","feedback":"Kurzes, freundliches Lob oder hilfreicher Hinweis auf Deutsch (1-2 Sätze)."}
+Erlaubte Werte für score: "great" (super), "almost" (im Kern richtig / kleiner Zusatz fehlt), "retry" (noch nicht richtig).`;
+
+  const userPrompt = `Frage: ${question}\nMusterantwort: ${expectedAnswer}\nErklärung: ${explanation || 'keine'}\nAntwort vom Kind: "${userAnswer}"`;
+
+  const res = await runProviderText(db, store, auth, {
+    systemPrompt,
+    userPrompt,
+    maxTokens: 300,
+    requireVision: false,
+  });
+  if (res.error) return res.error;
+  if (res.mock) {
+    const expWords = expectedAnswer.toLowerCase().split(/\W+/).filter((w) => w.length >= 4);
+    const ansLow = userAnswer.toLowerCase();
+    const hits = expWords.filter((w) => ansLow.includes(w));
+    const ok = hits.length >= Math.max(1, Math.ceil(expWords.length * 0.4));
+    return json({
+      correct: ok,
+      score: ok ? 'great' : 'retry',
+      feedback: ok ? 'Super erklärt! (Übungsmodus)' : `Noch nicht ganz – Musterantwort: ${expectedAnswer}`,
+    });
+  }
+
+  const parsed = extractJsonObject(res.text);
+  if (!parsed) {
+    return json({
+      correct: true,
+      score: 'almost',
+      feedback: sanitizeOutput(res.text).slice(0, 260) || 'Gut gemacht!',
+    });
+  }
+  return json({
+    correct: Boolean(parsed.correct),
+    score: ['great', 'almost', 'retry'].includes(parsed.score) ? parsed.score : (parsed.correct ? 'great' : 'retry'),
+    feedback: sanitizeOutput(String(parsed.feedback || '')).slice(0, 300) || 'Gut gemacht!',
+  });
+}
+
 async function handleFlashcardTranslate(req, db) {
   const body = await req.json().catch(() => ({}));
   const auth = authorizeFlashcardCaller(req, db, body);
   if (auth.error) return auth.error;
 
+  const langCode = flashcardLangCode(body.lang);
   const rawItems = Array.isArray(body.items) ? body.items.slice(0, 120) : [];
   const items = await Promise.all(
     rawItems.map(async (it) => {
       let de = String(it?.de || '').trim();
       let en = String(it?.en || '').trim();
       if (en && (!de || de.toLowerCase() === en.toLowerCase())) {
-        const tr = await fetchGoogleTranslateSynonyms(en, 'en', 'de').catch(() => []);
+        const tr = await fetchGoogleTranslateSynonyms(en, langCode, 'de').catch(() => []);
         if (tr[0]) de = tr[0];
       } else if (de && !en) {
-        const tr = await fetchGoogleTranslateSynonyms(de, 'de', 'en').catch(() => []);
+        const tr = await fetchGoogleTranslateSynonyms(de, 'de', langCode).catch(() => []);
         if (tr[0]) en = tr[0];
       }
       return { ...it, de, en };
@@ -942,15 +1083,17 @@ async function handleFlashcardExample(req, db, store) {
 
   const de = String(body.de || '').trim().slice(0, 120);
   const en = String(body.en || '').trim().slice(0, 120);
+  const langCode = flashcardLangCode(body.lang);
+  const langName = flashcardLangLabel(langCode);
   if (!de && !en) return bad('Wort fehlt.');
 
-  const systemPrompt = `Erstelle genau EINEN kurzen, kindgerechten englischen Beispielsatz mit der Vokabel "${en}" (Bedeutung: "${de}") und die passende deutsche Übersetzung dazu.
+  const systemPrompt = `Erstelle genau EINEN kurzen, kindgerechten Beispielsatz auf ${langName} mit der Vokabel "${en}" (Bedeutung: "${de}") und die passende deutsche Übersetzung dazu.
 Antworte ausschließlich mit validem JSON:
 {"exampleEn":"...","exampleDe":"..."}`;
 
   const res = await runProviderText(db, store, auth, {
     systemPrompt,
-    userPrompt: `Vokabel: ${en} (${de})`,
+    userPrompt: `Vokabel (${langName}): ${en} (${de})`,
     maxTokens: 200,
     requireVision: false,
   });
@@ -966,13 +1109,13 @@ Antworte ausschließlich mit validem JSON:
   const cleanEn = en.split(/[,/;]/)[0].replace(/\([^)]*\)/g, '').trim();
   const cleanDe = de.split(/[,/;]/)[0].replace(/\([^)]*\)/g, '').trim();
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=de&dt=ex&dt=t&q=${encodeURIComponent(cleanEn)}`;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(langCode)}&tl=de&dt=ex&dt=t&q=${encodeURIComponent(cleanEn)}`;
     const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' } });
     if (r.ok) {
       const data = await r.json();
       const rawEx = String(data?.[13]?.[0]?.[0]?.[0] || '').replace(/<[^>]+>/g, '').trim();
       if (rawEx) {
-        const trUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=de&dt=t&q=${encodeURIComponent(rawEx)}`;
+        const trUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(langCode)}&tl=de&dt=t&q=${encodeURIComponent(rawEx)}`;
         const trRes = await fetch(trUrl, { headers: { 'user-agent': 'Mozilla/5.0' } });
         const trData = trRes.ok ? await trRes.json() : null;
         const rawDe = Array.isArray(trData?.[0]) ? trData[0].map((s) => s?.[0] || '').join('').trim() : '';
@@ -1152,6 +1295,8 @@ async function handle(req) {
   if (path === '/flashcards/synonyms' && method === 'POST') return handleFlashcardSynonyms(req, db);
   if (path === '/flashcards/example' && method === 'POST') return handleFlashcardExample(req, db, store);
   if (path === '/flashcards/translate' && method === 'POST') return handleFlashcardTranslate(req, db);
+  if (path === '/flashcards/generate' && method === 'POST') return handleFlashcardGenerate(req, db, store);
+  if (path === '/flashcards/check-answer' && method === 'POST') return handleFlashcardCheckAnswer(req, db, store);
 
   /* ---------- admin auth ---------- */
   if (path === '/child-login' && method === 'POST') {
@@ -1712,6 +1857,13 @@ async function handle(req) {
   return bad('Nicht gefunden.', 404);
 }
 
+function maskKey(key) {
+  const k = String(key || '').trim();
+  if (!k) return '';
+  if (k.length <= 6) return '***';
+  return `${k.slice(0, 2)}...${k.slice(-4)}`;
+}
+
 function settingsView(s) {
   return {
     systemPrompt: s.systemPrompt,
@@ -1741,6 +1893,7 @@ function settingsView(s) {
             pricingUrl: meta.pricingUrl || '',
             hasKey: cfg.hasKey,
             keyFromEnv: cfg.keyFromEnv,
+            keyHint: maskKey(apiKeyFor(s, kind)),
           },
         ];
       })

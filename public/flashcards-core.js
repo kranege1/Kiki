@@ -3,6 +3,17 @@
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const BOX_INTERVALS_DAYS = [1, 2, 4, 7, 14];
 
+export const VOCAB_LANGS = {
+  en: { code: 'en', label: 'Englisch', flag: '🇬🇧', bcp47: 'en-US' },
+  it: { code: 'it', label: 'Italienisch', flag: '🇮🇹', bcp47: 'it-IT' },
+  fr: { code: 'fr', label: 'Französisch', flag: '🇫🇷', bcp47: 'fr-FR' },
+  es: { code: 'es', label: 'Spanisch', flag: '🇪🇸', bcp47: 'es-ES' },
+};
+
+export function getVocabLang(code) {
+  return VOCAB_LANGS[code] || VOCAB_LANGS.en;
+}
+
 const STARTER_DISTRACTORS = [
   { de: 'Apfel', en: 'apple' },
   { de: 'Hund', en: 'dog' },
@@ -18,11 +29,17 @@ export function makeId(prefix = 'fc_') {
   return prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
-export function createGroup({ id, name, emoji = '📚', examDate = '', createdAt } = {}) {
+export function createGroup({ id, name, kind = 'vocab', lang = 'en', subject = '', emoji = '', examDate = '', createdAt } = {}) {
+  const cleanKind = kind === 'quiz' ? 'quiz' : 'vocab';
+  const cleanLang = VOCAB_LANGS[lang] ? lang : 'en';
+  const defaultEmoji = cleanKind === 'quiz' ? '🧠' : getVocabLang(cleanLang).flag;
   return {
     id: id || makeId('grp_'),
     name: String(name || 'Neue Gruppe').trim() || 'Neue Gruppe',
-    emoji: emoji || '📚',
+    kind: cleanKind,
+    lang: cleanLang,
+    subject: String(subject || '').trim(),
+    emoji: emoji || defaultEmoji,
     examDate: String(examDate || '').trim(),
     createdAt: createdAt || new Date().toISOString(),
   };
@@ -161,6 +178,9 @@ export function splitGroupEqual(group, groupCards, parts = 2) {
     if (!slice.length) continue;
     const newGroup = createGroup({
       name: `${group.name} (Teil ${i + 1})`,
+      kind: group.kind || 'vocab',
+      lang: group.lang || 'en',
+      subject: group.subject || '',
       emoji: group.emoji,
       examDate: group.examDate,
     });
@@ -178,12 +198,12 @@ export function splitGroupByDifficulty(group, groupCards) {
   const groups = [];
   const cards = [];
   if (hard.length) {
-    const gHard = createGroup({ name: `${group.name} – Noch üben`, emoji: '🔥', examDate: group.examDate });
+    const gHard = createGroup({ name: `${group.name} – Noch üben`, kind: group.kind || 'vocab', lang: group.lang || 'en', subject: group.subject || '', emoji: '🔥', examDate: group.examDate });
     groups.push(gHard);
     for (const c of hard) cards.push({ ...c, id: makeId('card_'), groupId: gHard.id });
   }
   if (easy.length) {
-    const gEasy = createGroup({ name: `${group.name} – Sicher`, emoji: '⭐', examDate: group.examDate });
+    const gEasy = createGroup({ name: `${group.name} – Sicher`, kind: group.kind || 'vocab', lang: group.lang || 'en', subject: group.subject || '', emoji: '⭐', examDate: group.examDate });
     groups.push(gEasy);
     for (const c of easy) cards.push({ ...c, id: makeId('card_'), groupId: gEasy.id });
   }
@@ -194,9 +214,9 @@ export function cardKey(card) {
   return `${normalizeText(card.de)}|${normalizeText(card.en)}`;
 }
 
-export function mergeGroups(sourceGroupIds, allCards, targetName, { emoji = '📚', examDate = '', dedupe = true } = {}) {
+export function mergeGroups(sourceGroupIds, allCards, targetName, { kind = 'vocab', lang = 'en', subject = '', emoji = '📚', examDate = '', dedupe = true } = {}) {
   const idSet = new Set(sourceGroupIds);
-  const newGroup = createGroup({ name: targetName || 'Zusammengefasst', emoji, examDate });
+  const newGroup = createGroup({ name: targetName || 'Zusammengefasst', kind, lang, subject, emoji, examDate });
   const seen = new Set();
   const mergedCards = [];
 
