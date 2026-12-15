@@ -95,6 +95,24 @@
         </div>
       </div>
 
+      <div class="card" id="blobCard" style="margin-top:14px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+        <div style="position:relative;width:72px;height:72px;flex-shrink:0">
+          <svg viewBox="0 0 72 72" width="72" height="72" style="transform:rotate(-90deg)">
+            <circle cx="36" cy="36" r="29" fill="none" stroke="rgba(44,42,40,0.1)" stroke-width="8"></circle>
+            <circle id="blobRing" cx="36" cy="36" r="29" fill="none" stroke="#2e7d32" stroke-width="8" stroke-linecap="round" stroke-dasharray="182.2" stroke-dashoffset="182.2"></circle>
+          </svg>
+          <div id="blobPct" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.82rem">0%</div>
+        </div>
+        <div style="flex:1;min-width:220px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+            <strong>Speicherauslastung (Blob)</strong>
+            <span class="muted" id="blobTotalText" style="font-size:.86rem">–</span>
+          </div>
+          <div id="blobBreakdownBar" style="height:10px;border-radius:999px;background:rgba(44,42,40,0.08);overflow:hidden;display:flex;margin:8px 0 6px"></div>
+          <div id="blobLegend" class="muted" style="font-size:.8rem;display:flex;gap:12px;flex-wrap:wrap"></div>
+        </div>
+      </div>
+
       <div class="panel">
         <h2>Kinder heute</h2>
         <table>

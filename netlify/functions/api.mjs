@@ -1505,6 +1505,19 @@ async function handle(req) {
         })),
       provider: providerInfo(db.settings),
       storage: store.driver?.kind,
+      storageStats: (() => {
+        const byteLen = (v) => Buffer.byteLength(JSON.stringify(v || null), 'utf8');
+        const totalBytes = byteLen(db);
+        const conversations = byteLen(db.conversations);
+        const flashcards = byteLen(db.flashcards);
+        const readalong = byteLen(db.readalong);
+        const other = Math.max(0, totalBytes - conversations - flashcards - readalong);
+        return {
+          limitBytes: 5 * 1024 * 1024,
+          totalBytes,
+          breakdown: { conversations, flashcards, readalong, other },
+        };
+      })(),
       killSwitch: db.settings.killSwitch,
     });
   }

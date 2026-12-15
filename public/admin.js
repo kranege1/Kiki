@@ -200,6 +200,48 @@ async function loadAll() {
   await Promise.allSettled([loadOverview(), loadChildren(), loadSettings()]);
 }
 
+function formatBytes(b) {
+  const n = Number(b) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
+}
+
+function renderStorageGauge(stats) {
+  if (!stats) return;
+  const total = Number(stats.totalBytes) || 0;
+  const limit = Number(stats.limitBytes) || 5 * 1024 * 1024;
+  const pct = Math.min(100, (total / limit) * 100);
+  const circ = 182.2;
+  const ring = $('#blobRing');
+  const pctEl = $('#blobPct');
+  const totalEl = $('#blobTotalText');
+  const barEl = $('#blobBreakdownBar');
+  const legEl = $('#blobLegend');
+  if (!ring || !pctEl || !totalEl || !barEl || !legEl) return;
+
+  const color = pct >= 85 ? '#c62828' : pct >= 60 ? '#ef6c00' : '#2e7d32';
+  ring.style.stroke = color;
+  ring.style.strokeDashoffset = String(circ * (1 - pct / 100));
+  pctEl.textContent = pct < 1 && total > 0 ? '<1%' : `${Math.round(pct)}%`;
+  totalEl.textContent = `${formatBytes(total)} / ${formatBytes(limit)}`;
+
+  const parts = [
+    { key: 'conversations', label: 'Chats', color: '#e07a3d', bytes: stats.breakdown?.conversations || 0 },
+    { key: 'flashcards', label: 'Lernkarten', color: '#3b82f6', bytes: stats.breakdown?.flashcards || 0 },
+    { key: 'readalong', label: 'Lesetrainer', color: '#2e7d32', bytes: stats.breakdown?.readalong || 0 },
+    { key: 'other', label: 'Sonstiges', color: '#8d8680', bytes: stats.breakdown?.other || 0 },
+  ];
+  const base = Math.max(total, 1);
+  barEl.innerHTML = parts
+    .filter((p) => p.bytes > 0)
+    .map((p) => `<i style="width:${((p.bytes / base) * 100).toFixed(2)}%;background:${p.color};display:block;height:100%"></i>`)
+    .join('');
+  legEl.innerHTML = parts
+    .map((p) => `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:9px;height:9px;border-radius:50%;background:${p.color};display:inline-block"></i>${p.label}: ${formatBytes(p.bytes)}</span>`)
+    .join('');
+}
+
 async function loadOverview() {
   let data;
   try {
@@ -226,6 +268,7 @@ async function loadOverview() {
   if (data.storage === 'memory') {
     $('#statStorage').innerHTML = '<span style="color:var(--danger)">Warnung: kein dauerhafter Speicher – Daten gehen beim Neustart verloren.</span>';
   }
+  renderStorageGauge(data.storageStats);
   $('#overviewSub').textContent = `Stand ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
 
   const kill = $('#killBar');
