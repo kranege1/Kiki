@@ -9,6 +9,7 @@ import {
   deleteNodeAt,
   listToLatex,
 } from '/math-editor-core.js';
+import { detectTopicShift } from '/topic-shift.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -26,6 +27,7 @@ let state = {
   child: null,
   children: [],
   conversationId: null,
+  userHistory: [],
   busy: false,
   abort: null,
   images: [],
@@ -34,6 +36,17 @@ let state = {
   outOfBudget: false,
   pendingChild: null,
 };
+
+function convStorageKey(childId) {
+  return `ks_conv_${childId}`;
+}
+
+function saveActiveConv(childId, convId) {
+  if (!childId) return;
+  try {
+    if (convId) localStorage.setItem(convStorageKey(childId), convId);
+  } catch {}
+}
 
 
 
@@ -123,6 +136,7 @@ function selectChild(child, announce = true) {
   state.child = child;
   localStorage.setItem(STORE_KEY, child.id);
   state.conversationId = null;
+  state.userHistory = [];
   setChildHeader(child);
   $('#emptyTitle').textContent = `Hallo ${child.name}!`;
   $('#emptySub').textContent = 'Frag mich etwas, oder schick mir ein Foto von deinen Hausaufgaben.';
@@ -132,6 +146,20 @@ function selectChild(child, announce = true) {
   heartbeat();
   refreshUsage();
   if (announce) setHint('');
+
+  // Keep the same chat open until the child explicitly starts a new one
+  const savedConvId = localStorage.getItem(convStorageKey(child.id));
+  if (savedConvId && savedConvId !== '__new__') {
+    loadConversation(savedConvId);
+  } else if (!savedConvId) {
+    api(`/conversations?childId=${encodeURIComponent(child.id)}`)
+      .then((d) => {
+        if (state.child?.id === child.id && !state.conversationId && d.conversations?.length) {
+          loadConversation(d.conversations[0].id);
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 /* ------------------------------ messages ------------------------------ */
@@ -181,7 +209,23 @@ function setHint(text, warn = false) {
 }
 
 /* ------------------------------- sending ------------------------------ */
-async function send(text, displayText) {
+function showTopicSuggest(message, displayText) {
+  const box = $('#topicSuggest');
+  if (!box) return false;
+  box.hidden = false;
+  $('#topicNewChatBtn').onclick = () => {
+    box.hidden = true;
+    newChat();
+    send(message, displayText, { skipTopicCheck: true });
+  };
+  $('#topicStayBtn').onclick = () => {
+    box.hidden = true;
+    send(message, displayText, { skipTopicCheck: true });
+  };
+  return true;
+}
+
+async function send(text, displayText, { skipTopicCheck = false } = {}) {
   if (state.busy) return;
   const message = String(text ?? $('#input').value).trim();
   if (!message && state.images.length === 0) return;
@@ -189,6 +233,12 @@ async function send(text, displayText) {
     openProfiles();
     return;
   }
+  if (!skipTopicCheck && state.conversationId && state.images.length === 0 && detectTopicShift(state.userHistory, message)) {
+    showTopicSuggest(message, displayText);
+    return;
+  }
+  const suggestBox = $('#topicSuggest');
+  if (suggestBox) suggestBox.hidden = true;
   if (state.killSwitch) {
     setHint('Der Assistent macht gerade Pause. Frag bitte deine Eltern.', true);
     return;
@@ -202,6 +252,7 @@ async function send(text, displayText) {
   $('#input').value = '';
   autoGrow();
   clearImages();
+  if (message) state.userHistory.push(message);
   addMessage('user', displayText || message || '(Foto)', { images });
   $('#emptyState').hidden = true;
 
@@ -268,6 +319,7 @@ async function send(text, displayText) {
         }
         if (evt.type === 'meta') {
           state.conversationId = evt.conversationId;
+          saveActiveConv(state.child?.id, state.conversationId);
         } else if (evt.type === 'delta') {
           if (first) {
             bubble.innerHTML = '';
@@ -564,19 +616,33 @@ async function loadConversation(id) {
     const data = await api(`/conversations/${id}?childId=${encodeURIComponent(state.child.id)}`);
     clearMessages();
     state.conversationId = id;
+    saveActiveConv(state.child.id, id);
+    state.userHistory = [];
     for (const m of data.conversation.messages) {
-      if (m.role === 'user') addMessage('user', m.text, { animate: false });
-      else if (m.role === 'assistant') addMessage('assistant', m.text, { animate: false });
+      if (m.role === 'user') {
+        state.userHistory.push(m.text);
+        addMessage('user', m.text, { animate: false });
+      } else if (m.role === 'assistant') {
+        const b = addMessage('assistant', m.text, { animate: false });
+        attachMeta(b, m.text);
+      }
     }
     if (!data.conversation.messages.length) $('#emptyState').hidden = false;
     scrollDown();
   } catch {
+    if (localStorage.getItem(convStorageKey(state.child.id)) === id) {
+      localStorage.removeItem(convStorageKey(state.child.id));
+    }
     setHint('Der Chat konnte nicht geladen werden.', true);
   }
 }
 
 function newChat() {
   state.conversationId = null;
+  state.userHistory = [];
+  if (state.child) saveActiveConv(state.child.id, '__new__');
+  const suggestBox = $('#topicSuggest');
+  if (suggestBox) suggestBox.hidden = true;
   clearMessages();
   $('#emptyState').hidden = false;
   closeSheets();

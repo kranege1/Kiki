@@ -175,6 +175,27 @@ $$('.nav-item[data-view]').forEach((btn) => {
 
 /* ------------------------------- overview ---------------------------- */
 
+async function fetchReadalongSummary(childId) {
+  try {
+    return await api(`/readalong?childId=${encodeURIComponent(childId)}`);
+  } catch {
+    return null;
+  }
+}
+
+function formatReadalongSummary(ra) {
+  if (!ra) return 'Keine Lesetrainer-Daten';
+  const s = ra.stats || {};
+  const pts = Number(s.points) || 0;
+  const stars = Number(s.stars) || 0;
+  const words = Number(s.wordsRead) || 0;
+  const last = Array.isArray(ra.redemptions) && ra.redemptions.length ? ra.redemptions[0] : null;
+  const lastText = last
+    ? `${esc(last.title || 'Belohnung')} (${when(last.redeemedAt)})`
+    : 'noch nichts';
+  return `📖 <strong>${pts}</strong> Punkte · ⭐ <strong>${stars}</strong> Sterne · <strong>${words.toLocaleString('de-AT')}</strong> Wörter · zuletzt eingelöst: ${lastText}`;
+}
+
 async function loadAll() {
   await Promise.allSettled([loadOverview(), loadChildren(), loadSettings()]);
 }
@@ -220,9 +241,18 @@ async function loadOverview() {
         <td>${c.messages}</td>
         <td>${c.minutes} / ${c.dailyMinutes} min</td>
         <td>${eur(c.costEur)}</td>
+        <td class="muted" style="font-size:.82rem" data-overview-readalong="${esc(c.id)}">…</td>
       </tr>`
     )
-    .join('') || '<tr><td colspan="4" class="muted">Noch keine Kinder angelegt.</td></tr>';
+    .join('') || '<tr><td colspan="5" class="muted">Noch keine Kinder angelegt.</td></tr>';
+
+  Promise.allSettled(
+    data.perChild.map(async (c) => {
+      const ra = await fetchReadalongSummary(c.id);
+      const cell = $(`[data-overview-readalong="${CSS.escape(c.id)}"]`);
+      if (cell) cell.innerHTML = formatReadalongSummary(ra);
+    })
+  );
 
   const flagsPanel = $('#flagsPanel');
   flagsPanel.hidden = data.flags.length === 0;
@@ -480,12 +510,21 @@ async function loadChildren() {
           <label class="switch"><input type="checkbox" data-f="ttsEnabled" ${d.ttsEnabled !== false ? 'checked' : ''} /> Vorlesen erlaubt</label>
           <label class="switch"><input type="checkbox" data-f="active" ${d.active !== false ? 'checked' : ''} /> Profil aktiv</label>
         </div>
+        <div class="muted" data-readalong-summary="${esc(d.id)}" style="font-size:.85rem;margin-top:10px">📖 Lesetrainer: wird geladen …</div>
         <div class="row" style="margin-top:14px">
           <button class="btn small" data-save-child="${esc(d.id)}">Speichern</button>
           <button class="btn small ghost" data-gen-pin="${esc(d.id)}">PIN vorschlagen</button>
         </div>
       </div>`)
     .join('');
+
+  Promise.allSettled(
+    state.children.map(async (d) => {
+      const ra = await fetchReadalongSummary(d.id);
+      const el = host.querySelector(`[data-readalong-summary="${CSS.escape(d.id)}"]`);
+      if (el) el.innerHTML = formatReadalongSummary(ra);
+    })
+  );
 }
 
 document.addEventListener('click', async (e) => {

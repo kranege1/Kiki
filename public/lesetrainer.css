@@ -386,3 +386,21 @@
   width: 100%;
   max-width: 380px;
 }
+.ra-modal-title {
+  margin-top: 0;
+}
+.ra-modal-msg {
+  margin-top: 0;
+}
+.ra-modal-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(44, 42, 40, 0.18);
+  font: inherit;
+}
+.ra-modal-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
+}

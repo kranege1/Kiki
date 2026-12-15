@@ -642,6 +642,26 @@ h2 { font-size: 1.2rem; }
 .budget .dotsep { opacity: 0.4; }
 .budget.low { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .budget.out { color: var(--danger); font-weight: 600; justify-content: center; }
+.topic-suggest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: #fff4e0;
+  border: 1px solid #f0c36d;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.topic-suggest[hidden] { display: none; }
+.topic-suggest-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 
 /* ---------------------------------------------------------------
    How-to

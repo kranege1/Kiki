@@ -20,6 +20,7 @@
     "test:readalong": "node test/readalong.mjs",
     "test:math": "node test/math-editor.mjs",
     "test:env": "node test/env-password.mjs",
+    "test:topic": "node test/topic-shift.mjs",
     "test": "node test/markdown.mjs && node test/prompt.mjs && node test/prices.mjs && node test/basic.mjs && node test/reference.mjs && node test/code-assist.mjs && node test/validate.mjs && node test/debug.mjs && node test/flashcards.mjs && node test/math-editor.mjs && node test/env-password.mjs && node test/smoke.mjs"
   },
   "engines": {

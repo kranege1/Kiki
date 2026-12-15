@@ -203,6 +203,18 @@
   </form>
 </div>
 
+<div class="ra-modal" id="raDialogModal" hidden role="dialog" aria-modal="true" aria-labelledby="raDialogTitle">
+  <form class="ra-modal-card card" id="raDialogForm">
+    <h3 id="raDialogTitle" class="ra-modal-title"></h3>
+    <p class="muted ra-modal-msg" id="raDialogMessage"></p>
+    <input type="text" id="raDialogInput" class="ra-modal-input" hidden />
+    <div class="ra-row ra-modal-actions">
+      <button type="button" class="btn ghost" id="raDialogCancel">Abbrechen</button>
+      <button type="submit" class="btn" id="raDialogConfirm">OK</button>
+    </div>
+  </form>
+</div>
+
 <script type="module" src="/lesetrainer.js"></script>
 </body>
 </html>

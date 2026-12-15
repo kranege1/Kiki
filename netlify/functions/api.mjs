@@ -25,6 +25,7 @@ import {
   BLOCKED_ANSWER,
   IMAGE_UNSUPPORTED_ANSWER,
 } from '../../lib/safety.mjs';
+import { handleReadalongRoutes } from '../../lib/routes-readalong.mjs';
 
 export const config = { path: '/api/*' };
 
@@ -1314,229 +1315,24 @@ async function handle(req) {
   if (path === '/flashcards/check-answer' && method === 'POST') return handleFlashcardCheckAnswer(req, db, store);
 
   /* ---------- read-along (Lesetrainer) ---------- */
-  if (path === '/readalong' && method === 'GET') {
-    const childId = url.searchParams.get('childId');
-    const child = childById(db, childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
-    const entry = db.readalong?.[child.id] || {
-      texts: [],
-      folders: [],
-      rewards: null,
-      stats: { points: 0, stars: 0, wordsRead: 0, textsCompleted: 0, bestStreak: 0 },
-      redemptions: [],
-      updatedAt: null,
-    };
-    return json(entry);
-  }
-
-  if (path === '/readalong' && method === 'PUT') {
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
-    const texts = Array.isArray(body.texts) ? body.texts.slice(0, 200) : [];
-    const folders = Array.isArray(body.folders)
-      ? [...new Set(body.folders.map((f) => String(f || '').trim().slice(0, 40)).filter(Boolean))].slice(0, 50)
-      : [];
-    const s = body.stats && typeof body.stats === 'object' ? body.stats : {};
-    const stats = {
-      points: Math.max(0, Number(s.points) || 0),
-      stars: Math.max(0, Number(s.stars) || 0),
-      wordsRead: Math.max(0, Number(s.wordsRead) || 0),
-      textsCompleted: Math.max(0, Number(s.textsCompleted) || 0),
-      bestStreak: Math.max(0, Number(s.bestStreak) || 0),
-    };
-    const updatedAt = new Date().toISOString();
-    await store.update((d) => {
-      d.readalong ||= {};
-      const prev = d.readalong[child.id] || {};
-      d.readalong[child.id] = {
-        texts,
-        folders,
-        rewards: Array.isArray(prev.rewards) ? prev.rewards : null,
-        stats,
-        redemptions: Array.isArray(prev.redemptions) ? prev.redemptions : [],
-        updatedAt,
-      };
-    });
-    return json({ ok: true, updatedAt });
-  }
-
-  if (path === '/readalong/shop' && method === 'PUT') {
-    const denied = await requireAdmin(req, db);
-    if (denied) return denied;
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    const rewards = Array.isArray(body.rewards)
-      ? body.rewards.slice(0, 50).map((r) => ({
-          id: String(r.id || `rew-${Date.now()}`),
-          title: String(r.title || '').trim().slice(0, 80),
-          cost: Math.max(10, Math.round(Number(r.cost) || 100)),
-          icon: String(r.icon || '🎁').slice(0, 8),
-        })).filter((r) => r.title)
-      : [];
-    const updatedAt = new Date().toISOString();
-    await store.update((d) => {
-      d.readalong ||= {};
-      const prev = d.readalong[child.id] || { texts: [], stats: { points: 0, stars: 0, wordsRead: 0, textsCompleted: 0, bestStreak: 0 }, redemptions: [] };
-      d.readalong[child.id] = { ...prev, rewards, updatedAt };
-    });
-    return json({ ok: true, rewards, updatedAt });
-  }
-
-  if (path === '/readalong/redeem' && method === 'POST') {
-    const denied = await requireAdmin(req, db);
-    if (denied) return denied;
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    const title = String(body.title || '').trim().slice(0, 80);
-    const cost = Math.max(1, Math.round(Number(body.cost) || 0));
-    if (!title || !cost) return bad('Belohnung ungültig.');
-    const cur = db.readalong?.[child.id] || { stats: { points: 0 } };
-    if ((cur.stats?.points || 0) < cost) return bad('Nicht genug Punkte für diese Belohnung.');
-    const entry = {
-      id: `red-${Date.now()}`,
-      rewardId: String(body.rewardId || ''),
-      title,
-      cost,
-      redeemedAt: new Date().toISOString(),
-    };
-    let nextStats = null;
-    let nextRedemptions = null;
-    await store.update((d) => {
-      d.readalong ||= {};
-      const prev = d.readalong[child.id] || { texts: [], rewards: null, stats: { points: 0, stars: 0, wordsRead: 0, textsCompleted: 0, bestStreak: 0 }, redemptions: [] };
-      nextStats = { ...prev.stats, points: Math.max(0, (prev.stats?.points || 0) - cost) };
-      nextRedemptions = [entry, ...(prev.redemptions || [])].slice(0, 100);
-      d.readalong[child.id] = { ...prev, stats: nextStats, redemptions: nextRedemptions, updatedAt: entry.redeemedAt };
-    });
-    return json({ ok: true, stats: nextStats, redemptions: nextRedemptions });
-  }
-
-  if (path === '/readalong/extract' && method === 'POST') {
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
-    const images = Array.isArray(body.images) ? body.images.slice(0, 2) : [];
-    if (!images.length) return bad('Kein Bild übergeben.');
-    const res = await runProviderText(db, store, child.id, {
-      systemPrompt:
-        'Du liest abfotografierte Buchseiten oder Arbeitsblätter für ein Kind ab.\n' +
-        'Gib NUR gültiges JSON zurück (ohne Markdown-Codeblock): {"title": "Kurzer Titel", "content": "Vollständiger abgetippter Lesetext"}.\n' +
-        'Erhalte Absätze und Satzzeichen sauber, korrigiere offensichtliche Zeilenumbrüche mitten im Wort.',
-      userPrompt: 'Bitte lies den Text auf diesem Bild vollständig vorlagegetreu ab.',
-      images,
-      maxTokens: 2500,
-      requireVision: true,
-    });
-    if (res.error) return json({ error: res.error }, 502);
-    const match = String(res.text || '').match(/\{[\s\S]*\}/);
-    let parsed = null;
-    try { parsed = match ? JSON.parse(match[0]) : null; } catch {}
-    const content = String(parsed?.content || res.text || '').trim();
-    const title = String(parsed?.title || 'Abgescannter Lesetext').trim().slice(0, 80);
-    return json({ title, content, provider: res.provider });
-  }
-
-  if (path === '/readalong/generate' && method === 'POST') {
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
-    const topic = String(body.topic || '').trim().slice(0, 300);
-    if (!topic) return bad('Bitte ein Thema angeben.');
-    const lang = String(body.lang || 'de-DE');
-    const res = await runProviderText(db, store, child.id, {
-      systemPrompt:
-        `Du schreibst einen kindgerechten, klar formulierten Vorlesetext für ein ${child.age || 8}-jähriges Kind in Sprache "${lang}".\n` +
-        'Gib NUR gültiges JSON zurück (ohne Markdown-Codeblock): {"title": "Kurzer Titel", "content": "Der Lesetext (ca. 40 bis 100 Wörter)"}.',
-      userPrompt: `Thema / Wunsch: ${topic}`,
-      maxTokens: 1200,
-    });
-    if (res.error) return json({ error: res.error }, 502);
-    const match = String(res.text || '').match(/\{[\s\S]*\}/);
-    let parsed = null;
-    try { parsed = match ? JSON.parse(match[0]) : null; } catch {}
-    const content = String(parsed?.content || res.text || '').trim();
-    const title = String(parsed?.title || topic.slice(0, 40)).trim().slice(0, 80);
-    return json({ title, content, provider: res.provider });
-  }
-
-  if (path === '/readalong/tts' && method === 'POST') {
-    const body = await req.json().catch(() => ({}));
-    const child = childById(db, body.childId);
-    if (!child) return bad('Profil nicht gefunden.', 404);
-    if (!canAccessChild(req, db, child.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
-    const text = String(body.text || '').trim().slice(0, 1500);
-    if (!text) return bad('Kein Text zum Vorlesen übergeben.');
-    const geminiKey = apiKeyFor(db.settings, 'gemini');
-    if (!geminiKey) return bad('Kein Gemini-API-Key hinterlegt.');
-    const voiceName = String(body.voice || 'Leda').replace(/[^a-zA-Z]/g, '') || 'Leda';
-
-    const ttsRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Lies den folgenden Text ruhig, freundlich und deutlich für ein Kind vor:\n\n${text}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName },
-              },
-            },
-          },
-        }),
-      }
-    );
-    if (!ttsRes.ok) {
-      const errTxt = await ttsRes.text().catch(() => '');
-      return json({ error: `Gemini TTS Fehler (${ttsRes.status}): ${errTxt.slice(0, 160)}` }, 502);
-    }
-    const ttsJson = await ttsRes.json().catch(() => ({}));
-    const inline = ttsJson.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-    if (!inline?.data) return json({ error: 'Keine Audio-Daten von Gemini erhalten.' }, 502);
-
-    let mimeType = String(inline.mimeType || 'audio/wav');
-    let audioBase64 = inline.data;
-    // Wrap raw PCM (audio/L16) into a standard 44-byte WAV container so all browsers play it cleanly
-    if (/audio\/l16|pcm/i.test(mimeType)) {
-      const rateMatch = mimeType.match(/rate=(\d+)/i);
-      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-      const pcmBuf = Buffer.from(inline.data, 'base64');
-      const wavHeader = Buffer.alloc(44);
-      wavHeader.write('RIFF', 0);
-      wavHeader.writeUInt32LE(36 + pcmBuf.length, 4);
-      wavHeader.write('WAVE', 8);
-      wavHeader.write('fmt ', 12);
-      wavHeader.writeUInt32LE(16, 16);
-      wavHeader.writeUInt16LE(1, 20);
-      wavHeader.writeUInt16LE(1, 22);
-      wavHeader.writeUInt32LE(sampleRate, 24);
-      wavHeader.writeUInt32LE(sampleRate * 2, 28);
-      wavHeader.writeUInt16LE(2, 32);
-      wavHeader.writeUInt16LE(16, 34);
-      wavHeader.write('data', 36);
-      wavHeader.writeUInt32LE(pcmBuf.length, 40);
-      audioBase64 = Buffer.concat([wavHeader, pcmBuf]).toString('base64');
-      mimeType = 'audio/wav';
-    }
-    return json({ audioBase64, mimeType, voice: voiceName });
-  }
+  const readalongRes = await handleReadalongRoutes({
+    req,
+    url,
+    path,
+    method,
+    db,
+    store,
+    json,
+    bad,
+    childById,
+    canAccessChild,
+    requireAdmin,
+    isAdmin,
+    sameOrigin,
+    rateLimit,
+    runProviderText,
+  });
+  if (readalongRes) return readalongRes;
 
   /* ---------- admin auth ---------- */
   if (path === '/child-login' && method === 'POST') {

@@ -843,6 +843,9 @@ function speakAllWithHighlight(lang = 'de-DE', rate = 0.9) {
   }
 }
 
+const geminiAudioCache = new Map();
+const MAX_GEMINI_AUDIO_CACHE = 50;
+
 async function speakBlocksWithGemini(voiceName) {
   if (!state.child || !state.tokens.length) {
     setReadAllButton(false);
@@ -862,27 +865,37 @@ async function speakBlocksWithGemini(voiceName) {
       const blk = blocks[bIdx];
       const sliceTokens = state.tokens.slice(blk.start, blk.end + 1);
       const text = sliceTokens.map((t) => t.display).join(' ');
-      if (btn) btn.textContent = '⏳ Gemini lädt…';
+      const cacheKey = `${voiceName}::${text}`;
       highlightReadingWord(blk.start);
 
-      const res = await fetch('/api/readalong/tts', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ childId: state.child.id, text, voice: voiceName }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.audioBase64) {
-        $('#readStatus').textContent = data.error || 'Gemini TTS fehlgeschlagen.';
-        break;
+      let audioBlob = geminiAudioCache.get(cacheKey);
+      if (!audioBlob) {
+        if (btn) btn.textContent = '⏳ Gemini lädt…';
+        const res = await fetch('/api/readalong/tts', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ childId: state.child.id, text, voice: voiceName }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.audioBase64) {
+          $('#readStatus').textContent = data.error || 'Gemini TTS fehlgeschlagen.';
+          break;
+        }
+        if (!state.readingAll) break;
+        const bin = atob(data.audioBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        audioBlob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+        if (geminiAudioCache.size >= MAX_GEMINI_AUDIO_CACHE) {
+          geminiAudioCache.delete(geminiAudioCache.keys().next().value);
+        }
+        geminiAudioCache.set(cacheKey, audioBlob);
       }
       if (!state.readingAll) break;
       if (btn) btn.textContent = '⏹ Vorlesen stoppen';
 
-      const bin = atob(data.audioBase64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: data.mimeType || 'audio/wav' }));
+      const blobUrl = URL.createObjectURL(audioBlob);
 
       await new Promise((resolve) => {
         const audio = new Audio(blobUrl);
@@ -1085,7 +1098,14 @@ $('#ocrPasteBtn').addEventListener('click', async () => {
 
 $('#aiGenBtn').addEventListener('click', async () => {
   if (!state.child) return;
-  const topic = window.prompt('Worüber soll Kiki einen Lesetext schreiben?', 'Eine kurze Geschichte über einen mutigen Igel');
+  const rawTopic = await showPromptDialog({
+    title: '✨ Mit Kiki schreiben',
+    message: 'Worüber soll Kiki einen Lesetext schreiben?',
+    defaultValue: 'Eine kurze Geschichte über einen mutigen Igel',
+    placeholder: 'Thema eingeben…',
+    confirmText: 'Erstellen',
+  });
+  const topic = String(rawTopic || '').trim();
   if (!topic) return;
   $('#textImportStatus').textContent = '✨ Kiki schreibt einen Text…';
   const res = await fetch('/api/readalong/generate', {
@@ -1103,8 +1123,13 @@ $('#aiGenBtn').addEventListener('click', async () => {
   $('#textImportStatus').textContent = '✅ Text erstellt! Jetzt speichern.';
 });
 
-$('#addFolderBtn')?.addEventListener('click', () => {
-  const name = window.prompt('Name des neuen Ordners (z. B. Hausübung, Englisch, Tiergeschichten):');
+$('#addFolderBtn')?.addEventListener('click', async () => {
+  const name = await showPromptDialog({
+    title: '📁 Neuer Ordner',
+    message: 'Name des neuen Ordners (z. B. Hausübung, Englisch, Tiergeschichten):',
+    placeholder: 'Ordnername',
+    confirmText: 'Anlegen',
+  });
   const clean = String(name || '').trim().slice(0, 40);
   if (!clean) return;
   if (!state.folders.includes(clean)) state.folders.push(clean);
@@ -1144,11 +1169,11 @@ $('#savedTextList').addEventListener('change', (e) => {
   saveNow();
 });
 
-$('#savedTextList').addEventListener('click', (e) => {
+$('#savedTextList').addEventListener('click', async (e) => {
   const delFolder = e.target.closest('[data-del-folder]');
   if (delFolder) {
     const f = delFolder.dataset.delFolder;
-    if (!window.confirm(`Ordner „${f}“ wirklich löschen?`)) return;
+    if (!(await showConfirmDialog({ title: '📁 Ordner löschen', message: `Ordner „${f}“ wirklich löschen?` }))) return;
     state.folders = state.folders.filter((x) => x !== f);
     renderTextSelectors();
     saveNow();
@@ -1165,13 +1190,94 @@ $('#savedTextList').addEventListener('click', (e) => {
   if (delBtn) {
     const id = delBtn.dataset.delText;
     const target = state.texts.find((t) => t.id === id);
-    if (!window.confirm(`Lesetext „${target?.title || ''}“ wirklich löschen?`)) return;
+    if (!(await showConfirmDialog({ title: '🗑 Lesetext löschen', message: `Lesetext „${target?.title || ''}“ wirklich löschen?` }))) return;
     state.texts = state.texts.filter((t) => t.id !== id);
     if (state.activeTextId === id) state.activeTextId = state.texts[0]?.id || null;
     renderAll();
     saveNow();
   }
 });
+
+/* ------------------------- Inline Dialog Modal ------------------------ */
+
+function openDialogModal({
+  title,
+  message = '',
+  showInput = false,
+  defaultValue = '',
+  placeholder = '',
+  showCancel = true,
+  confirmText = 'OK',
+  cancelText = 'Abbrechen',
+}) {
+  return new Promise((resolve) => {
+    const modal = $('#raDialogModal');
+    const form = $('#raDialogForm');
+    const titleEl = $('#raDialogTitle');
+    const msgEl = $('#raDialogMessage');
+    const input = $('#raDialogInput');
+    const cancelBtn = $('#raDialogCancel');
+    const confirmBtn = $('#raDialogConfirm');
+
+    titleEl.textContent = title || '';
+    msgEl.textContent = message || '';
+    msgEl.hidden = !message;
+    input.hidden = !showInput;
+    input.value = defaultValue || '';
+    input.placeholder = placeholder || '';
+    cancelBtn.hidden = !showCancel;
+    cancelBtn.textContent = cancelText;
+    confirmBtn.textContent = confirmText;
+
+    modal.hidden = false;
+    setTimeout(() => {
+      if (showInput) {
+        input.focus();
+        input.select();
+      } else {
+        confirmBtn.focus();
+      }
+    }, 30);
+
+    const cleanup = (result) => {
+      modal.hidden = true;
+      form.removeEventListener('submit', onSubmit);
+      cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      window.removeEventListener('keydown', onKey);
+      resolve(result);
+    };
+
+    const onCancel = () => cleanup(showInput ? null : false);
+    const onBackdrop = (e) => {
+      if (e.target === modal) cleanup(showInput ? null : false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') cleanup(showInput ? null : false);
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      cleanup(showInput ? input.value : true);
+    };
+
+    form.addEventListener('submit', onSubmit);
+    cancelBtn.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    window.addEventListener('keydown', onKey);
+  });
+}
+
+function showAlertDialog(title, message) {
+  return openDialogModal({ title, message, showInput: false, showCancel: false, confirmText: 'OK' });
+}
+
+function showPromptDialog({ title, message = '', defaultValue = '', placeholder = '', confirmText = 'OK' }) {
+  return openDialogModal({ title, message, showInput: true, defaultValue, placeholder, showCancel: true, confirmText });
+}
+
+function showConfirmDialog({ title, message = '', confirmText = 'Löschen' }) {
+  return openDialogModal({ title, message, showInput: false, showCancel: true, confirmText });
+}
 
 /* ------------------------- Parent Shop & Redeem ----------------------- */
 
@@ -1272,7 +1378,7 @@ async function saveShopRewards() {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    window.alert(data.error || 'Belohnungen konnten nicht gespeichert werden.');
+    await showAlertDialog('⚠️ Speichern fehlgeschlagen', data.error || 'Belohnungen konnten nicht gespeichert werden.');
   }
 }
 
@@ -1291,7 +1397,7 @@ $('#rewardGrid').addEventListener('click', async (e) => {
   const delBtn = e.target.closest('[data-del-reward]');
   if (delBtn) {
     const target = state.rewards.find((r) => r.id === delBtn.dataset.delReward);
-    if (!window.confirm(`Belohnung „${target?.title || ''}“ wirklich löschen?`)) return;
+    if (!(await showConfirmDialog({ title: '🗑 Belohnung löschen', message: `Belohnung „${target?.title || ''}“ wirklich löschen?` }))) return;
     state.rewards = state.rewards.filter((r) => r.id !== delBtn.dataset.delReward);
     renderRewards();
     await saveShopRewards();
@@ -1310,7 +1416,7 @@ $('#rewardGrid').addEventListener('click', async (e) => {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    window.alert(data.error || 'Einlösen fehlgeschlagen.');
+    await showAlertDialog('⚠️ Einlösen fehlgeschlagen', data.error || 'Einlösen fehlgeschlagen.');
     return;
   }
   state.stats = data.stats;
