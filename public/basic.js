@@ -161,7 +161,11 @@ function tokenize(line) {
     if (/[A-Za-zÄÖÜäöüß_]/.test(c)) {
       let j = i;
       while (j < line.length && /[A-Za-zÄÖÜäöüß0-9_]/.test(line[j])) j++;
-      out.push({ t: 'ident', v: line.slice(i, j).toUpperCase() });
+      const raw = line.slice(i, j);
+      const upper = raw.toUpperCase();
+      // Keywords & built-ins stay case-insensitive; variables & user names are case-sensitive (R !== r)
+      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER';
+      out.push({ t: 'ident', v: isReserved ? upper : raw });
       i = j;
       continue;
     }

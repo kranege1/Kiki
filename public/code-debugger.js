@@ -333,7 +333,7 @@ export function setupDebugger({
       return;
     }
     const word = debugWordAt(event.clientX, event.clientY);
-    const info = word ? debugSession.lookup(word.toUpperCase()) : null;
+    const info = word ? debugSession.lookup(word) : null;
     if (!info) {
       varTip.hidden = true;
       return;

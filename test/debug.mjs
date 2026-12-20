@@ -13,7 +13,7 @@ assert.equal(snap.line, 1, 'step moves to line 2');
 snap = session.step();
 assert.equal(snap.line, 2);
 const names = snap.variables.map((v) => v.name);
-assert.ok(names.includes('A'), 'array is listed');
+assert.ok(names.includes('a'), 'array is listed');
 
 snap = session.step();
 snap = session.step();
@@ -23,7 +23,7 @@ assert.equal(snap.error, null);
 // lookup
 const lookupSession = runBasic('punkte = 7\nPRINT punkte', { debug: true }).debug;
 lookupSession.step();
-assert.equal(lookupSession.lookup('PUNKTE'), 'PUNKTE = 7');
+assert.equal(lookupSession.lookup('punkte'), 'punkte = 7');
 assert.equal(lookupSession.lookup('UNBEKANNT'), null);
 
 // runtime error is reported by the session

@@ -353,6 +353,7 @@ assert.deepEqual(run('BGCOLOR "schwarz"\nARROW 0, 0, 10, 20\nPAUSE 50').turtleCa
   ['pause', 50],
 ]);
 assert.deepEqual(run('PRINT ROUND(PI * 100); " "; MIN(3, 9); " "; MAX(3, 9)').lines, ['314 3 9']);
+assert.deepEqual(run('R = 60\nr = 20\nPRINT R; " "; r; " "; R + r').lines, ['60 20 80']);
 assert.deepEqual(run('DRAWAXIS3D 5\nBOX3D 0, 0, 0, 2, 2, 2\nCONE3D 1, 1, 0, 1, 3\nSPHERE3D 0, 0, 0, 2\nARROW3D 0, 0, 0, 1, 2, 3\nCAMERA 45, 30').turtleCalls, [
   ['drawAxis3D', -5, 5, -5, 5, -5, 5],
   ['box3D', 0, 0, 0, 2, 2, 2],

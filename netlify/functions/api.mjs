@@ -339,7 +339,7 @@ async function handleChat(req) {
           ? '\n\nZusatz-Hinweis (Zeichnen im Programmierer):\n' +
             'Wenn das Kind etwas zeichnen möchte (z. B. Kegel, Torus, Figur, Geometrie), schlage vor, es im Programmierer mit Kikis BASIC/Turtle-Befehlen zu malen, und gib einen VOLLSTÄNDIGEN, LAUFFÄHIGEN ```basic```-Codeblock aus (das Kind hat direkt darunter den Knopf „▶ Im Programmierer öffnen“).\n' +
             'Erlaubte Grafik-Befehle (KEINE Zeilennummern, Kommentare mit REM, Winkel bei SIN/COS in Grad!):\n' +
-            '- WICHTIG: Variablennamen in BASIC sind NICHT groß-/kleinschreibungs-empfindlich! Verwende NIEMALS `R` und `r` gleichzeitig – nutze stattdessen z. B. `R1 = 6` und `R2 = 2` (oder `RG` und `RK`)!\n' +
+            '- Variablennamen unterscheiden Groß-/Kleinschreibung (`R` und `r` sind getrennte Variablen); Befehle & Funktionen (PRINT, SIN, COS, …) sind egal.\n' +
             '- CLS, HOME, PENWIDTH n, COLOR "rot"|"blau"|"gruen"|"schwarz"|"orange"\n' +
             '- SETXY x, y (0,0 = Mitte, x nach rechts, y nach oben; zeichnet wenn PD aktiv ist, springt wenn PU aktiv ist), PU, PD, FD n, BK n, RT grad, LT grad\n' +
             '- Direkt-Grafik ohne Turtle: LINE x1, y1, x2, y2 | RECT x, y, b, h | ELLIPSE x, y, rx, ry | TRIANGLE x1, y1, x2, y2, x3, y3 | ARC x, y, r, startGrad, endGrad | CIRCLE x, y, r | PSET x, y | FILL / NOFILL | DASHED / SOLID (gestrichelt / durchgezogen) | HT (Turtle ausblenden) | DRAWAXIS xmin, xmax, ymin, ymax (Koordinatensystem mit Achsen & Skalierung)\n' +
