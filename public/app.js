@@ -364,6 +364,30 @@ async function send(text, displayText, { skipTopicCheck = false } = {}) {
   }
 }
 
+let selRaf = null;
+function updateSpeakerSelectionLabels() {
+  const selObj = window.getSelection?.();
+  const selText = String(selObj || '').trim();
+  const anchor = selObj?.anchorNode || null;
+  document.querySelectorAll('.msg .bubble').forEach((b) => {
+    const btn = b.querySelector('.tts-play-btn');
+    if (!btn) return;
+    const active = Boolean(selText && anchor && b.contains(anchor));
+    btn.classList.toggle('has-selection', active);
+    btn.textContent = active ? '🔊 Markierung' : '🔊';
+    btn.title = active ? 'Nur markierten Text vorlesen' : 'Ganze Antwort vorlesen';
+  });
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('selectionchange', () => {
+    if (selRaf) return;
+    selRaf = requestAnimationFrame(() => {
+      selRaf = null;
+      updateSpeakerSelectionLabels();
+    });
+  });
+}
+
 function attachMeta(bubble, text) {
   if (!text) return;
   try {
@@ -371,21 +395,24 @@ function attachMeta(bubble, text) {
   } catch {}
   const meta = el('div', 'meta');
   const speak = el('button', 'tts-play-btn', '🔊');
-  speak.title = 'Vorlesen (liest Markierung, falls Text markiert ist)';
+  speak.title = 'Ganze Antwort vorlesen';
   const pauseBtn = el('button', 'tts-pause-btn', '⏸');
   pauseBtn.title = 'Pausieren / Fortsetzen';
   pauseBtn.hidden = true;
   const stopBtn = el('button', 'tts-stop-btn', '⏹');
   stopBtn.title = 'Vorlesen stoppen';
   stopBtn.hidden = true;
+  // Prevent mousedown from collapsing the user's text selection before onclick reads it
+  speak.addEventListener('mousedown', (e) => e.preventDefault());
   speak.onclick = () => {
-    const sel = String(window.getSelection?.() || '').trim();
-    const useSel = sel && bubble.contains(window.getSelection?.().anchorNode);
+    const selObj = window.getSelection?.();
+    const sel = String(selObj || '').trim();
+    const useSel = Boolean(sel && selObj?.anchorNode && bubble.contains(selObj.anchorNode));
     speakText(useSel ? sel : text, {
       playBtn: speak,
       pauseBtn,
       stopBtn,
-      isSelection: Boolean(useSel),
+      isSelection: useSel,
     });
   };
   pauseBtn.onclick = () => togglePauseSpeech(pauseBtn);
