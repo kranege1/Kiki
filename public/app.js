@@ -12,7 +12,13 @@ import {
 import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
 import { downloadPdfFromMarkdown } from '/pdf-export.js';
-import { getChatTtsEngine, setChatTtsEngine, speakWithPhonon, stopPhonon } from '/phonon-tts-client.js';
+import {
+  CHAT_GEMINI_VOICES,
+  getChatTtsVoice,
+  setChatTtsVoice,
+  speakWithGemini,
+  stopGeminiSpeech,
+} from '/gemini-tts-client.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -362,24 +368,25 @@ function attachMeta(bubble, text) {
     localStorage.setItem('ks_flashcards_chat_import', text);
   } catch {}
   const meta = el('div', 'meta');
-  const speak = el('button', '', getChatTtsEngine() === 'phonon' ? '⚡🔊' : '🔊');
-  speak.title = getChatTtsEngine() === 'phonon' ? 'Vorlesen (Phonon lokal)' : 'Vorlesen (System-Stimme)';
+  const speak = el('button', '', '🔊');
+  speak.title = 'Vorlesen';
   speak.onclick = () => speakText(text);
-  const voiceToggle = el('button', '', getChatTtsEngine() === 'phonon' ? '⚡ Phonon' : 'Stimme: System');
-  voiceToggle.title = 'Zwischen System-Stimme und Phonon (lokal, DE) umschalten';
-  voiceToggle.onclick = () => {
-    const next = getChatTtsEngine() === 'phonon' ? 'system' : 'phonon';
-    setChatTtsEngine(next);
-    stopPhonon();
+  const voiceSel = document.createElement('select');
+  voiceSel.className = 'voice-toggle-select';
+  voiceSel.title = 'Stimme zum Vorlesen wählen';
+  voiceSel.setAttribute('aria-label', 'Stimme wählen');
+  voiceSel.innerHTML = [
+    ...CHAT_GEMINI_VOICES.map((g) => `<option value="${g.id}">${g.label}</option>`),
+    '<option value="system">🔊 System-Stimme</option>',
+  ].join('');
+  voiceSel.value = getChatTtsVoice();
+  voiceSel.onchange = () => {
+    setChatTtsVoice(voiceSel.value);
+    stopGeminiSpeech();
     try { speechSynthesis?.cancel(); } catch {}
-    setHint(next === 'phonon'
-      ? 'Stimme umgestellt auf Phonon (lokal, DE – ~75 MB einmalig beim ersten Vorlesen).'
-      : 'Stimme umgestellt auf System-Stimme.');
-    document.querySelectorAll('.voice-toggle-btn').forEach((b) => {
-      b.textContent = next === 'phonon' ? '⚡ Phonon' : 'Stimme: System';
-    });
+    document.querySelectorAll('.voice-toggle-select').forEach((s) => { s.value = voiceSel.value; });
+    setHint(voiceSel.value === 'system' ? 'Stimme: System' : `Stimme: Gemini (${voiceSel.value})`);
   };
-  voiceToggle.className = 'voice-toggle-btn';
   const copy = el('button', '', '⧉');
   copy.title = 'Kopieren';
   copy.onclick = () => navigator.clipboard?.writeText(text).then(() => setHint('Kopiert.'));
@@ -397,7 +404,7 @@ function attachMeta(bubble, text) {
   const quizBtn = el('button', '', '🎯 Quiz');
   quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
   quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
-  meta.append(speak, voiceToggle, copy, cardsBtn, pdfBtn, quizBtn);
+  meta.append(speak, voiceSel, copy, cardsBtn, pdfBtn, quizBtn);
   bubble.append(meta);
 }
 
@@ -592,18 +599,20 @@ function speakText(text) {
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .trim();
   if (!clean) return;
-  stopPhonon();
+  stopGeminiSpeech();
   if ('speechSynthesis' in window) {
     try { speechSynthesis.cancel(); } catch {}
   }
 
-  if (getChatTtsEngine() === 'phonon') {
-    speakWithPhonon(clean, {
-      lang: 'de',
+  const voice = getChatTtsVoice();
+  if (voice !== 'system') {
+    speakWithGemini(clean, {
+      childId: state.child?.id,
+      voice,
       onStatus: (msg) => setHint(msg),
       onEnd: () => setHint(''),
       onError: (err) => {
-        setHint('Phonon nicht verfügbar – nutze System-Stimme. (' + (err?.message || 'Fehler') + ')', true);
+        setHint(`Gemini-Stimme nicht verfügbar – nutze System-Stimme. (${err?.message || 'Fehler'})`, true);
         if ('speechSynthesis' in window) {
           const utter = new SpeechSynthesisUtterance(clean);
           utter.lang = 'de-DE';
