@@ -11,6 +11,7 @@ import {
 } from '/math-editor-core.js';
 import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
+import { downloadPdfFromMarkdown } from '/pdf-export.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -428,18 +429,21 @@ function exportBubbleToPdf(bubble, rawText) {
 
   const bar = document.createElement('div');
   bar.className = 'kiki-print-bar';
+  const savePdfBtn = document.createElement('button');
+  savePdfBtn.type = 'button';
+  savePdfBtn.className = 'primary';
+  savePdfBtn.textContent = '⬇ PDF speichern / teilen';
   const printBtn = document.createElement('button');
   printBtn.type = 'button';
-  printBtn.className = 'primary';
-  printBtn.textContent = '🖨 Drucken / Als PDF speichern';
+  printBtn.textContent = '🖨 Drucken';
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
-  closeBtn.textContent = '✕ Zurück zum Chat';
-  bar.append(printBtn, closeBtn);
+  closeBtn.textContent = '✕ Zurück';
+  bar.append(savePdfBtn, printBtn, closeBtn);
 
   const tip = document.createElement('p');
   tip.className = 'kiki-print-tip';
-  tip.textContent = 'iPad-Tipp: Im Druckdialog mit zwei Fingern in die Vorschau zoomen → Teilen → „In Dateien sichern“.';
+  tip.textContent = '„PDF speichern / teilen“ erzeugt eine echte PDF-Datei (ideal für iPad & „In Dateien sichern“).';
 
   const sheet = document.createElement('article');
   sheet.id = 'kikiPrintSheet';
@@ -463,8 +467,18 @@ function exportBubbleToPdf(bubble, rawText) {
   document.addEventListener('keydown', onKey);
 
   closeBtn.addEventListener('click', close);
+  savePdfBtn.addEventListener('click', async () => {
+    savePdfBtn.disabled = true;
+    const orig = savePdfBtn.textContent;
+    savePdfBtn.textContent = 'Erstelle PDF …';
+    try {
+      await downloadPdfFromMarkdown(pdfMd || rawText, title);
+    } finally {
+      savePdfBtn.disabled = false;
+      savePdfBtn.textContent = orig;
+    }
+  });
   printBtn.addEventListener('click', () => {
-    // Main-window window.print() works reliably on iPadOS Safari & Home-Screen PWAs
     window.print();
   });
 }
