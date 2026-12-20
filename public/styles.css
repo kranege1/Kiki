@@ -193,7 +193,8 @@ h2 { font-size: 1.2rem; }
   cursor: pointer;
 }
 .msg .meta button:hover { background: var(--bg-2); opacity: 1; }
-.msg .meta .tts-play-btn.has-selection {
+.msg .meta .tts-play-btn.has-selection,
+.msg .meta .pdf-export-btn.has-selection {
   background: rgba(224, 122, 61, 0.18);
   color: #e07a3d;
   border: 1px solid rgba(224, 122, 61, 0.45);

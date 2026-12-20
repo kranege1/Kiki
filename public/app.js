@@ -370,12 +370,19 @@ function updateSpeakerSelectionLabels() {
   const selText = String(selObj || '').trim();
   const anchor = selObj?.anchorNode || null;
   document.querySelectorAll('.msg .bubble').forEach((b) => {
-    const btn = b.querySelector('.tts-play-btn');
-    if (!btn) return;
     const active = Boolean(selText && anchor && b.contains(anchor));
-    btn.classList.toggle('has-selection', active);
-    btn.textContent = active ? '🔊 Markierung' : '🔊';
-    btn.title = active ? 'Nur markierten Text vorlesen' : 'Ganze Antwort vorlesen';
+    const btn = b.querySelector('.tts-play-btn');
+    if (btn) {
+      btn.classList.toggle('has-selection', active);
+      btn.textContent = active ? '🔊 Markierung' : '🔊';
+      btn.title = active ? 'Nur markierten Text vorlesen' : 'Ganze Antwort vorlesen';
+    }
+    const pBtn = b.querySelector('.pdf-export-btn');
+    if (pBtn) {
+      pBtn.classList.toggle('has-selection', active);
+      pBtn.textContent = active ? '📄 PDF (Markierung)' : '📄 PDF';
+      pBtn.title = active ? 'Nur markierten Text als PDF speichern' : 'Als PDF speichern / drucken';
+    }
   });
 }
 if (typeof document !== 'undefined') {
@@ -443,9 +450,15 @@ function attachMeta(bubble, text) {
     } catch {}
     location.href = '/lernkarten?import=chat';
   };
-  const pdfBtn = el('button', '', '📄 PDF');
+  const pdfBtn = el('button', 'pdf-export-btn', '📄 PDF');
   pdfBtn.title = 'Als PDF speichern / drucken';
-  pdfBtn.onclick = () => exportBubbleToPdf(bubble, text);
+  pdfBtn.addEventListener('mousedown', (e) => e.preventDefault());
+  pdfBtn.onclick = () => {
+    const selObj = window.getSelection?.();
+    const sel = String(selObj || '').trim();
+    const useSel = Boolean(sel && selObj?.anchorNode && bubble.contains(selObj.anchorNode));
+    exportBubbleToPdf(bubble, useSel ? sel : text);
+  };
   const quizBtn = el('button', '', '🎯 Quiz');
   quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
   quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
