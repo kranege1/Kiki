@@ -21,7 +21,7 @@ function norm3(v) {
   return [v[0] / len, v[1] / len, v[2] / len];
 }
 
-export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTick, getTexts }) {
+export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = () => 1, niceStep, formatTick, getTexts }) {
   let mode3d = false;
   let usePerspective = false;
   let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
@@ -88,7 +88,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(0.6, width);
+    ctx.lineWidth = Math.max(0.4, width * getStrokeScale());
     ctx.setLineDash(dashed ? [6, 5] : []);
     ctx.beginPath();
     ctx.moveTo(p1.sx, p1.sy);
@@ -132,7 +132,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
       ctx.save();
       ctx.globalAlpha = isHidden ? 0.52 : 1;
       ctx.strokeStyle = color;
-      ctx.lineWidth = isHidden ? Math.max(0.8, width * 0.68) : Math.max(0.8, width);
+      ctx.lineWidth = (isHidden ? Math.max(0.5, width * 0.68) : Math.max(0.5, width)) * getStrokeScale();
       ctx.setLineDash(isHidden ? [5, 5] : []);
       ctx.beginPath();
       ctx.moveTo(p1.sx, p1.sy);
@@ -404,7 +404,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
               ctx.save();
               ctx.globalAlpha = isFront ? 1 : 0.52;
               ctx.strokeStyle = color;
-              ctx.lineWidth = isFront ? Math.max(0.8, width) : Math.max(0.8, width * 0.68);
+              ctx.lineWidth = (isFront ? Math.max(0.5, width) : Math.max(0.5, width * 0.68)) * getStrokeScale();
               ctx.setLineDash(isFront && !dashed ? [] : [5, 5]);
               ctx.beginPath();
               ctx.moveTo(p1.p.sx, p1.p.sy);

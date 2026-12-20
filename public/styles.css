@@ -954,6 +954,13 @@ h2 { font-size: 1.2rem; }
   min-width: 48px;
   font-variant-numeric: tabular-nums;
 }
+.canvas-stroke-select {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0 6px;
+  min-width: 54px;
+  font-variant-numeric: tabular-nums;
+}
 .canvas-stage.is-fullscreen {
   position: fixed;
   inset: 0;

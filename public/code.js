@@ -401,12 +401,14 @@ function setupCanvas() {
 }
 
 let viewZoom = 1;
+let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
 const renderer3D = createRenderer3D({
   getCtx: () => ctx,
   getSize: () => ({ W, H }),
   getView: () => ({ viewZoom, viewPanX, viewPanY }),
+  getStrokeScale: () => strokeScale,
   niceStep,
   formatTick,
   getTexts: () => texts,
@@ -455,7 +457,7 @@ function render() {
     const cy1 = toCanvasY(s.y1, vw);
     const cx2 = toCanvasX(s.x2, vw);
     const cy2 = toCanvasY(s.y2, vw);
-    const lw = Math.max(0.5, (s.width || 3) * viewZoom);
+    const lw = Math.max(0.4, (s.width || 3) * viewZoom * strokeScale);
     ctx.strokeStyle = s.color;
     ctx.lineWidth = lw;
     ctx.setLineDash(s.dashed ? [8, 6] : []);
@@ -486,7 +488,7 @@ function render() {
       ctx.fill();
     } else {
       ctx.strokeStyle = c.color;
-      ctx.lineWidth = Math.max(0.5, (c.width || 3) * viewZoom);
+      ctx.lineWidth = Math.max(0.4, (c.width || 3) * viewZoom * strokeScale);
       ctx.setLineDash(c.dashed ? [8, 6] : []);
       ctx.stroke();
     }
@@ -511,7 +513,7 @@ function render() {
       ctx.fill();
     } else {
       ctx.strokeStyle = sh.color;
-      ctx.lineWidth = Math.max(0.5, (sh.width || 3) * viewZoom);
+      ctx.lineWidth = Math.max(0.4, (sh.width || 3) * viewZoom * strokeScale);
       ctx.setLineDash(sh.dashed ? [8, 6] : []);
       ctx.stroke();
     }
@@ -1589,6 +1591,14 @@ setupLayout({
 const canvasZoomOut = document.getElementById('canvasZoomOut');
 const canvasZoomIn = document.getElementById('canvasZoomIn');
 const canvasZoomReset = document.getElementById('canvasZoomReset');
+const canvasStrokeScale = document.getElementById('canvasStrokeScale');
+if (canvasStrokeScale) {
+  canvasStrokeScale.addEventListener('change', () => {
+    const val = parseFloat(canvasStrokeScale.value);
+    strokeScale = Number.isFinite(val) && val > 0 ? val : 1;
+    render();
+  });
+}
 
 function updateZoomUI() {
   if (canvasZoomReset) canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
