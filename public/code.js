@@ -1,6 +1,10 @@
 /* Turtle + editor for /programmieren */
 import { runBasic, BasicError, COLORS, validateBasic } from '/basic.js';
 import { buildEditPrompt, splitAnswer, diffLines, hasLineNumbers, stripLineNumbers, SYNTAX_REFERENCE } from '/code-assist.js';
+import { EXAMPLES } from '/code-examples.js';
+import { createRenderer3D } from '/code-renderer-3d.js';
+import { setupLibrary } from '/code-library.js';
+import { setupLayout } from '/code-layout.js';
 
 const W = 640;
 const H = 440;
@@ -399,195 +403,14 @@ function setupCanvas() {
 let viewZoom = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
-let mode3d = false;
-let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
-let camYaw = 38;
-let camPitch = 24;
-let items3d = [];
-
-function project3D(x, y, z) {
-  const cx = (world3d.xmin + world3d.xmax) / 2;
-  const cy = (world3d.ymin + world3d.ymax) / 2;
-  const cz = (world3d.zmin + world3d.zmax) / 2;
-  const span = Math.max(
-    1,
-    world3d.xmax - world3d.xmin,
-    world3d.ymax - world3d.ymin,
-    world3d.zmax - world3d.zmin
-  );
-  const scale = (Math.min(W, H) * 0.62 * viewZoom) / span;
-  const yaw = (camYaw * Math.PI) / 180;
-  const pitch = (camPitch * Math.PI) / 180;
-  const dx = x - cx;
-  const dy = y - cy;
-  const dz = z - cz;
-  const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw);
-  const ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
-  return {
-    sx: W / 2 + (rx - viewPanX) * scale,
-    sy: H / 2 - (dz * Math.cos(pitch) - ry * Math.sin(pitch) - viewPanY) * scale,
-  };
-}
-
-function drawLine3D(x1, y1, z1, x2, y2, z2, color, width = 2, dashed = false) {
-  const p1 = project3D(x1, y1, z1);
-  const p2 = project3D(x2, y2, z2);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(0.6, width);
-  ctx.setLineDash(dashed ? [7, 5] : []);
-  ctx.beginPath();
-  ctx.moveTo(p1.sx, p1.sy);
-  ctx.lineTo(p2.sx, p2.sy);
-  ctx.stroke();
-  ctx.setLineDash([]);
-}
-
-function drawRing3D(cx, cy, cz, r, plane, color, width = 2, dashed = false, segs = 36) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(0.6, width);
-  ctx.setLineDash(dashed ? [7, 5] : []);
-  ctx.beginPath();
-  for (let i = 0; i <= segs; i += 1) {
-    const a = (i / segs) * Math.PI * 2;
-    let x = cx, y = cy, z = cz;
-    if (plane === 'xy') { x += r * Math.cos(a); y += r * Math.sin(a); }
-    else if (plane === 'xz') { x += r * Math.cos(a); z += r * Math.sin(a); }
-    else { y += r * Math.cos(a); z += r * Math.sin(a); }
-    const p = project3D(x, y, z);
-    if (i === 0) ctx.moveTo(p.sx, p.sy);
-    else ctx.lineTo(p.sx, p.sy);
-  }
-  ctx.stroke();
-  ctx.setLineDash([]);
-}
-
-function render3D() {
-  ctx.lineCap = 'round';
-  const stepX = niceStep(world3d.xmax - world3d.xmin, 6);
-  const stepY = niceStep(world3d.ymax - world3d.ymin, 6);
-  const stepZ = niceStep(world3d.zmax - world3d.zmin, 6);
-
-  // Floor grid on z = 0 plane
-  for (let x = Math.ceil(world3d.xmin / stepX) * stepX; x <= world3d.xmax + 1e-6; x += stepX) {
-    drawLine3D(x, world3d.ymin, 0, x, world3d.ymax, 0, 'rgba(120,100,80,0.16)', 1, false);
-  }
-  for (let y = Math.ceil(world3d.ymin / stepY) * stepY; y <= world3d.ymax + 1e-6; y += stepY) {
-    drawLine3D(world3d.xmin, y, 0, world3d.xmax, y, 0, 'rgba(120,100,80,0.16)', 1, false);
-  }
-
-  // Colored X (red), Y (green), Z (blue) axes + arrows + labels
-  const axes = [
-    { from: [world3d.xmin, 0, 0], to: [world3d.xmax, 0, 0], color: '#d9483b', label: 'x', step: stepX, min: world3d.xmin, max: world3d.xmax, axis: 'x' },
-    { from: [0, world3d.ymin, 0], to: [0, world3d.ymax, 0], color: '#2e7d32', label: 'y', step: stepY, min: world3d.ymin, max: world3d.ymax, axis: 'y' },
-    { from: [0, 0, world3d.zmin], to: [0, 0, world3d.zmax], color: '#1e88e5', label: 'z', step: stepZ, min: world3d.zmin, max: world3d.zmax, axis: 'z' },
-  ];
-  for (const ax of axes) {
-    drawLine3D(...ax.from, ...ax.to, ax.color, 2, false);
-    const pEnd = project3D(...ax.to);
-    const pStart = project3D(...ax.from);
-    const ang = Math.atan2(pEnd.sy - pStart.sy, pEnd.sx - pStart.sx);
-    ctx.fillStyle = ax.color;
-    ctx.beginPath();
-    ctx.moveTo(pEnd.sx, pEnd.sy);
-    ctx.lineTo(pEnd.sx - 9 * Math.cos(ang - 0.45), pEnd.sy - 9 * Math.sin(ang - 0.45));
-    ctx.lineTo(pEnd.sx - 9 * Math.cos(ang + 0.45), pEnd.sy - 9 * Math.sin(ang + 0.45));
-    ctx.closePath();
-    ctx.fill();
-    ctx.font = '700 13px -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(ax.label, pEnd.sx + 14 * Math.cos(ang), pEnd.sy + 14 * Math.sin(ang));
-
-    ctx.font = '600 10px -apple-system, "Segoe UI", sans-serif';
-    for (let v = Math.ceil(ax.min / ax.step) * ax.step; v <= ax.max + 1e-6; v += ax.step) {
-      if (Math.abs(v) < 1e-4) continue;
-      const pt = ax.axis === 'x' ? [v, 0, 0] : ax.axis === 'y' ? [0, v, 0] : [0, 0, v];
-      const p = project3D(...pt);
-      ctx.fillText(formatTick(v), p.sx, p.sy + 9);
-    }
-  }
-
-  // Render 3D primitives
-  for (const it of items3d) {
-    if (it.kind === 'line') {
-      drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
-    } else if (it.kind === 'point') {
-      const p = project3D(it.x, it.y, it.z);
-      ctx.fillStyle = it.color;
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, Math.max(3, it.width), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (it.kind === 'text') {
-      const p = project3D(it.x, it.y, it.z);
-      ctx.font = '600 14px -apple-system, "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      const w = ctx.measureText(it.text).width;
-      ctx.fillStyle = 'rgba(255,253,249,0.85)';
-      ctx.fillRect(p.sx - 3, p.sy - 9, w + 6, 18);
-      ctx.fillStyle = it.color;
-      ctx.fillText(it.text, p.sx, p.sy);
-    } else if (it.kind === 'box') {
-      const { x, y, z, dx, dy, dz, color, width, dashed } = it;
-      const v = [
-        [x, y, z], [x + dx, y, z], [x + dx, y + dy, z], [x, y + dy, z],
-        [x, y, z + dz], [x + dx, y, z + dz], [x + dx, y + dy, z + dz], [x, y + dy, z + dz],
-      ];
-      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-      for (const [a, b] of edges) drawLine3D(...v[a], ...v[b], color, width, dashed);
-    } else if (it.kind === 'cone') {
-      const { x, y, z, r, h, color, width, dashed } = it;
-      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
-      for (let i = 0; i < 8; i += 1) {
-        const a = (i / 8) * Math.PI * 2;
-        drawLine3D(x + r * Math.cos(a), y + r * Math.sin(a), z, x, y, z + h, color, i % 2 === 0 ? width : Math.max(1, width * 0.6), i % 2 === 1 || dashed);
-      }
-    } else if (it.kind === 'cylinder') {
-      const { x, y, z, r, h, color, width, dashed } = it;
-      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
-      drawRing3D(x, y, z + h, r, 'xy', color, width, dashed);
-      for (let i = 0; i < 4; i += 1) {
-        const a = (i / 4) * Math.PI * 2;
-        drawLine3D(x + r * Math.cos(a), y + r * Math.sin(a), z, x + r * Math.cos(a), y + r * Math.sin(a), z + h, color, width, dashed);
-      }
-    } else if (it.kind === 'sphere') {
-      const { x, y, z, r, color, width, dashed } = it;
-      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
-      drawRing3D(x, y, z, r, 'xz', color, width, dashed);
-      drawRing3D(x, y, z, r, 'yz', color, width, dashed);
-    } else if (it.kind === 'pyramid') {
-      const { x, y, z, b, h, color, width, dashed } = it;
-      const hs = b / 2;
-      const base = [[x - hs, y - hs, z], [x + hs, y - hs, z], [x + hs, y + hs, z], [x - hs, y + hs, z]];
-      const apex = [x, y, z + h];
-      for (let i = 0; i < 4; i += 1) {
-        drawLine3D(...base[i], ...base[(i + 1) % 4], color, width, dashed);
-        drawLine3D(...base[i], ...apex, color, width, dashed);
-      }
-    }
-  }
-
-  // Always draw Legend overlay on top-left in 3D mode too
-  const legendTexts = texts.filter((t) => t.isLegend);
-  if (legendTexts.length) {
-    ctx.font = '600 13px -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const lineH = 19, padX = 10, padY = 8;
-    const maxW = legendTexts.reduce((m, t) => Math.max(m, ctx.measureText(t.text).width), 0);
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
-    ctx.strokeStyle = 'rgba(90, 83, 76, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(10, 10, maxW + padX * 2, legendTexts.length * lineH + padY * 2, 10);
-    ctx.fill();
-    ctx.stroke();
-    legendTexts.forEach((t, idx) => {
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, 10 + padX, 10 + padY + idx * lineH + lineH / 2);
-    });
-  }
-}
+const renderer3D = createRenderer3D({
+  getCtx: () => ctx,
+  getSize: () => ({ W, H }),
+  getView: () => ({ viewZoom, viewPanX, viewPanY }),
+  niceStep,
+  formatTick,
+  getTexts: () => texts,
+});
 
 function render() {
   const vw = getViewWorld();
@@ -595,8 +418,8 @@ function render() {
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
 
-  if (mode3d) {
-    render3D();
+  if (renderer3D.isActive()) {
+    renderer3D.render();
     return;
   }
 
@@ -778,9 +601,7 @@ function render() {
 
 function resetScene() {
   bgColor = '#fffdf9';
-  mode3d = false;
-  world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
-  items3d = [];
+  renderer3D.reset();
   world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
   segments = [];
@@ -966,47 +787,46 @@ const handlers = {
     render();
   },
   drawAxis(xmin, xmax, ymin, ymax) {
-    mode3d = false;
+    renderer3D.reset();
     world = { xmin, xmax, ymin, ymax, showAxes: true };
     turtle.wx = 0;
     turtle.wy = 0;
     render();
   },
   drawAxis3D(xmin, xmax, ymin, ymax, zmin, zmax) {
-    mode3d = true;
-    world3d = { xmin, xmax, ymin, ymax, zmin, zmax };
+    renderer3D.setAxis({ xmin, xmax, ymin, ymax, zmin, zmax });
     render();
   },
   line3D(x1, y1, z1, x2, y2, z2) {
-    items3d.push({ kind: 'line', x1, y1, z1, x2, y2, z2, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'line', x1, y1, z1, x2, y2, z2, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   point3D(x, y, z) {
-    items3d.push({ kind: 'point', x, y, z, color: turtle.color, width: turtle.width });
+    renderer3D.addItem({ kind: 'point', x, y, z, color: turtle.color, width: turtle.width });
     render();
   },
   text3D(text, x, y, z) {
-    items3d.push({ kind: 'text', text: String(text), x, y, z, color: turtle.color });
+    renderer3D.addItem({ kind: 'text', text: String(text), x, y, z, color: turtle.color });
     render();
   },
   box3D(x, y, z, dx, dy, dz) {
-    items3d.push({ kind: 'box', x, y, z, dx, dy, dz, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'box', x, y, z, dx, dy, dz, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   cone3D(x, y, z, r, h) {
-    items3d.push({ kind: 'cone', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'cone', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   cylinder3D(x, y, z, r, h) {
-    items3d.push({ kind: 'cylinder', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'cylinder', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   sphere3D(x, y, z, r) {
-    items3d.push({ kind: 'sphere', x, y, z, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'sphere', x, y, z, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   pyramid3D(x, y, z, b, h) {
-    items3d.push({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   legend(value) {
@@ -1022,90 +842,6 @@ const handlers = {
     texts = [];
     render();
   },
-};
-
-/* ------------------------------ examples ---------------------------- */
-
-const EXAMPLES = {
-  sterne: `REM Ein Stern
-COLOR "orange"
-FOR S = 1 TO 5
-  FD 80
-  RT 144
-NEXT S`,
-  haus: `REM Ein Haus
-HOME
-COLOR "braun"
-FOR I = 1 TO 4
-  FD 80
-  RT 90
-NEXT I
-PU
-FD 80
-RT 30
-PD
-COLOR "rot"
-FOR I = 1 TO 3
-  FD 92
-  RT 120
-NEXT I`,
-  einmaleins: `REM Das kleine Einmaleins
-FOR I = 1 TO 10
-  PRINT "7 x "; I; " = "; 7 * I
-NEXT I`,
-  quadrate: `REM Viele Quadrate
-HOME
-FOR I = 1 TO 12
-  COLOR "blau"
-  FOR Q = 1 TO 4
-    FD 60
-    RT 90
-  NEXT Q
-  RT 96
-NEXT I`,
-  unterprogramm: `REM Ein Stern als Unterprogramm
-SUB stern()
-  FOR S = 1 TO 5
-    FD 70
-    RT 144
-  NEXT S
-END SUB
-
-HOME
-COLOR "lila"
-CALL stern()
-PU
-FD 110
-PD
-COLOR "orange"
-CALL stern()`,
-  parabel: `REM Parabel im Koordinatensystem
-CLS
-HT
-DRAWAXIS -4, 4, -2, 8
-COLOR "blau"
-PENWIDTH 2
-FOR x = -3 TO 3 STEP 0.2
-  y = x * x - 1
-  IF x = -3 THEN PU ELSE PD
-  SETXY x, y
-NEXT x
-COLOR "rot"
-DASHED
-ARROW 0, 0, 2, 3
-LEGEND "f(x) = x^2 - 1"`,
-  dreiD: `REM 3D-Szene (mit der Maus drehen!)
-CLS
-DRAWAXIS3D 5
-COLOR "orange"
-PENWIDTH 2
-BOX3D -3, -3, 0, 2.5, 2.5, 2.5
-COLOR "blau"
-CONE3D 2, -1, 0, 1.5, 4
-TEXT3D "S", 2, -1, 4.3
-COLOR "lila"
-SPHERE3D -1, 2.5, 2, 1.2
-LEGEND "Maus ziehen = 3D drehen"`,
 };
 
 /* ------------------------------ editor ------------------------------ */
@@ -1569,101 +1305,15 @@ function refreshEditor() {
 
 /* ---------------------------- program library ------------------------ */
 
-const PROGRAMS_KEY = 'ks_basic_programs';
-
-function readLibrary() {
-  try {
-    return JSON.parse(localStorage.getItem(PROGRAMS_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function writeLibrary(library) {
-  try {
-    localStorage.setItem(PROGRAMS_KEY, JSON.stringify(library));
-  } catch {}
-}
-
-function renderLibrary() {
-  const library = readLibrary();
-  const names = Object.keys(library).sort((a, b) =>
-    String(library[b].savedAt || '').localeCompare(String(library[a].savedAt || ''))
-  );
-  savedPrograms.innerHTML = '';
-
-  if (!names.length) {
-    const li = document.createElement('li');
-    li.className = 'muted';
-    li.textContent = 'Noch nichts gespeichert.';
-    savedPrograms.append(li);
-    return;
-  }
-
-  for (const name of names) {
-    const entry = library[name] || {};
-    const li = document.createElement('li');
-
-    const label = document.createElement('span');
-    label.className = 'name';
-    const strong = document.createElement('strong');
-    strong.textContent = name;
-    const small = document.createElement('small');
-    small.className = 'muted';
-    small.textContent = entry.savedAt
-      ? new Date(entry.savedAt).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })
-      : '';
-    label.append(strong, document.createElement('br'), small);
-
-    const load = document.createElement('button');
-    load.className = 'btn small ghost';
-    load.textContent = 'Laden';
-    load.addEventListener('click', () => {
-      if (proposal) endProposal();
-      editor.value = entry.code || '';
-      saveName.value = name;
-      refreshEditor();
-      setStatus(`„${name}" geladen.`);
-    });
-
-    const remove = document.createElement('button');
-    remove.className = 'btn small ghost';
-    remove.textContent = 'Löschen';
-    remove.addEventListener('click', () => {
-      if (!confirm(`„${name}" löschen?`)) return;
-      const next = readLibrary();
-      delete next[name];
-      writeLibrary(next);
-      renderLibrary();
-      setStatus(`„${name}" gelöscht.`);
-    });
-
-    li.append(label, load, remove);
-    savedPrograms.append(li);
-  }
-}
-
-saveProgram.addEventListener('click', () => {
-  const name =
-    saveName.value.trim() ||
-    `Programm ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
-  const library = readLibrary();
-  const existed = Boolean(library[name]);
-  library[name] = { code: editor.value, savedAt: new Date().toISOString() };
-  writeLibrary(library);
-  renderLibrary();
-  saveName.value = '';
-  setStatus(existed ? `„${name}" überschrieben.` : `„${name}" gespeichert.`);
+setupLibrary({
+  editor,
+  saveName,
+  saveProgram,
+  savedPrograms,
+  setStatus,
+  refreshEditor,
+  clearProposal: () => { if (proposal) endProposal(); },
 });
-
-saveName.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    saveProgram.click();
-  }
-});
-
-renderLibrary();
 
 /* ------------------------------ running ----------------------------- */
 
@@ -2531,51 +2181,12 @@ window.addEventListener('resize', () => {
   render();
 });
 
-const canvasStage = document.getElementById('canvasStage');
-const canvasFsBtn = document.getElementById('canvasFsBtn');
-const FS_EXPAND_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
-const FS_EXIT_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
-
-const editorStage = document.getElementById('editorStage');
-const editorFsBtn = document.getElementById('editorFsBtn');
-const consoleStage = document.getElementById('consoleStage');
-const consoleFsBtn = document.getElementById('consoleFsBtn');
-
-function togglePaneFullscreen(stage, btn, active) {
-  if (!stage || !btn) return;
-  stage.classList.toggle('is-fullscreen', active);
-  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-  btn.title = active ? 'Vollbild beenden' : 'Vollbild';
-  btn.innerHTML = active ? FS_EXIT_SVG : FS_EXPAND_SVG;
-  setupCanvas();
-  render();
-}
-
-function setCanvasFullscreen(active) {
-  togglePaneFullscreen(canvasStage, canvasFsBtn, active);
-}
-
-if (canvasFsBtn) {
-  canvasFsBtn.addEventListener('click', () => setCanvasFullscreen(!canvasStage.classList.contains('is-fullscreen')));
-}
-if (editorFsBtn && editorStage) {
-  editorFsBtn.addEventListener('click', () => {
-    togglePaneFullscreen(editorStage, editorFsBtn, !editorStage.classList.contains('is-fullscreen'));
-    refreshEditor();
-  });
-}
-if (consoleFsBtn && consoleStage) {
-  consoleFsBtn.addEventListener('click', () => {
-    togglePaneFullscreen(consoleStage, consoleFsBtn, !consoleStage.classList.contains('is-fullscreen'));
-  });
-}
-window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (canvasStage?.classList.contains('is-fullscreen')) setCanvasFullscreen(false);
-  if (editorStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(editorStage, editorFsBtn, false);
-  if (consoleStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(consoleStage, consoleFsBtn, false);
+setupLayout({
+  onResize: () => {
+    setupCanvas();
+    render();
+  },
+  onEditorFullscreen: refreshEditor,
 });
 
 const canvasZoomOut = document.getElementById('canvasZoomOut');
@@ -2604,8 +2215,7 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
     viewZoom = 1;
     viewPanX = 0;
     viewPanY = 0;
-    camYaw = 38;
-    camPitch = 24;
+    renderer3D.resetCamera();
     updateZoomUI();
     render();
   });
@@ -2628,7 +2238,8 @@ canvas.addEventListener(
 let panDrag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
-  panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: camYaw, startPitch: camPitch };
+  const cam = renderer3D.getCamera();
+  panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: cam.yaw, startPitch: cam.pitch };
   canvas.classList.add('is-dragging');
   canvas.setPointerCapture?.(e.pointerId);
 });
@@ -2636,9 +2247,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (!panDrag) return;
   const dxPx = e.clientX - panDrag.x;
   const dyPx = e.clientY - panDrag.y;
-  if (mode3d) {
-    camYaw = panDrag.startYaw + dxPx * 0.45;
-    camPitch = Math.max(-85, Math.min(85, panDrag.startPitch + dyPx * 0.35));
+  if (renderer3D.isActive()) {
+    renderer3D.setCamera(panDrag.startYaw + dxPx * 0.45, panDrag.startPitch + dyPx * 0.35);
     render();
     return;
   }
@@ -2772,63 +2382,4 @@ if (canvasSaveBtn) {
       link.click();
     } catch {}
   });
-}
-
-// Draggable splitters (horizontal & vertical) persisted in localStorage
-const codeGrid = document.getElementById('codeGrid');
-const codeSide = document.getElementById('codeSide');
-const splitV = document.getElementById('splitV');
-const splitH = document.getElementById('splitH');
-
-const savedSplitX = localStorage.getItem('ks_code_split_x');
-if (savedSplitX && codeGrid) codeGrid.style.setProperty('--split-x', savedSplitX);
-const savedSplitY = localStorage.getItem('ks_code_split_y');
-if (savedSplitY && codeSide) codeSide.style.setProperty('--split-y', savedSplitY);
-
-if (splitV && codeGrid) {
-  let draggingV = false;
-  splitV.addEventListener('pointerdown', (e) => {
-    draggingV = true;
-    splitV.classList.add('is-dragging');
-    splitV.setPointerCapture?.(e.pointerId);
-    e.preventDefault();
-  });
-  splitV.addEventListener('pointermove', (e) => {
-    if (!draggingV) return;
-    const rect = codeGrid.getBoundingClientRect();
-    const pct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
-    const val = `${pct.toFixed(1)}%`;
-    codeGrid.style.setProperty('--split-x', val);
-    localStorage.setItem('ks_code_split_x', val);
-  });
-  const stopV = () => {
-    draggingV = false;
-    splitV.classList.remove('is-dragging');
-  };
-  splitV.addEventListener('pointerup', stopV);
-  splitV.addEventListener('pointercancel', stopV);
-}
-
-if (splitH && codeSide) {
-  let draggingH = false;
-  splitH.addEventListener('pointerdown', (e) => {
-    draggingH = true;
-    splitH.classList.add('is-dragging');
-    splitH.setPointerCapture?.(e.pointerId);
-    e.preventDefault();
-  });
-  splitH.addEventListener('pointermove', (e) => {
-    if (!draggingH) return;
-    const rect = codeSide.getBoundingClientRect();
-    const pct = Math.max(25, Math.min(82, ((e.clientY - rect.top) / rect.height) * 100));
-    const val = `${pct.toFixed(1)}%`;
-    codeSide.style.setProperty('--split-y', val);
-    localStorage.setItem('ks_code_split_y', val);
-  });
-  const stopH = () => {
-    draggingH = false;
-    splitH.classList.remove('is-dragging');
-  };
-  splitH.addEventListener('pointerup', stopH);
-  splitH.addEventListener('pointercancel', stopH);
 }
