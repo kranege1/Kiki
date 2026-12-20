@@ -350,8 +350,15 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
       } else if (it.kind === 'cone') {
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const viewingFromBelow = toCam[2] < -1e-4;
+        const xyLen = Math.hypot(toCam[0], toCam[1]);
+        const baseAngle = Math.atan2(toCam[1], toCam[0]);
+        const k = -(r * toCam[2]) / (Math.max(1e-6, Math.abs(h)) * Math.max(1e-6, xyLen));
+        // Tangent angle offset on base ring where cone surface normal · toCam === 0
+        const hasSilhouette = !viewingFromBelow && Math.abs(k) < 1;
+        const delta = hasSilhouette ? Math.acos(Math.max(-1, Math.min(1, k))) : 0;
+
         if (filled) {
-          const segs = 24;
+          const segs = 32;
           if (viewingFromBelow) {
             const basePts = [];
             for (let i = 0; i < segs; i += 1) {
@@ -364,7 +371,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
             const mid = (a1 + a2) / 2;
-            const n = norm3([Math.cos(mid) * h, Math.sin(mid) * h, r]);
+            const n = norm3([Math.cos(mid) * Math.abs(h), Math.sin(mid) * Math.abs(h), r]);
             if (dot3(n, toCam) > 0) {
               const tri = [
                 [x + r * Math.cos(a1), y + r * Math.sin(a1), z],
@@ -380,26 +387,46 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
           layer: 2,
           depth: coneDepth,
           draw: () => {
-            drawRing3D(x, y, z, r, 'xy', color, width, dashed, viewingFromBelow);
-            for (let i = 0; i < 8; i += 1) {
-              const a = (i / 8) * Math.PI * 2;
-              const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
-              drawLine3D(
-                x + r * Math.cos(a), y + r * Math.sin(a), z,
-                x, y, z + h,
-                color,
-                front ? width : Math.max(0.85, width * 0.65),
-                dashed || !front,
-                front ? 1 : 0.5
-              );
+            const segs = 64;
+            const pts = [];
+            for (let i = 0; i <= segs; i += 1) {
+              const a = (i / segs) * Math.PI * 2;
+              pts.push({ a, p: project3D(x + r * Math.cos(a), y + r * Math.sin(a), z) });
+            }
+            for (let i = 0; i < segs; i += 1) {
+              const p1 = pts[i];
+              const p2 = pts[i + 1];
+              const mid = (p1.a + p2.a) / 2;
+              const isFront =
+                viewingFromBelow ||
+                !hasSilhouette ||
+                dot3([Math.cos(mid) * Math.abs(h), Math.sin(mid) * Math.abs(h), r], toCam) >= 0;
+              ctx.save();
+              ctx.globalAlpha = isFront ? 1 : 0.52;
+              ctx.strokeStyle = color;
+              ctx.lineWidth = isFront ? Math.max(0.8, width) : Math.max(0.8, width * 0.68);
+              ctx.setLineDash(isFront && !dashed ? [] : [5, 5]);
+              ctx.beginPath();
+              ctx.moveTo(p1.p.sx, p1.p.sy);
+              ctx.lineTo(p2.p.sx, p2.p.sy);
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Exact outer silhouette lines from tangent points to apex (always solid unless DASHED)
+            if (hasSilhouette) {
+              const a1 = baseAngle + delta;
+              const a2 = baseAngle - delta;
+              drawLine3D(x + r * Math.cos(a1), y + r * Math.sin(a1), z, x, y, z + h, color, width, dashed, 1);
+              drawLine3D(x + r * Math.cos(a2), y + r * Math.sin(a2), z, x, y, z + h, color, width, dashed, 1);
             }
           },
         });
       } else if (it.kind === 'cylinder') {
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const topVisible = toCam[2] >= 0;
+        const baseAngle = Math.atan2(toCam[1], toCam[0]);
         if (filled) {
-          const segs = 24;
+          const segs = 32;
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
@@ -429,18 +456,11 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
           draw: () => {
             drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
             drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);
-            for (let i = 0; i < 4; i += 1) {
-              const a = (i / 4) * Math.PI * 2;
-              const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
-              drawLine3D(
-                x + r * Math.cos(a), y + r * Math.sin(a), z,
-                x + r * Math.cos(a), y + r * Math.sin(a), z + h,
-                color,
-                front ? width : Math.max(0.85, width * 0.65),
-                dashed || !front,
-                front ? 1 : 0.5
-              );
-            }
+            // Exact outer silhouette edges at baseAngle ± 90° (always solid unless DASHED)
+            const a1 = baseAngle + Math.PI / 2;
+            const a2 = baseAngle - Math.PI / 2;
+            drawLine3D(x + r * Math.cos(a1), y + r * Math.sin(a1), z, x + r * Math.cos(a1), y + r * Math.sin(a1), z + h, color, width, dashed, 1);
+            drawLine3D(x + r * Math.cos(a2), y + r * Math.sin(a2), z, x + r * Math.cos(a2), y + r * Math.sin(a2), z + h, color, width, dashed, 1);
           },
         });
       } else if (it.kind === 'sphere') {
