@@ -79,7 +79,8 @@ h2 { font-size: 1.2rem; }
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  max-width: 860px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   position: relative;
 }
@@ -129,7 +130,7 @@ h2 { font-size: 1.2rem; }
 }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .msg .bubble {
-  max-width: 82%;
+  max-width: min(92%, 1400px);
   padding: 12px 15px;
   border-radius: 20px;
   box-shadow: var(--shadow-sm);
