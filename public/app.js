@@ -441,8 +441,8 @@ ${katexLink}
 </head>
 <body>
   <div class="print-bar">
-    <button type="button" onclick="window.print()">📄 Als PDF speichern / drucken</button>
-    <button type="button" class="sec" onclick="window.close()">Schließen</button>
+    <button type="button" id="pdfPrintBtn">📄 Als PDF speichern / drucken</button>
+    <button type="button" class="sec" id="pdfCloseBtn">Schließen</button>
   </div>
   <div class="doc-head"><span>🦊 Kiki – Lernblatt</span><span>${new Date().toLocaleDateString('de-AT')}</span></div>
   ${bodyHtml}
@@ -455,8 +455,18 @@ ${katexLink}
     win.document.open();
     win.document.write(html);
     win.document.close();
+    const printBtn = win.document.getElementById('pdfPrintBtn');
+    const closeBtn = win.document.getElementById('pdfCloseBtn');
+    if (printBtn) {
+      printBtn.addEventListener('click', () => {
+        win.focus();
+        win.print();
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => win.close());
+    }
     win.focus();
-    setTimeout(() => { try { win.print(); } catch {} }, 300);
     return;
   }
 
