@@ -1,3 +1,4 @@
+import { speakWithPhonon, stopPhonon } from '/phonon-tts-client.js';
 import {
   tokenizeReadAlongText,
   matchSpokenWords,
@@ -121,6 +122,7 @@ function populateVoiceSelect() {
     .slice(0, 10);
   sel.innerHTML = [
     `<option value="browser">🔊 System-Stimme (automatisch)</option>`,
+    `<option value="phonon">⚡ Phonon (lokal, DE – offline)</option>`,
     ...GEMINI_VOICES.map((g) => `<option value="gemini:${g.id}">${g.label}</option>`),
     ...sysMatching.map((v) => `<option value="sys:${esc(v.name)}">🗣️ ${esc(v.name)}</option>`),
   ].join('');
@@ -128,6 +130,7 @@ function populateVoiceSelect() {
 }
 
 function stopSpeaking() {
+  stopPhonon();
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
@@ -1038,6 +1041,21 @@ $('#readAllBtn').addEventListener('click', () => {
   const voiceChoice = $('#ttsVoiceSelect')?.value || 'browser';
   if (voiceChoice.startsWith('gemini:')) {
     speakBlocksWithGemini(voiceChoice.slice(7));
+  } else if (voiceChoice === 'phonon') {
+    const lang = (item.lang || 'de-DE').slice(0, 2);
+    const blockWords = typeof getVisibleRange === 'function' ? (() => {
+      const r = getVisibleRange();
+      return state.tokens.slice(r.start, r.end).map((t) => t.display).join(' ');
+    })() : item.text;
+    speakWithPhonon(blockWords, {
+      lang,
+      onStatus: (msg) => { const st = $('#statusMsg'); if (st) st.textContent = msg; },
+      onEnd: () => { setReadAllButton(false); },
+      onError: () => {
+        setReadAllButton(false);
+        speakAllWithHighlight(item.lang || 'de-DE', 0.9);
+      },
+    });
   } else {
     speakAllWithHighlight(item.lang || 'de-DE', 0.9);
   }

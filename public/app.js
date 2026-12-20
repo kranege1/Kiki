@@ -12,6 +12,7 @@ import {
 import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
 import { downloadPdfFromMarkdown } from '/pdf-export.js';
+import { getChatTtsEngine, setChatTtsEngine, speakWithPhonon, stopPhonon } from '/phonon-tts-client.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -361,9 +362,24 @@ function attachMeta(bubble, text) {
     localStorage.setItem('ks_flashcards_chat_import', text);
   } catch {}
   const meta = el('div', 'meta');
-  const speak = el('button', '', '🔊');
-  speak.title = 'Vorlesen';
+  const speak = el('button', '', getChatTtsEngine() === 'phonon' ? '⚡🔊' : '🔊');
+  speak.title = getChatTtsEngine() === 'phonon' ? 'Vorlesen (Phonon lokal)' : 'Vorlesen (System-Stimme)';
   speak.onclick = () => speakText(text);
+  const voiceToggle = el('button', '', getChatTtsEngine() === 'phonon' ? '⚡ Phonon' : 'Stimme: System');
+  voiceToggle.title = 'Zwischen System-Stimme und Phonon (lokal, DE) umschalten';
+  voiceToggle.onclick = () => {
+    const next = getChatTtsEngine() === 'phonon' ? 'system' : 'phonon';
+    setChatTtsEngine(next);
+    stopPhonon();
+    try { speechSynthesis?.cancel(); } catch {}
+    setHint(next === 'phonon'
+      ? 'Stimme umgestellt auf Phonon (lokal, DE – ~75 MB einmalig beim ersten Vorlesen).'
+      : 'Stimme umgestellt auf System-Stimme.');
+    document.querySelectorAll('.voice-toggle-btn').forEach((b) => {
+      b.textContent = next === 'phonon' ? '⚡ Phonon' : 'Stimme: System';
+    });
+  };
+  voiceToggle.className = 'voice-toggle-btn';
   const copy = el('button', '', '⧉');
   copy.title = 'Kopieren';
   copy.onclick = () => navigator.clipboard?.writeText(text).then(() => setHint('Kopiert.'));
@@ -381,7 +397,7 @@ function attachMeta(bubble, text) {
   const quizBtn = el('button', '', '🎯 Quiz');
   quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
   quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
-  meta.append(speak, copy, cardsBtn, pdfBtn, quizBtn);
+  meta.append(speak, voiceToggle, copy, cardsBtn, pdfBtn, quizBtn);
   bubble.append(meta);
 }
 
@@ -570,15 +586,39 @@ function renderThumbs() {
 
 /* --------------------------------- tts -------------------------------- */
 function speakText(text) {
+  const clean = String(text)
+    .replace(/```[\s\S]*?```/g, ' Code. ')
+    .replace(/[#*_`>]/g, '')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .trim();
+  if (!clean) return;
+  stopPhonon();
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch {}
+  }
+
+  if (getChatTtsEngine() === 'phonon') {
+    speakWithPhonon(clean, {
+      lang: 'de',
+      onStatus: (msg) => setHint(msg),
+      onEnd: () => setHint(''),
+      onError: (err) => {
+        setHint('Phonon nicht verfügbar – nutze System-Stimme. (' + (err?.message || 'Fehler') + ')', true);
+        if ('speechSynthesis' in window) {
+          const utter = new SpeechSynthesisUtterance(clean);
+          utter.lang = 'de-DE';
+          utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;
+          speechSynthesis.speak(utter);
+        }
+      },
+    });
+    return;
+  }
+
   if (!('speechSynthesis' in window)) {
     setHint('Vorlesen geht auf diesem Gerät leider nicht.', true);
     return;
   }
-  speechSynthesis.cancel();
-  const clean = String(text)
-    .replace(/```[\s\S]*?```/g, ' Code. ')
-    .replace(/[#*_`>]/g, '')
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1');
   const utter = new SpeechSynthesisUtterance(clean);
   utter.lang = 'de-DE';
   utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;
