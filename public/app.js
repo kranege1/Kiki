@@ -373,8 +373,87 @@ function attachMeta(bubble, text) {
     } catch {}
     location.href = '/lernkarten?import=chat';
   };
-  meta.append(speak, copy, cardsBtn);
+  const pdfBtn = el('button', '', '📄 PDF');
+  pdfBtn.title = 'Als PDF speichern / drucken';
+  pdfBtn.onclick = () => exportBubbleToPdf(bubble, text);
+  meta.append(speak, copy, cardsBtn, pdfBtn);
   bubble.append(meta);
+}
+
+function extractPdfMarkdown(rawText) {
+  const raw = String(rawText || '').trim();
+  const markerMatch = raw.match(/<!--\s*PDF_START\s*-->([\s\S]*?)<!--\s*PDF_END\s*-->/i);
+  if (markerMatch) return markerMatch[1].trim();
+
+  // Fallback: strip chatty intro before first Markdown heading and chatty outro at the end
+  let lines = raw.replace(/\r/g, '').split('\n');
+  const firstHeadingIdx = lines.findIndex((l) => /^#{1,3}\s+/.test(l.trim()));
+  if (firstHeadingIdx > 0 && firstHeadingIdx <= 4) {
+    lines = lines.slice(firstHeadingIdx);
+  }
+  while (lines.length > 2) {
+    const last = lines[lines.length - 1].trim();
+    if (!last || /^(viel (spaß|erfolg|glück)|wenn du |sag mir|tippe |klicke |du kannst|ich hoffe)/i.test(last) || /📄\s*PDF/i.test(last)) {
+      lines.pop();
+    } else {
+      break;
+    }
+  }
+  return lines.join('\n').trim() || raw;
+}
+
+function exportBubbleToPdf(bubble, rawText) {
+  const pdfMd = extractPdfMarkdown(rawText);
+  const bodyHtml = pdfMd ? renderMarkdown(pdfMd) : (() => {
+    const clone = bubble.cloneNode(true);
+    clone.querySelectorAll('.meta, .code-open').forEach((n) => n.remove());
+    return clone.innerHTML;
+  })();
+  const tmp = document.createElement('div');
+  tmp.innerHTML = bodyHtml;
+  const firstHeading = tmp.querySelector('h1, h2, h3')?.textContent?.trim();
+  const title = firstHeading || (pdfMd.split('\n')[0] || 'Kiki Lernblatt').replace(/^#+\s*/, '').slice(0, 60);
+  const katexLink = document.querySelector('link[href*="katex"]')?.outerHTML || '';
+
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.append(frame);
+  const doc = frame.contentDocument || frame.contentWindow.document;
+  doc.open();
+  doc.write(`<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(title)}</title>
+${katexLink}
+<style>
+  @page { margin: 18mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #222; line-height: 1.55; font-size: 11.5pt; max-width: 100%; }
+  .doc-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #e07a3d; padding-bottom: 6px; margin-bottom: 14px; font-size: 9.5pt; color: #666; }
+  h1, h2, h3 { color: #1f1d1b; margin: 14px 0 6px; page-break-after: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; page-break-inside: avoid; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
+  th { background: #f7f2eb; }
+  pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f6f4f0; border-radius: 6px; }
+  pre { padding: 10px; overflow-wrap: break-word; white-space: pre-wrap; page-break-inside: avoid; }
+  code { padding: 1px 4px; }
+  blockquote { border-left: 3px solid #e07a3d; margin: 8px 0; padding: 4px 12px; color: #444; background: #fffaf3; }
+</style>
+</head>
+<body>
+  <div class="doc-head"><span>🦊 Kiki – Lernblatt</span><span>${new Date().toLocaleDateString('de-AT')}</span></div>
+  ${bodyHtml}
+</body>
+</html>`);
+  doc.close();
+  setTimeout(() => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } finally {
+      setTimeout(() => frame.remove(), 2000);
+    }
+  }, 250);
 }
 
 function setBusy(busy) {

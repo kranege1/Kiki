@@ -10,7 +10,12 @@
 <body class="kid">
 <main class="doc kids">
   <a class="back" href="/">← zurück zum Chat</a>
-  <h1>Hallo! So funktioniert Kiki 🦊</h1>
+  <h1>Hallo! So funktioniert Kiki 🦊 <span id="kikiVersion" class="muted" style="font-size:.5em;font-weight:600;margin-left:6px;vertical-align:middle">v2.1 (2026-12-20)</span></h1>
+  <script>
+    fetch('/api/health').then(r => r.ok ? r.json() : null).then(d => {
+      if (d && d.version) document.getElementById('kikiVersion').textContent = d.version;
+    }).catch(() => {});
+  </script>
 
   <section class="card">
     <h2>Eine Frage stellen</h2>

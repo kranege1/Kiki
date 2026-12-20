@@ -282,7 +282,8 @@ export function renderText(text) {
 }
 
 export function renderMarkdown(raw) {
-  const text = escapeHtml(raw);
+  const stripped = String(raw || '').replace(/<!--\s*PDF_(?:START|END)\s*-->\n?/gi, '');
+  const text = escapeHtml(stripped);
   const parts = text.split(/```/);
   let html = '';
   parts.forEach((part, i) => {

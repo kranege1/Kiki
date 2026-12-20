@@ -1,0 +1,25 @@
+name = "kidsafe-kiki"
+main = "cloudflare/worker.mjs"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = [
+  "/api/*",
+  "/",
+  "/admin",
+  "/how-to",
+  "/help",
+  "/programmieren",
+  "/lernkarten",
+  "/lesetrainer",
+  "/sprache"
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kidsafe-db"
+database_id = "34506936-c5ec-428f-8d9d-9646224b73dc"

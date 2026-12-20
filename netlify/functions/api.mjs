@@ -41,9 +41,11 @@ const json = (data, status = 200, headers = {}) =>
   });
 
 const bad = (message, status = 400) => json({ error: message }, status);
+const APP_VERSION = 'v2.1 (2026-12-20)';
 
 function clientIp(req) {
   return (
+    req.headers.get('cf-connecting-ip') ||
     req.headers.get('x-nf-client-connection-ip') ||
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     'local'
@@ -51,7 +53,7 @@ function clientIp(req) {
 }
 
 function isSecure(req) {
-  return (req.headers.get('x-forwarded-proto') || 'http') === 'https';
+  return req.url.startsWith('https://') || (req.headers.get('x-forwarded-proto') || 'http') === 'https';
 }
 
 function sameOrigin(req) {
@@ -344,10 +346,20 @@ async function handleChat(req) {
             '- Schleifen: FOR a = 0 TO 360 STEP 10 ... NEXT a (z. B. für Ellipsen mit COS(a) und SIN(a))\n' +
             'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur mit Hilfslinien sauber ein. Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT, und nutze LEGEND "..." für die Erklärungen (bleibt automatisch fest oben links)!'
           : '';
+        const isPdfRequest =
+          !body.rawPrompt &&
+          /\b(pdf|arbeitsblatt|übungsblatt|uebungsblatt|lernblatt|quizblatt|ausdruck|drucken|merkblatt)\b/i.test(message);
+        const pdfHint = isPdfRequest
+          ? '\n\nZusatz-Hinweis (PDF / Arbeitsblatt erstellen):\n' +
+            'Wenn das Kind ein PDF, Übungsblatt, Arbeitsblatt oder Merkblatt möchte:\n' +
+            '- Umschließe NUR das eigentliche Druck-Dokument (Überschrift, Aufgaben/Inhalt, ohne Begrüßung oder Schlusssatz) exakt mit `<!--PDF_START-->` und `<!--PDF_END-->`.\n' +
+            '- Formatiere den Inhalt sauber mit Markdown-Überschriften (`#`, `##`), Aufzählungen oder Tabellen.\n' +
+            '- Weise außerhalb der Marker kurz darauf hin, dass das Kind unter der Nachricht auf **„📄 PDF“** tippen kann.'
+          : '';
         const activeChain = images.length > 0 && visionAvailable ? chain.filter((p) => p.vision) : chain;
         for (const provider of activeChain) {
           const messages = toProviderMessages(
-            buildSystemPrompt(fullDb.settings, child, provider.kind) + drawHint,
+            buildSystemPrompt(fullDb.settings, child, provider.kind) + drawHint + pdfHint,
             history,
             message,
             images,
@@ -1160,6 +1172,7 @@ async function handle(req) {
       await store.read();
       return json({
         ok: true,
+        version: APP_VERSION,
         storage: store.driver?.kind,
         storageNote: store.driver?.kind === 'blobs' ? undefined : lastDriverNote || undefined,
         sessionSecretFromEnv: Boolean(process.env.SESSION_SECRET),
