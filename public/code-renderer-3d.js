@@ -45,12 +45,32 @@ function parseColorRgb(color) {
   return rgb;
 }
 
-function shadeColor(color, factor) {
+function shadeColor(color, brightness) {
   const [r, g, b] = parseColorRgb(color);
-  const f = Math.max(0.18, Math.min(1.28, factor));
-  const lift = f > 1 ? (f - 1) * 90 : 0;
+  // Compute perceived luminance so very dark colors (e.g. default #2c2a28) still show crisp 3D depth
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const br = Math.max(0, Math.min(1, brightness));
+  const lift = Math.pow(br, 1.6) * (lum < 0.25 ? 0.52 : 0.34);
+  const ambient = lum < 0.25 ? 0.58 : 0.48;
+  const mult = ambient + (1 - ambient) * br;
   const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
-  return `rgb(${clamp(r * Math.min(1, f) + lift)}, ${clamp(g * Math.min(1, f) + lift)}, ${clamp(b * Math.min(1, f) + lift)})`;
+  const rr = r * mult + (255 - r * mult) * lift;
+  const gg = g * mult + (255 - g * mult) * lift;
+  const bb = b * mult + (255 - b * mult) * lift;
+  return `rgb(${clamp(rr)}, ${clamp(gg)}, ${clamp(bb)})`;
+}
+
+function edgeShadeColor(color, brightness) {
+  const [r, g, b] = parseColorRgb(color);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const br = Math.max(0, Math.min(1, brightness));
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  if (lum < 0.25) {
+    const v = 55 + Math.round(br * 55);
+    return `rgb(${v}, ${v}, ${v + 4})`;
+  }
+  const f = 0.42 + br * 0.32;
+  return `rgb(${clamp(r * f)}, ${clamp(g * f)}, ${clamp(b * f)})`;
 }
 
 export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = () => 1, niceStep, formatTick, getTexts }) {
@@ -188,7 +208,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
 
   // Enqueue a polyhedron into global per-face draw ops (layer 0=hidden edges, 1=faces, 2=visible edges)
   function enqueuePolyhedron(ops, verts, faces, color, width, dashed, filled, toCam) {
-    const lightDir = norm3([0.45, 0.65, 0.6]);
+    const lightDir = norm3([toCam[0] * 0.5 + 0.35, toCam[1] * 0.5 + 0.4, toCam[2] * 0.5 + 0.75]);
     const faceInfo = faces.map((idx) => {
       const p0 = verts[idx[0]];
       const p1 = verts[idx[1]];
@@ -236,12 +256,12 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         if (!f.front) continue;
         const brightness = Math.max(0, dot3(f.n, lightDir));
         if (solidMode) {
-          const shade = shadeColor(color, 0.36 + brightness * 0.72);
-          const edgeShade = shadeColor(color, 0.25 + brightness * 0.45);
+          const shade = shadeColor(color, brightness);
+          const edgeShade = edgeShadeColor(color, brightness);
           ops.push({
             layer: 1,
             depth: f.depth,
-            draw: () => drawPoly3D(f.pts, shade, 1, edgeShade, Math.max(0.7, width * 0.55 * getStrokeScale())),
+            draw: () => drawPoly3D(f.pts, shade, 1, edgeShade, Math.max(0.7, width * 0.5 * getStrokeScale())),
           });
         } else {
           const alpha = 0.14 + brightness * 0.22;
@@ -274,6 +294,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const toCam = cameraDir();
+    const lightDir = norm3([toCam[0] * 0.5 + 0.35, toCam[1] * 0.5 + 0.4, toCam[2] * 0.5 + 0.75]);
     const stepX = niceStep(world3d.xmax - world3d.xmin, 6);
     const stepY = niceStep(world3d.ymax - world3d.ymin, 6);
     const stepZ = niceStep(world3d.zmax - world3d.zmin, 6);
@@ -411,15 +432,14 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
 
         if (filled || solidMode) {
           const segs = 32;
-          const lightDir = norm3([0.45, 0.65, 0.6]);
           if (viewingFromBelow) {
             const basePts = [];
             for (let i = 0; i < segs; i += 1) {
               const a = (i / segs) * Math.PI * 2;
               basePts.push([x + r * Math.cos(a), y + r * Math.sin(a), z]);
             }
-            const fc = solidMode ? shadeColor(color, 0.34) : color;
-            ops.push({ layer: 1, depth: avgDepth(basePts), draw: () => drawPoly3D(basePts, fc, solidMode ? 1 : 0.22, solidMode ? shadeColor(color, 0.24) : null) });
+            const fc = solidMode ? shadeColor(color, 0.2) : color;
+            ops.push({ layer: 1, depth: avgDepth(basePts), draw: () => drawPoly3D(basePts, fc, solidMode ? 1 : 0.22, solidMode ? edgeShadeColor(color, 0.2) : null) });
           }
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
@@ -434,7 +454,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
               ];
               if (solidMode) {
                 const br = Math.max(0, dot3(n, lightDir));
-                const fc = shadeColor(color, 0.36 + br * 0.72);
+                const fc = shadeColor(color, br);
                 ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, fc, 1, fc, 0.6) });
               } else {
                 ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, color, 0.18) });
@@ -487,7 +507,6 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const baseAngle = Math.atan2(toCam[1], toCam[0]);
         if (filled || solidMode) {
           const segs = 32;
-          const lightDir = norm3([0.45, 0.65, 0.6]);
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
@@ -502,7 +521,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
               ];
               if (solidMode) {
                 const br = Math.max(0, dot3(n, lightDir));
-                const fc = shadeColor(color, 0.36 + br * 0.72);
+                const fc = shadeColor(color, br);
                 ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, fc, 1, fc, 0.6) });
               } else {
                 ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, 0.18) });
@@ -516,9 +535,9 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             capPts.push([x + r * Math.cos(a), y + r * Math.sin(a), capZ]);
           }
           if (solidMode) {
-            const br = topVisible ? lightDir[2] : 0;
-            const fc = shadeColor(color, 0.36 + br * 0.72);
-            ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, fc, 1, shadeColor(color, 0.25), 0.7) });
+            const br = topVisible ? Math.max(0, lightDir[2]) : 0.15;
+            const fc = shadeColor(color, br);
+            ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, fc, 1, edgeShadeColor(color, br), 0.7) });
           } else {
             ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, color, 0.28) });
           }
@@ -550,9 +569,9 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
                 pc.sx - pr * 0.32, pc.sy - pr * 0.32, pr * 0.08,
                 pc.sx, pc.sy, pr
               );
-              grad.addColorStop(0, shadeColor(color, 1.24));
-              grad.addColorStop(0.55, shadeColor(color, 0.85));
-              grad.addColorStop(1, shadeColor(color, 0.3));
+              grad.addColorStop(0, shadeColor(color, 1.0));
+              grad.addColorStop(0.55, shadeColor(color, 0.55));
+              grad.addColorStop(1, shadeColor(color, 0.08));
               ctx.save();
               ctx.fillStyle = grad;
               ctx.beginPath();
@@ -594,7 +613,6 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const { x, y, z, R, r, color, width, dashed, filled } = it;
         const uSegs = 28;
         const vSegs = 16;
-        const lightDir = norm3([0.45, 0.65, 0.6]);
         const grid = [];
         for (let i = 0; i < uSegs; i += 1) {
           const u = (i / uSegs) * Math.PI * 2;
@@ -622,8 +640,8 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
               const quad = [grid[i][j], grid[i2][j], grid[i2][j2], grid[i][j2]];
               const brightness = Math.max(0, dot3(n, lightDir));
               if (solidMode) {
-                const fc = shadeColor(color, 0.32 + brightness * 0.78);
-                const ec = shadeColor(color, 0.22 + brightness * 0.48);
+                const fc = shadeColor(color, brightness);
+                const ec = edgeShadeColor(color, brightness);
                 ops.push({
                   layer: 1,
                   depth: avgDepth(quad),
@@ -671,27 +689,6 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     // Sort globally: hidden edges -> faces -> visible edges -> text, back-to-front inside each layer
     ops.sort((a, b) => (a.layer !== b.layer ? a.layer - b.layer : a.depth - b.depth));
     for (const op of ops) op.draw();
-
-    // Always draw Legend overlay on top-left in 3D mode too
-    const legendTexts = getTexts().filter((t) => t.isLegend);
-    if (legendTexts.length) {
-      ctx.font = '600 13px -apple-system, "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      const lineH = 19, padX = 10, padY = 8;
-      const maxW = legendTexts.reduce((m, t) => Math.max(m, ctx.measureText(t.text).width), 0);
-      ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
-      ctx.strokeStyle = 'rgba(90, 83, 76, 0.2)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(10, 10, maxW + padX * 2, legendTexts.length * lineH + padY * 2, 10);
-      ctx.fill();
-      ctx.stroke();
-      legendTexts.forEach((t, idx) => {
-        ctx.fillStyle = t.color;
-        ctx.fillText(t.text, 10 + padX, 10 + padY + idx * lineH + lineH / 2);
-      });
-    }
   }
 
   return {

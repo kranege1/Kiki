@@ -414,6 +414,24 @@ const renderer3D = createRenderer3D({
   getTexts: () => texts,
 });
 
+function updateLegendOverlay(legendTexts) {
+  const el = document.getElementById('canvasLegend');
+  if (!el) return;
+  if (!legendTexts.length) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = '';
+  for (const t of legendTexts) {
+    const row = document.createElement('div');
+    row.style.color = t.color || '#2c2a28';
+    row.textContent = t.text;
+    el.append(row);
+  }
+  el.hidden = false;
+}
+
 function render() {
   const vw = getViewWorld();
   ctx.clearRect(0, 0, W, H);
@@ -423,6 +441,7 @@ function render() {
   const bar3d = document.getElementById('canvas3dBar');
   if (bar3d) bar3d.hidden = !renderer3D.isActive();
   if (renderer3D.isActive()) {
+    updateLegendOverlay(texts.filter((t) => t.isLegend));
     renderer3D.render();
     return;
   }
@@ -565,28 +584,7 @@ function render() {
     ctx.fillText(t.text, x, y);
   }
 
-  if (legendTexts.length > 0) {
-    ctx.font = '600 13px -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const lineH = 19;
-    const padX = 10;
-    const padY = 8;
-    const maxW = legendTexts.reduce((m, t) => Math.max(m, ctx.measureText(t.text).width), 0);
-    const boxW = maxW + padX * 2;
-    const boxH = legendTexts.length * lineH + padY * 2;
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
-    ctx.strokeStyle = 'rgba(90, 83, 76, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(10, 10, boxW, boxH, 10);
-    ctx.fill();
-    ctx.stroke();
-    legendTexts.forEach((t, idx) => {
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, 10 + padX, 10 + padY + idx * lineH + lineH / 2);
-    });
-  }
+  updateLegendOverlay(legendTexts);
 
   if (turtle.visible) {
     ctx.save();
