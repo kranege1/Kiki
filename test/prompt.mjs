@@ -9,7 +9,7 @@ const teen = buildSystemPrompt(settings, child('14+'), 'mock');
 
 assert.ok(young.includes('Mia'), 'child name included');
 assert.ok(young.includes(SAFETY_RULES), 'safety rules always present');
-assert.ok(young.includes('1 bis 3 sehr kurzen Sätzen'), '5-7 gets short-answer instruction');
+assert.ok(young.includes('kurze Sätze') && young.includes('Aufzählungen'), '5-7 gets simple-language + structured-formatting instruction');
 assert.ok(teen.includes('ausführlich und differenziert'), '14+ gets detailed instruction');
 assert.ok(teen.length > young.length, 'older band gets a richer prompt');
 assert.ok(young.includes('Heutiges Datum'), 'date injected');

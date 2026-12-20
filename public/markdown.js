@@ -272,9 +272,30 @@ export function renderText(text) {
       continue;
     }
 
+    const bq = line.match(/^&gt;\s?(.*)$/);
+    if (bq) {
+      flush();
+      const bqLines = [inline(bq[1])];
+      while (i + 1 < lines.length && /^&gt;\s?(.*)$/.test(lines[i + 1].trimEnd())) {
+        i += 1;
+        bqLines.push(inline(lines[i].trimEnd().replace(/^&gt;\s?/, '')));
+      }
+      html += `<blockquote><p>${bqLines.join('<br>')}</p></blockquote>`;
+      continue;
+    }
+
+    if (/^\s*(?:---|\*\*\*)\s*$/.test(line)) {
+      flush();
+      html += '<hr />';
+      continue;
+    }
+
     flush();
-    if (/^#{1,6}\s/.test(line)) html += `<p><strong>${inline(line.replace(/^#{1,6}\s+/, ''))}</strong></p>`;
-    else html += `<p>${inline(line)}</p>`;
+    const hm = line.match(/^(#{1,6})\s+(.*)$/);
+    if (hm) {
+      const level = Math.min(5, hm[1].length + 2); // # -> h3, ## -> h4, ###+ -> h5
+      html += `<h${level}>${inline(hm[2])}</h${level}>`;
+    } else html += `<p>${inline(line)}</p>`;
   }
 
   flush();

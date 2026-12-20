@@ -33,11 +33,14 @@ assert.ok(inlineHtml.includes('<em>kursiv</em>'));
 assert.ok(inlineHtml.includes('<code>code</code>'));
 assert.ok(inlineHtml.includes('&lt;script&gt;'), 'html is escaped');
 
-// lists and headings
-const lists = renderMarkdown('- eins\n- zwei\n\n1. erster\n2. zweiter\n\n## Titel');
+// lists, headings, blockquotes, and horizontal rules
+const lists = renderMarkdown('- eins\n- zwei\n\n1. erster\n2. zweiter\n\n# Haupttitel\n## Titel\n> Merksatz!\n---');
 assert.ok(lists.includes('<ul><li>eins</li><li>zwei</li></ul>'));
 assert.ok(lists.includes('<ol><li>erster</li>'));
-assert.ok(lists.includes('<strong>Titel</strong>'));
+assert.ok(lists.includes('<h3>Haupttitel</h3>'));
+assert.ok(lists.includes('<h4>Titel</h4>'));
+assert.ok(lists.includes('<blockquote><p>Merksatz!</p></blockquote>'));
+assert.ok(lists.includes('<hr />'));
 
 // pipes inside a code fence are not parsed as a table
 const fence = renderMarkdown('```\na | b\n--- | ---\n1 | 2\n```');
