@@ -442,7 +442,7 @@ function attachMeta(bubble, text) {
   const copy = el('button', '', '⧉');
   copy.title = 'Kopieren';
   copy.onclick = () => navigator.clipboard?.writeText(text).then(() => setHint('Kopiert.'));
-  const cardsBtn = el('button', '', '🃏');
+  const cardsBtn = el('button', '', '🗂️');
   cardsBtn.title = 'In Lernkarten übernehmen';
   cardsBtn.onclick = () => {
     try {
