@@ -892,9 +892,14 @@ function updateHeaderStopwatch(usage) {
   wrap.hidden = false;
   wrap.classList.toggle('is-crit', left <= 2 || frac < 0.15);
   wrap.classList.toggle('is-warn', !(left <= 2 || frac < 0.15) && (left <= 5 || frac <= 0.4));
-  const tip = left === 0
+  const baseTip = left === 0
     ? 'Lernzeit für heute aufgebraucht'
     : `Noch ${left} von ${limit} Minuten übrig`;
+  const bonusAvailable = Boolean(usage.bonusAvailable);
+  wrap.classList.toggle('can-bonus', bonusAvailable);
+  const tip = bonusAvailable
+    ? `${baseTip} – tippe einmal für +5 Bonus-Minuten!`
+    : `${baseTip} (5 Bonus-Minuten heute schon genutzt)`;
   wrap.title = tip;
   wrap.setAttribute('aria-label', tip);
 
@@ -927,7 +932,32 @@ function updateHeaderStopwatch(usage) {
   if (label) label.textContent = `${Math.round(left)}'`;
 }
 
+function bindHeaderStopwatch() {
+  const wrap = $('#headerWatch');
+  if (!wrap || wrap.dataset.bound) return;
+  wrap.dataset.bound = '1';
+  wrap.addEventListener('click', async () => {
+    if (!state.child || !state.usage) return;
+    if (!state.usage.bonusAvailable) {
+      setHint('Du hast deine 5 Bonus-Minuten heute schon geholt. 😊');
+      return;
+    }
+    try {
+      const data = await api('/usage/bonus', {
+        method: 'POST',
+        body: JSON.stringify({ childId: state.child.id }),
+      });
+      renderUsage(data);
+      setHint('⏱ +5 Bonus-Minuten für heute freigeschaltet!');
+    } catch (err) {
+      setHint(err?.message || 'Bonus-Minuten konnten nicht geholt werden.', true);
+      refreshUsage();
+    }
+  });
+}
+
 function renderUsage(usage) {
+  bindHeaderStopwatch();
   updateHeaderStopwatch(usage);
   const bar = $('#budget');
   if (!bar) return;

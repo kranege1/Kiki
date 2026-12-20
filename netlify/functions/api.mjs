@@ -149,12 +149,18 @@ function requireSetupAllowed(db) {
 }
 
 
+function effectiveDailyMinutes(child, usage) {
+  return (Number(child.dailyMinutes) || 0) + (Number(usage?.bonusMinutes) || 0);
+}
+
 function usagePayload(db, child) {
   const u = usageFor(db, child.id);
+  const limit = effectiveDailyMinutes(child, u);
   return {
     minutes: u.minutes,
-    minutesLimit: child.dailyMinutes,
-    minutesLeft: Math.max(0, child.dailyMinutes - u.minutes),
+    minutesLimit: limit,
+    minutesLeft: Math.max(0, limit - u.minutes),
+    bonusAvailable: !(Number(u.bonusMinutes) > 0),
     messages: u.messages,
     messagesLimit: child.dailyMessageLimit,
     messagesLeft: Math.max(0, child.dailyMessageLimit - u.messages),
@@ -231,7 +237,7 @@ async function handleChat(req) {
   if (!message && images.length === 0) return bad('Die Nachricht ist leer.');
 
   const budget = usageFor(db, child.id);
-  if (budget.minutes >= child.dailyMinutes) {
+  if (budget.minutes >= effectiveDailyMinutes(child, budget)) {
     return json({ error: 'Für heute ist Schluss. Bis morgen!', code: 'time-limit' }, 429);
   }
   if (budget.messages >= child.dailyMessageLimit) {
@@ -552,7 +558,7 @@ function authorizeFlashcardCaller(req, db, body) {
     return { error: json({ error: 'Kurz durchatmen – gleich geht es weiter.', code: 'rate' }, 429) };
   }
   const u = usageFor(db, child.id);
-  if (u.minutes >= child.dailyMinutes) {
+  if (u.minutes >= effectiveDailyMinutes(child, u)) {
     return { error: json({ error: 'Deine Lernzeit für heute ist um.', code: 'time_limit' }, 429) };
   }
   if (u.messages >= child.dailyMessageLimit) {
@@ -1251,12 +1257,39 @@ async function handle(req) {
         const child = childById(d, body.childId);
         if (!child) return;
         const u = usageFor(d, child.id);
-        if (u.minutes < child.dailyMinutes) u.minutes += 1;
+        if (u.minutes < effectiveDailyMinutes(child, u)) u.minutes += 1;
       });
     }
     const fresh = await store.read();
     const child = childById(fresh, body.childId);
     if (!child) return bad('Profil nicht gefunden.', 404);
+    return json(usagePayload(fresh, child));
+  }
+
+  if (path === '/usage/bonus' && method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    if (!body.childId) return bad('childId fehlt.');
+    const target = childById(db, body.childId);
+    if (!target) return bad('Profil nicht gefunden.', 404);
+    if (!canAccessChild(req, db, target.id)) return json({ error: 'Bitte zuerst anmelden.', code: 'locked' }, 401);
+
+    let alreadyUsed = false;
+    await store.update((d) => {
+      const child = childById(d, body.childId);
+      if (!child) return;
+      const u = usageFor(d, child.id);
+      if (Number(u.bonusMinutes) > 0) {
+        alreadyUsed = true;
+        return;
+      }
+      u.bonusMinutes = 5;
+    });
+    const fresh = await store.read();
+    const child = childById(fresh, body.childId);
+    if (!child) return bad('Profil nicht gefunden.', 404);
+    if (alreadyUsed) {
+      return json({ error: 'Du hast deine 5 Bonus-Minuten heute schon geholt.', code: 'bonus-used', ...usagePayload(fresh, child) }, 409);
+    }
     return json(usagePayload(fresh, child));
   }
 

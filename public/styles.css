@@ -123,8 +123,13 @@ h2 { font-size: 1.2rem; }
   height: 44px;
   width: 40px;
   margin-right: 4px;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: transform 0.14s ease;
   --watch-color: #2eb86e;
 }
+.header-watch:active { transform: scale(0.92); }
+.header-watch.can-bonus:hover { transform: scale(1.07); }
 .header-watch[hidden] { display: none; }
 .header-watch.is-warn { --watch-color: #f0932b; }
 .header-watch.is-crit {
