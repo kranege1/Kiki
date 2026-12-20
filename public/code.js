@@ -841,6 +841,10 @@ const handlers = {
     renderer3D.addItem({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
+  torus3D(x, y, z, R, r) {
+    renderer3D.addItem({ kind: 'torus', x, y, z, R, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
+    render();
+  },
   legend(value) {
     texts.push({ text: String(value), x: 0, y: 0, color: turtle.color, isLegend: true });
     render();

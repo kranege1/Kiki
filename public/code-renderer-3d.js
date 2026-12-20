@@ -491,6 +491,69 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             drawRing3D(x, y, z, r, 'yz', color, width, dashed, false);
           },
         });
+      } else if (it.kind === 'torus') {
+        const { x, y, z, R, r, color, width, dashed, filled } = it;
+        const uSegs = 28;
+        const vSegs = 16;
+        const lightDir = norm3([0.45, 0.65, 0.6]);
+        const grid = [];
+        for (let i = 0; i < uSegs; i += 1) {
+          const u = (i / uSegs) * Math.PI * 2;
+          const cu = Math.cos(u), su = Math.sin(u);
+          const row = [];
+          for (let j = 0; j < vSegs; j += 1) {
+            const v = (j / vSegs) * Math.PI * 2;
+            const cv = Math.cos(v), sv = Math.sin(v);
+            row.push([x + (R + r * cv) * cu, y + (R + r * cv) * su, z + r * sv]);
+          }
+          grid.push(row);
+        }
+        const frontGrid = [];
+        for (let i = 0; i < uSegs; i += 1) {
+          const um = ((i + 0.5) / uSegs) * Math.PI * 2;
+          const fRow = [];
+          for (let j = 0; j < vSegs; j += 1) {
+            const vm = ((j + 0.5) / vSegs) * Math.PI * 2;
+            const n = [Math.cos(vm) * Math.cos(um), Math.cos(vm) * Math.sin(um), Math.sin(vm)];
+            const front = dot3(n, toCam) > 1e-4;
+            fRow.push(front);
+            if (filled && front) {
+              const i2 = (i + 1) % uSegs;
+              const j2 = (j + 1) % vSegs;
+              const quad = [grid[i][j], grid[i2][j], grid[i2][j2], grid[i][j2]];
+              const brightness = Math.max(0, dot3(n, lightDir));
+              const alpha = 0.14 + brightness * 0.24;
+              ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, alpha) });
+            }
+          }
+          frontGrid.push(fRow);
+        }
+        // Draw each mesh edge once: solid if adjacent to a front-facing quad, dashed if hidden on back
+        for (let i = 0; i < uSegs; i += 1) {
+          const iPrev = (i + uSegs - 1) % uSegs;
+          const i2 = (i + 1) % uSegs;
+          for (let j = 0; j < vSegs; j += 1) {
+            const jPrev = (j + vSegs - 1) % vSegs;
+            const j2 = (j + 1) % vSegs;
+            const p0 = grid[i][j];
+            // v-direction edge (small tube ring)
+            const visV = frontGrid[i][j] || frontGrid[iPrev][j];
+            const pv = grid[i][j2];
+            ops.push({
+              layer: visV ? 2 : 0,
+              depth: (project3D(...p0).depth + project3D(...pv).depth) / 2,
+              draw: () => drawLine3D(...p0, ...pv, color, visV ? width : Math.max(0.55, width * 0.62), dashed || !visV, visV ? 1 : 0.4),
+            });
+            // u-direction edge (longitudinal ring)
+            const visU = frontGrid[i][j] || frontGrid[i][jPrev];
+            const pu = grid[i2][j];
+            ops.push({
+              layer: visU ? 2 : 0,
+              depth: (project3D(...p0).depth + project3D(...pu).depth) / 2,
+              draw: () => drawLine3D(...p0, ...pu, color, visU ? width : Math.max(0.55, width * 0.62), dashed || !visU, visU ? 1 : 0.4),
+            });
+          }
+        }
       }
     }
 

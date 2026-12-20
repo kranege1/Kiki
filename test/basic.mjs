@@ -39,6 +39,7 @@ function run(source, extra = {}) {
       cylinder3D: (...a) => turtleCalls.push(['cylinder3D', ...a]),
       sphere3D: (...a) => turtleCalls.push(['sphere3D', ...a]),
       pyramid3D: (...a) => turtleCalls.push(['pyramid3D', ...a]),
+      torus3D: (...a) => turtleCalls.push(['torus3D', ...a]),
       line3D: (...a) => turtleCalls.push(['line3D', ...a]),
       arrow3D: (...a) => turtleCalls.push(['arrow3D', ...a]),
       camera3D: (...a) => turtleCalls.push(['camera3D', ...a]),
@@ -362,6 +363,7 @@ assert.deepEqual(run('DRAWAXIS3D 5\nBOX3D 0, 0, 0, 2, 2, 2\nCONE3D 1, 1, 0, 1, 3
   ['arrow3D', 0, 0, 0, 1, 2, 3],
   ['camera3D', 45, 30],
 ]);
+assert.deepEqual(run('TORUS3D 0, 0, 0, 60, 20').turtleCalls, [['torus3D', 0, 0, 0, 60, 20]]);
 
 // output limit is generous and explains itself
 const many = run('FOR i = 1 TO 600\nPRINT i\nNEXT i');
