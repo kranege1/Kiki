@@ -10,6 +10,7 @@ import {
   listToLatex,
 } from '/math-editor-core.js';
 import { detectTopicShift } from '/topic-shift.js';
+import { openQuizFromText } from '/quiz-modal.js';
 
 const AVATARS = { fox: '🦊', owl: '🦉', cat: '🐱', rocket: '🚀', bear: '🐻', frog: '🐸' };
 const STORE_KEY = 'ks_child_id';
@@ -376,7 +377,10 @@ function attachMeta(bubble, text) {
   const pdfBtn = el('button', '', '📄 PDF');
   pdfBtn.title = 'Als PDF speichern / drucken';
   pdfBtn.onclick = () => exportBubbleToPdf(bubble, text);
-  meta.append(speak, copy, cardsBtn, pdfBtn);
+  const quizBtn = el('button', '', '🎯 Quiz');
+  quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
+  quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
+  meta.append(speak, copy, cardsBtn, pdfBtn, quizBtn);
   bubble.append(meta);
 }
 
