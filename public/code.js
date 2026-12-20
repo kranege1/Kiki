@@ -2196,6 +2196,11 @@ editor.addEventListener('keyup', (e) => {
 });
 
 editor.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runProgram();
+    return;
+  }
   if (!suggestEl.hidden && suggestions.length) {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -2387,6 +2392,122 @@ const endPanDrag = (e) => {
 };
 canvas.addEventListener('pointerup', endPanDrag);
 canvas.addEventListener('pointercancel', endPanDrag);
+
+// Live (x, y) coordinates badge accounting for object-fit: contain inside #turtle
+const canvasCoords = document.getElementById('canvasCoords');
+function clientToWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const canvasAr = W / H;
+  const rectAr = rect.width / rect.height;
+  let drawW = rect.width;
+  let drawH = rect.height;
+  let offsetX = 0;
+  let offsetY = 0;
+  if (rectAr > canvasAr) {
+    drawW = rect.height * canvasAr;
+    offsetX = (rect.width - drawW) / 2;
+  } else {
+    drawH = rect.width / canvasAr;
+    offsetY = (rect.height - drawH) / 2;
+  }
+  const rx = (clientX - rect.left - offsetX) / drawW;
+  const ry = (clientY - rect.top - offsetY) / drawH;
+  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return null;
+  const vw = getViewWorld();
+  return {
+    x: vw.xmin + rx * (vw.xmax - vw.xmin),
+    y: vw.ymax - ry * (vw.ymax - vw.ymin),
+  };
+}
+if (canvasCoords) {
+  canvas.addEventListener('pointermove', (e) => {
+    const pt = clientToWorld(e.clientX, e.clientY);
+    if (!pt) {
+      canvasCoords.hidden = true;
+      return;
+    }
+    const fmt = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
+    canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
+    canvasCoords.hidden = false;
+  });
+  canvas.addEventListener('pointerleave', () => {
+    canvasCoords.hidden = true;
+  });
+}
+
+// Auto-Fit button (⊡): zoom & pan so all drawn objects fit nicely inside the canvas
+const canvasFitBtn = document.getElementById('canvasFitBtn');
+if (canvasFitBtn) {
+  canvasFitBtn.addEventListener('click', () => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const include = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    };
+    for (const s of segments) {
+      include(s.x1, s.y1);
+      include(s.x2, s.y2);
+    }
+    for (const c of circles) {
+      const r = c.pxRadius ? 0 : Math.abs(c.r || 0);
+      include(c.x - r, c.y - r);
+      include(c.x + r, c.y + r);
+    }
+    for (const sh of shapes) {
+      if (sh.kind === 'rect') {
+        include(sh.x, sh.y);
+        include(sh.x + sh.w, sh.y + sh.h);
+      } else if (sh.kind === 'ellipse') {
+        include(sh.x - Math.abs(sh.rx), sh.y - Math.abs(sh.ry));
+        include(sh.x + Math.abs(sh.rx), sh.y + Math.abs(sh.ry));
+      } else if (sh.kind === 'triangle') {
+        include(sh.x1, sh.y1);
+        include(sh.x2, sh.y2);
+        include(sh.x3, sh.y3);
+      } else if (sh.kind === 'arc') {
+        include(sh.x - Math.abs(sh.r), sh.y - Math.abs(sh.r));
+        include(sh.x + Math.abs(sh.r), sh.y + Math.abs(sh.r));
+      }
+    }
+    for (const t of texts) {
+      if (!t.isLegend) include(t.x, t.y);
+    }
+    if (!Number.isFinite(minX)) {
+      viewZoom = 1;
+      viewPanX = 0;
+      viewPanY = 0;
+      updateZoomUI();
+      render();
+      return;
+    }
+    const baseW = Math.max(1e-6, world.xmax - world.xmin);
+    const baseH = Math.max(1e-6, world.ymax - world.ymin);
+    const objW = Math.max(baseW * 0.05, (maxX - minX) * 1.25);
+    const objH = Math.max(baseH * 0.05, (maxY - minY) * 1.25);
+    viewZoom = Math.max(0.25, Math.min(4, Math.min(baseW / objW, baseH / objH)));
+    viewPanX = (minX + maxX) / 2 - (world.xmin + world.xmax) / 2;
+    viewPanY = (minY + maxY) / 2 - (world.ymin + world.ymax) / 2;
+    updateZoomUI();
+    render();
+  });
+}
+
+// PNG export button (📷)
+const canvasSaveBtn = document.getElementById('canvasSaveBtn');
+if (canvasSaveBtn) {
+  canvasSaveBtn.addEventListener('click', () => {
+    try {
+      const link = document.createElement('a');
+      link.download = 'kiki-zeichnung.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch {}
+  });
+}
 
 // Draggable splitters (horizontal & vertical) persisted in localStorage
 const codeGrid = document.getElementById('codeGrid');
