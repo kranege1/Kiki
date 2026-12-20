@@ -877,7 +877,58 @@ function startListening() {
 
 /* -------------------------------- usage ------------------------------- */
 
+function updateHeaderStopwatch(usage) {
+  const wrap = $('#headerWatch');
+  if (!wrap) return;
+  if (!usage || !Number.isFinite(Number(usage.minutesLimit)) || usage.minutesLimit <= 0) {
+    wrap.hidden = true;
+    return;
+  }
+  const limit = Number(usage.minutesLimit);
+  const left = Math.max(0, Math.min(limit, Number(usage.minutesLeft) || 0));
+  const frac = left / limit;
+  const circum = 2 * Math.PI * 16.2; // ~101.79
+
+  wrap.hidden = false;
+  wrap.classList.toggle('is-crit', left <= 2 || frac < 0.15);
+  wrap.classList.toggle('is-warn', !(left <= 2 || frac < 0.15) && (left <= 5 || frac <= 0.4));
+  const tip = left === 0
+    ? 'Lernzeit für heute aufgebraucht'
+    : `Noch ${left} von ${limit} Minuten übrig`;
+  wrap.title = tip;
+  wrap.setAttribute('aria-label', tip);
+
+  const ring = $('#watchRing');
+  if (ring) ring.setAttribute('stroke-dashoffset', (circum * (1 - frac)).toFixed(2));
+
+  const hand = $('#watchHand');
+  if (hand) {
+    const deg = frac * 360;
+    hand.setAttribute('transform', `rotate(${deg.toFixed(1)} 22 26)`);
+  }
+
+  const wedge = $('#watchWedge');
+  if (wedge) {
+    const cx = 22, cy = 26, r = 15.2;
+    if (frac <= 0.001) {
+      wedge.setAttribute('d', '');
+    } else if (frac >= 0.999) {
+      wedge.setAttribute('d', `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`);
+    } else {
+      const ang = (frac * 2 * Math.PI) - Math.PI / 2;
+      const ex = cx + r * Math.cos(ang);
+      const ey = cy + r * Math.sin(ang);
+      const large = frac > 0.5 ? 1 : 0;
+      wedge.setAttribute('d', `M ${cx} ${cy} L ${cx} ${cy - r} A ${r} ${r} 0 ${large} 1 ${ex.toFixed(2)} ${ey.toFixed(2)} Z`);
+    }
+  }
+
+  const label = $('#watchLabel');
+  if (label) label.textContent = `${Math.round(left)}'`;
+}
+
 function renderUsage(usage) {
+  updateHeaderStopwatch(usage);
   const bar = $('#budget');
   if (!bar) return;
   if (!usage) {

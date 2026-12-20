@@ -20,6 +20,31 @@
       <strong id="childName">Hallo!</strong>
       <span class="status" id="statusLine"><i class="dot"></i> bereit</span>
     </div>
+    <div class="header-watch" id="headerWatch" hidden role="img" aria-label="Restzeit">
+      <svg viewBox="0 0 44 48" width="40" height="44" aria-hidden="true">
+        <!-- Stopwatch crown -->
+        <rect x="18" y="1" width="8" height="4" rx="1.8" class="watch-crown" />
+        <rect x="20.5" y="4.5" width="3" height="2.8" class="watch-crown" />
+        <!-- Outer bezel & dial -->
+        <circle cx="22" cy="26" r="19" class="watch-bezel" />
+        <circle cx="22" cy="26" r="16.2" class="watch-face" />
+        <!-- Remaining time pie wedge (updated by JS) -->
+        <path id="watchWedge" class="watch-wedge" d="" />
+        <!-- Progress ring -->
+        <circle cx="22" cy="26" r="16.2" class="watch-ring-bg" />
+        <circle cx="22" cy="26" r="16.2" id="watchRing" class="watch-ring" stroke-dasharray="101.79" stroke-dashoffset="0" transform="rotate(-90 22 26)" />
+        <!-- 12/3/6/9 dial ticks -->
+        <line x1="22" y1="11.2" x2="22" y2="14.2" class="watch-tick" />
+        <line x1="36.8" y1="26" x2="33.8" y2="26" class="watch-tick" />
+        <line x1="22" y1="40.8" x2="22" y2="37.8" class="watch-tick" />
+        <line x1="7.2" y1="26" x2="10.2" y2="26" class="watch-tick" />
+        <!-- Clock hand -->
+        <line x1="22" y1="26" x2="22" y2="13.5" id="watchHand" class="watch-hand" />
+        <circle cx="22" cy="26" r="2.2" class="watch-pivot" />
+        <!-- Tiny remaining minutes label -->
+        <text x="22" y="34.5" text-anchor="middle" id="watchLabel" class="watch-label"></text>
+      </svg>
+    </div>
     <div class="top-actions">
       <button class="icon-btn" id="chatsBtn" title="Meine Chats" aria-label="Meine Chats">☰</button>
       <a class="icon-btn" href="/lernkarten" title="Lernkarten" aria-label="Lernkarten">🗂️</a>
