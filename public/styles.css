@@ -266,6 +266,88 @@ h2 { font-size: 1.2rem; }
 }
 .quiz-btn.primary { background: #e8753e; color: #fff; border-color: #e8753e; }
 .quiz-err { color: #a12c22; font-weight: 600; margin-bottom: 12px; }
+
+/* In-page PDF / print preview overlay (iPadOS Safari reliable) */
+.kiki-print-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  overflow: auto;
+  background: #f5f0e8;
+  padding: 16px;
+}
+.kiki-print-bar {
+  max-width: 780px;
+  margin: 0 auto 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.kiki-print-bar button {
+  border: 1px solid #dfd6c9;
+  border-radius: 10px;
+  padding: 9px 15px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #fff;
+  color: #2c2a28;
+}
+.kiki-print-bar button.primary {
+  background: #e07a3d;
+  border-color: #e07a3d;
+  color: #fff;
+}
+.kiki-print-tip {
+  max-width: 780px;
+  margin: 0 auto 12px;
+  font-size: 0.8rem;
+  color: #6b635a;
+  text-align: right;
+}
+.kiki-print-sheet {
+  max-width: 780px;
+  margin: 0 auto 30px;
+  padding: 26px 30px;
+  background: #fff;
+  color: #222;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  font-size: 11.5pt;
+  line-height: 1.55;
+}
+.kiki-print-sheet .doc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 2px solid #e07a3d;
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+  font-size: 9.5pt;
+  color: #666;
+}
+.kiki-print-sheet h1, .kiki-print-sheet h2, .kiki-print-sheet h3 {
+  color: #1f1d1b;
+  margin: 14px 0 6px;
+  page-break-after: avoid;
+}
+.kiki-print-sheet table { border-collapse: collapse; width: 100%; margin: 10px 0; page-break-inside: avoid; }
+.kiki-print-sheet th, .kiki-print-sheet td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
+.kiki-print-sheet th { background: #f7f2eb; }
+.kiki-print-sheet pre, .kiki-print-sheet code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f6f4f0; border-radius: 6px; }
+.kiki-print-sheet pre { padding: 10px; overflow-wrap: break-word; white-space: pre-wrap; page-break-inside: avoid; }
+.kiki-print-sheet code { padding: 1px 4px; }
+.kiki-print-sheet blockquote { border-left: 3px solid #e07a3d; margin: 8px 0; padding: 4px 12px; color: #444; background: #fffaf3; }
+
+@media print {
+  @page { margin: 16mm; }
+  body.is-printing-sheet > *:not(#kikiPrintOverlay) { display: none !important; }
+  body.is-printing-sheet { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  .kiki-print-overlay { position: static !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
+  .kiki-print-bar, .kiki-print-tip { display: none !important; }
+  .kiki-print-sheet { max-width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+}
 .msg .avatar {
   width: 30px; height: 30px; border-radius: 50%; background: var(--surface);
   display: grid; place-items: center; font-size: 16px; box-shadow: var(--shadow-sm); flex: none;

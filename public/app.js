@@ -417,74 +417,56 @@ function exportBubbleToPdf(bubble, rawText) {
   tmp.innerHTML = bodyHtml;
   const firstHeading = tmp.querySelector('h1, h2, h3')?.textContent?.trim();
   const title = firstHeading || (pdfMd.split('\n')[0] || 'Kiki Lernblatt').replace(/^#+\s*/, '').slice(0, 60);
-  const katexLink = document.querySelector('link[href*="katex"]')?.outerHTML || '';
-  const html = `<!doctype html>
-<html lang="de">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(title)}</title>
-${katexLink}
-<style>
-  @page { margin: 18mm; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #222; line-height: 1.55; font-size: 11.5pt; max-width: 780px; margin: 0 auto; padding: 18px 22px; }
-  .print-bar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #ddd; }
-  .print-bar button { border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #e07a3d; color: #fff; }
-  .print-bar button.sec { background: #f2ebe1; color: #333; }
-  @media print { .print-bar { display: none !important; } body { max-width: 100%; padding: 0; } }
-  .doc-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #e07a3d; padding-bottom: 6px; margin-bottom: 14px; font-size: 9.5pt; color: #666; }
-  h1, h2, h3 { color: #1f1d1b; margin: 14px 0 6px; page-break-after: avoid; }
-  table { border-collapse: collapse; width: 100%; margin: 10px 0; page-break-inside: avoid; }
-  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
-  th { background: #f7f2eb; }
-  pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f6f4f0; border-radius: 6px; }
-  pre { padding: 10px; overflow-wrap: break-word; white-space: pre-wrap; page-break-inside: avoid; }
-  code { padding: 1px 4px; }
-  blockquote { border-left: 3px solid #e07a3d; margin: 8px 0; padding: 4px 12px; color: #444; background: #fffaf3; }
-</style>
-</head>
-<body>
-  <div class="print-bar">
-    <button type="button" id="pdfPrintBtn">📄 Als PDF speichern / drucken</button>
-    <button type="button" class="sec" id="pdfCloseBtn">Schließen</button>
-  </div>
-  <div class="doc-head"><span>🦊 Kiki – Lernblatt</span><span>${new Date().toLocaleDateString('de-AT')}</span></div>
-  ${bodyHtml}
-</body>
-</html>`;
 
-  // Open synchronously inside the click handler so Safari / iPadOS / Chrome keep user activation
-  const win = window.open('', '_blank');
-  if (win && win.document) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    const printBtn = win.document.getElementById('pdfPrintBtn');
-    const closeBtn = win.document.getElementById('pdfCloseBtn');
-    if (printBtn) {
-      printBtn.addEventListener('click', () => {
-        win.focus();
-        win.print();
-      });
-    }
-    if (closeBtn) {
-      closeBtn.addEventListener('click', () => win.close());
-    }
-    win.focus();
-    return;
-  }
+  // Remove any previous preview overlay
+  document.getElementById('kikiPrintOverlay')?.remove();
+  const prevTitle = document.title;
 
-  // Fallback if popup blocker prevented window.open: print via Blob download/iframe
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
-  document.body.append(frame);
-  const doc = frame.contentDocument || frame.contentWindow.document;
-  doc.open();
-  doc.write(html);
-  doc.close();
-  frame.contentWindow.focus();
-  frame.contentWindow.print();
-  setTimeout(() => frame.remove(), 60000);
+  const overlay = document.createElement('div');
+  overlay.id = 'kikiPrintOverlay';
+  overlay.className = 'kiki-print-overlay';
+
+  const bar = document.createElement('div');
+  bar.className = 'kiki-print-bar';
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.className = 'primary';
+  printBtn.textContent = '🖨 Drucken / Als PDF speichern';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '✕ Zurück zum Chat';
+  bar.append(printBtn, closeBtn);
+
+  const tip = document.createElement('p');
+  tip.className = 'kiki-print-tip';
+  tip.textContent = 'iPad-Tipp: Im Druckdialog mit zwei Fingern in die Vorschau zoomen → Teilen → „In Dateien sichern“.';
+
+  const sheet = document.createElement('article');
+  sheet.id = 'kikiPrintSheet';
+  sheet.className = 'kiki-print-sheet';
+  sheet.innerHTML = `<div class="doc-head"><span>🦊 Kiki – Lernblatt</span><span>${new Date().toLocaleDateString('de-AT')}</span></div>${bodyHtml}`;
+
+  overlay.append(bar, tip, sheet);
+  document.body.append(overlay);
+  document.body.classList.add('is-printing-sheet');
+  document.title = title;
+
+  const close = () => {
+    overlay.remove();
+    document.body.classList.remove('is-printing-sheet');
+    document.title = prevTitle;
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
+
+  closeBtn.addEventListener('click', close);
+  printBtn.addEventListener('click', () => {
+    // Main-window window.print() works reliably on iPadOS Safari & Home-Screen PWAs
+    window.print();
+  });
 }
 
 function setBusy(busy) {
