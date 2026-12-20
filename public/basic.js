@@ -48,6 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
 ]);
 
 const TURTLE_WORDS = new Set([
@@ -90,7 +91,7 @@ const BUILTIN_NAMES = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX',
 ]);
 
 function coerce(value, type, line) {
@@ -372,6 +373,7 @@ class Parser {
       }
       if (KEYWORDS.has(name)) this.fail(`„${name}" passt hier nicht.`);
       if (name === 'TIMER') return this.callFunction('TIMER', []);
+      if (name === 'PI') return Math.PI;
       if (BUILTIN_NAMES.has(name)) {
         this.fail(`„${name}" braucht Klammern, z. B. ${name}(10).`);
       }
@@ -454,6 +456,12 @@ class Parser {
         return ' '.repeat(Math.max(0, Math.min(2000, Math.round(n(0)))));
       case 'TIMER':
         return this.timer ? this.timer() : (Date.now() - currentRunStartedAt) / 1000;
+      case 'PI':
+        return Math.PI;
+      case 'MIN':
+        return Math.min(n(0), n(1));
+      case 'MAX':
+        return Math.max(n(0), n(1));
       default:
         if (this.callUser) return this.callUser(name, args);
         this.fail(`Die Funktion „${name}" kenne ich nicht.`);
@@ -763,7 +771,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'PI' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }
@@ -841,6 +849,16 @@ export function validateBasic(source) {
     }
     if (word === 'LEGEND' && !rest.length) {
       add(index, 'LEGEND braucht einen Text, z. B. LEGEND "r = Radius".');
+    }
+    if (word === 'BGCOLOR' && !rest.length) {
+      add(index, 'Nach BGCOLOR fehlt eine Farbe, z. B. BGCOLOR "schwarz".');
+    }
+    if (word === 'ARROW' && commaCount !== 3) {
+      add(index, 'ARROW braucht x1, y1, x2, y2.');
+    }
+    if (word === 'PAUSE' || word === 'WAIT') {
+      if (!rest.length) add(index, `${word} braucht Millisekunden, z. B. ${word} 50.`);
+      else if (commaCount > 0) add(index, `${word} nimmt nur eine Zahl.`);
     }
     if (word === 'BEEP' && tokens.length > 1) {
       add(index, 'BEEP braucht keine Angaben.');
@@ -925,7 +943,7 @@ export function runBasic(source, options = {}) {
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, subs, defStart } = compile(parsed.entries);
 
-  const state = { steps: 0, outputCount: 0, depth: 0 };
+  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0 };
 
   const print = (text, newline = true) => {
     state.outputCount++;
@@ -1481,6 +1499,34 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
+    if (word === 'BGCOLOR') {
+      const value = evaluateAll(unwrapArgs(tokens.slice(1)), line, frame, 'Nach BGCOLOR fehlt eine Farbe.');
+      if (turtle.bgColor) turtle.bgColor(String(value));
+      return {};
+    }
+
+    if (word === 'ARROW') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const nums = [asNum(p.expression(), line)];
+      for (let i = 0; i < 3; i += 1) {
+        if (!p.isOp(',')) p.fail('ARROW braucht x1, y1, x2, y2.');
+        p.next();
+        nums.push(asNum(p.expression(), line));
+      }
+      if (!p.atEnd()) p.fail('ARROW braucht x1, y1, x2, y2.');
+      if (turtle.arrow) turtle.arrow(...nums);
+      return {};
+    }
+
+    if (word === 'PAUSE' || word === 'WAIT') {
+      const ms = asNum(evaluateAll(unwrapArgs(tokens.slice(1)), line, frame, `${word} braucht eine Zahl in Millisekunden.`), line);
+      state.pendingPauseMs = Math.max(0, Math.min(5000, ms));
+      if (turtle.pause) turtle.pause(state.pendingPauseMs);
+      return {};
+    }
+
     if (word === 'BEEP') {
       if (turtle.beep) turtle.beep();
       return {};
@@ -1842,12 +1888,15 @@ export function runBasic(source, options = {}) {
     const snapshot = () => {
       const value = done ? null : next.value;
       const current = value ? value.frame : frame;
+      const pauseMs = state.pendingPauseMs || 0;
+      state.pendingPauseMs = 0;
       return {
         done,
         error: failure,
         line: value ? value.sourceLine : null,
         pc: value ? value.pc : null,
         steps: state.steps,
+        pauseMs,
         variables: describeVariables(current),
       };
     };

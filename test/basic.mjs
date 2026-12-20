@@ -30,6 +30,9 @@ function run(source, extra = {}) {
       drawAxis: (xmin, xmax, ymin, ymax) => turtleCalls.push(['drawAxis', xmin, xmax, ymin, ymax]),
       legend: (v) => turtleCalls.push(['legend', v]),
       setDashed: (v) => turtleCalls.push(['dashed', v]),
+      bgColor: (c) => turtleCalls.push(['bgColor', c]),
+      arrow: (x1, y1, x2, y2) => turtleCalls.push(['arrow', x1, y1, x2, y2]),
+      pause: (ms) => turtleCalls.push(['pause', ms]),
       beep: () => turtleCalls.push(['beep']),
       clear: () => turtleCalls.push(['clear']),
     },
@@ -332,6 +335,12 @@ assert.deepEqual(run('DRAWAXIS 5, 4').turtleCalls, [['drawAxis', -5, 5, -4, 4]])
 assert.deepEqual(run('DRAWAXIS -2, 3, -1, 4').turtleCalls, [['drawAxis', -2, 3, -1, 4]]);
 assert.deepEqual(run('LEGEND "r = Radius"').turtleCalls, [['legend', 'r = Radius']]);
 assert.deepEqual(run('DASHED\nSOLID').turtleCalls, [['dashed', true], ['dashed', false]]);
+assert.deepEqual(run('BGCOLOR "schwarz"\nARROW 0, 0, 10, 20\nPAUSE 50').turtleCalls, [
+  ['bgColor', 'schwarz'],
+  ['arrow', 0, 0, 10, 20],
+  ['pause', 50],
+]);
+assert.deepEqual(run('PRINT ROUND(PI * 100); " "; MIN(3, 9); " "; MAX(3, 9)').lines, ['314 3 9']);
 
 // output limit is generous and explains itself
 const many = run('FOR i = 1 TO 600\nPRINT i\nNEXT i');

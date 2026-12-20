@@ -40,7 +40,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
 - Rechnen: + - * / ^ ( )   Text verbinden: &   Vergleiche: = <> < > <= >=   Logik: AND OR NOT MOD
 - Eingebaute Funktionen, immer MIT Klammern:
   Mathe: ABS(x), INT(x), ROUND(x), SQR(x), SIN(grad), COS(grad), TAN(grad),
-         ATN(x), EXP(x), LOG(x), SGN(x), FIX(x), RND(n)
+         ATN(x), EXP(x), LOG(x), SGN(x), FIX(x), MIN(a, b), MAX(a, b), RND(n), PI (ohne Klammern)
   Text:  LEN(t), UCASE(t), LCASE(t), TRIM(t), LEFT(t, n), RIGHT(t, n), MID(t, start[, len]),
          INSTR(t, suche), REPLACE(t, alt, neu), SPACE(n), VAL(t), STR(zahl), CHR(zahl), ASC(t)
   Farbe: RGB(r, g, b)   Zeit: TIMER (Sekunden seit Start, ohne Klammern)
@@ -61,6 +61,9 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   DRAWAXIS xmin, xmax, ymin, ymax   (Koordinatenbereich + Achsen mit Skalierung)
   LEGEND "Text" (Legenden-Zeile fest oben links auf der Fläche)
   DASHED / SOLID (gestrichelte Linien ein / aus)
+  BGCOLOR "schwarz" (Hintergrundfarbe der Zeichenfläche)
+  ARROW x1, y1, x2, y2 (Pfeil zeichnen)
+  PAUSE 50      (kurz warten in Millisekunden, für Animationen)
   BEEP          (kurzer Ton)
   COLOR "rot"   (Farben: rot, orange, gelb, gruen, blau, lila, braun, schwarz, weiss)
   COLOR RGB(0, 0, 255)   (beliebige Farbe, Werte 0–255)
@@ -68,7 +71,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   CIRCLE x, y, r (Kreis an der Position x, y)
 - Eingabe: INPUT "Frage"; name   (öffnet einen Eingabedialog; sparsam einsetzen)
 - Befehle dürfen auch mit Klammern geschrieben werden: FD(50), COLOR("rot"), CIRCLE(0, 0, 50).
-- Verboten: INPUT, WHILE, erfundene Befehle, RND ohne Klammern.`;
+- Verboten: erfundene Befehle, RND ohne Klammern.`;
 
 export function buildEditPrompt(code, instruction, { fresh = false } = {}) {
   const parts = [
@@ -119,7 +122,7 @@ export function hasLineNumbers(code) {
 }
 
 const CODE_START =
-  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|LEGEND\b|DASHED\b|SOLID\b|BEEP\b)/i;
+  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|LEGEND\b|DASHED\b|SOLID\b|BGCOLOR\b|ARROW\b|PAUSE\b|WAIT\b|BEEP\b)/i;
 
 const CODE_ASSIGN = /^\s*[A-Za-zÄÖÜäöüß_]\w*\s*(\([^)]*\))?\s*=/;
 

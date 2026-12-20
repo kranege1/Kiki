@@ -81,13 +81,14 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
 const BUILTINS = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX',
 ]);
 
 const DESCRIPTIONS = {
@@ -161,6 +162,13 @@ const DESCRIPTIONS = {
   LEGEND: 'Legenden-Zeile oben links: LEGEND "r = Radius"',
   DASHED: 'ab jetzt gestrichelte Linien zeichnen',
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
+  BGCOLOR: 'Hintergrundfarbe ändern: BGCOLOR "schwarz"',
+  ARROW: 'Pfeil zeichnen: ARROW x1, y1, x2, y2',
+  PAUSE: 'kurz warten (Animation): PAUSE 50',
+  WAIT: 'kurz warten (Animation): WAIT 50',
+  PI: 'Kreiszahl Pi (3,14159…)',
+  MIN: 'kleinere von zwei Zahlen: MIN(a, b)',
+  MAX: 'größere von zwei Zahlen: MAX(a, b)',
   BEEP: 'kurzer Ton',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
@@ -377,11 +385,12 @@ function setupCanvas() {
 
 let viewZoom = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+let bgColor = '#fffdf9';
 
 function render() {
   const vw = getViewWorld();
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#fffdf9';
+  ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
 
   if (vw.showAxes) {
@@ -410,13 +419,30 @@ function render() {
 
   ctx.lineCap = 'round';
   for (const s of segments) {
+    const cx1 = toCanvasX(s.x1, vw);
+    const cy1 = toCanvasY(s.y1, vw);
+    const cx2 = toCanvasX(s.x2, vw);
+    const cy2 = toCanvasY(s.y2, vw);
+    const lw = Math.max(0.5, (s.width || 3) * viewZoom);
     ctx.strokeStyle = s.color;
-    ctx.lineWidth = Math.max(0.5, (s.width || 3) * viewZoom);
+    ctx.lineWidth = lw;
     ctx.setLineDash(s.dashed ? [8, 6] : []);
     ctx.beginPath();
-    ctx.moveTo(toCanvasX(s.x1, vw), toCanvasY(s.y1, vw));
-    ctx.lineTo(toCanvasX(s.x2, vw), toCanvasY(s.y2, vw));
+    ctx.moveTo(cx1, cy1);
+    ctx.lineTo(cx2, cy2);
     ctx.stroke();
+    if (s.arrow) {
+      const ang = Math.atan2(cy2 - cy1, cx2 - cx1);
+      const head = Math.max(9, lw * 3.2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.moveTo(cx2, cy2);
+      ctx.lineTo(cx2 - head * Math.cos(ang - Math.PI / 6), cy2 - head * Math.sin(ang - Math.PI / 6));
+      ctx.lineTo(cx2 - head * Math.cos(ang + Math.PI / 6), cy2 - head * Math.sin(ang + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   for (const c of circles) {
     ctx.beginPath();
@@ -544,6 +570,7 @@ function render() {
 }
 
 function resetScene() {
+  bgColor = '#fffdf9';
   world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
   segments = [];
@@ -710,6 +737,24 @@ const handlers = {
     turtle.visible = true;
     render();
   },
+  bgColor(name) {
+    const key = String(name || '').toLowerCase();
+    bgColor = key.startsWith('#') ? key : COLORS[key] || '#fffdf9';
+    render();
+  },
+  arrow(x1, y1, x2, y2) {
+    segments.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      color: turtle.color,
+      width: turtle.width,
+      dashed: turtle.dashed,
+      arrow: true,
+    });
+    render();
+  },
   drawAxis(xmin, xmax, ymin, ymax) {
     world = { xmin, xmax, ymin, ymax, showAxes: true };
     turtle.wx = 0;
@@ -778,14 +823,29 @@ SUB stern()
   NEXT S
 END SUB
 
-COLOR "orange"
+HOME
+COLOR "lila"
 CALL stern()
-RT 60
 PU
-FD 70
+FD 110
 PD
-COLOR "gruen"
+COLOR "orange"
 CALL stern()`,
+  parabel: `REM Parabel im Koordinatensystem
+CLS
+HT
+DRAWAXIS -4, 4, -2, 8
+COLOR "blau"
+PENWIDTH 2
+FOR x = -3 TO 3 STEP 0.2
+  y = x * x - 1
+  IF x = -3 THEN PU ELSE PD
+  SETXY x, y
+NEXT x
+COLOR "rot"
+DASHED
+ARROW 0, 0, 2, 3
+LEGEND "f(x) = x^2 - 1"`,
 };
 
 /* ------------------------------ editor ------------------------------ */
@@ -1357,7 +1417,11 @@ function setStatus(text, error = false) {
   statusEl.classList.toggle('err', error);
 }
 
-function runProgram() {
+let asyncRunToken = 0;
+
+async function runProgram() {
+  asyncRunToken += 1;
+  const myToken = asyncRunToken;
   stopDebug(true);
   hideSuggestions();
   runValidation();
@@ -1369,8 +1433,24 @@ function runProgram() {
   output.textContent = '';
   resetScene();
   const started = performance.now();
+  const hasPause = /\b(PAUSE|WAIT)\b/i.test(editor.value);
   try {
-    runBasic(editor.value, {
+    if (!hasPause) {
+      runBasic(editor.value, {
+        onPrint: appendOutput,
+        onClear: () => {
+          output.textContent = '';
+        },
+        turtle: handlers,
+        ask: (message) => window.prompt(message, ''),
+        maxSteps: 200000,
+        maxOutput: 20000,
+      });
+      setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+      return;
+    }
+
+    const res = runBasic(editor.value, {
       onPrint: appendOutput,
       onClear: () => {
         output.textContent = '';
@@ -1379,8 +1459,25 @@ function runProgram() {
       ask: (message) => window.prompt(message, ''),
       maxSteps: 200000,
       maxOutput: 20000,
+      debug: true,
     });
-    setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+    const session = res.debug;
+    setStatus('Läuft…');
+    while (myToken === asyncRunToken) {
+      let burst = 0;
+      let snap = session.snapshot();
+      while (!snap.done && !snap.error && !snap.pauseMs && burst < 400) {
+        snap = session.step();
+        burst += 1;
+      }
+      if (snap.error) throw snap.error;
+      if (snap.done) {
+        setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+        break;
+      }
+      await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
+    }
+    if (myToken !== asyncRunToken) session.stop();
   } catch (err) {
     if (err instanceof BasicError) {
       setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
