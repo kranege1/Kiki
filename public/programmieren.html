@@ -150,45 +150,86 @@
 
   <section class="card doc" style="margin-top:26px">
     <h2>Die wichtigsten Befehle</h2>
-    <div class="cmd-grid">
-      <code>PRINT …</code><span>etwas ausgeben</span>
-      <code>LET A = 5</code><span>Variable setzen</span>
-      <code>DIM A AS INTEGER</code><span>Variable mit Typ</span>
-      <code>DIM a(3)</code><span>Feld mit Plätzen 0–3</span>
-      <code>IF A &gt; 3 THEN</code><span>Bedingung (Block bis END IF)</span>
-      <code>ELSE / END IF</code><span>sonst / Block beenden</span>
-      <code>FOR I = 1 TO 5</code><span>Schleife starten</span>
-      <code>NEXT I</code><span>Schleife wiederholen</span>
-      <code>SUB name(a)</code><span>Unterprogramm</span>
-      <code>CALL name(1)</code><span>Unterprogramm aufrufen</span>
-      <code>FUNCTION f(n)</code><span>Funktion mit RETURN</span>
-      <code>HOME</code><span>Zeichner in die Mitte</span>
-      <code>FD 50</code><span>50 Schritte vorwärts</span>
-      <code>RT 90</code><span>90° nach rechts</span>
-      <code>LT 45</code><span>45° nach links</span>
-      <code>PU / PD</code><span>Stift hoch / runter</span>
-      <code>COLOR "rot"</code><span>Farbe wählen</span>
-      <code>SETXY 10, 20</code><span>Position setzen (zeichnet mit PD)</span>
-      <code>CIRCLE 30</code><span>Kreis zeichnen</span>
-      <code>PENWIDTH 6</code><span>dicke Linien</span>
-      <code>FILL / NOFILL</code><span>Formen füllen / Umriss</span>
-      <code>TEXT "Hallo", 0, 40</code><span>Text schreiben</span>
-      <code>WHILE … WEND</code><span>Schleife mit Bedingung</span>
-      <code>CONST PI = 3.14</code><span>Konstante</span>
-      <code>PSET / LINE</code><span>Punkt / Linie</span>
-      <code>RECT x, y, b, h</code><span>Rechteck zeichnen</span>
-      <code>ELLIPSE x, y, rx, ry</code><span>Ellipse zeichnen</span>
-      <code>TRIANGLE x1,y1,…</code><span>Dreieck zeichnen</span>
-      <code>ARC x, y, r, s, e</code><span>Kreisbogen zeichnen</span>
-      <code>HT / ST</code><span>Schildkröte aus/ein</span>
-      <code>DRAWAXIS x1,x2,y1,y2</code><span>Achsen &amp; Skalierung</span>
-      <code>LEGEND "Text"</code><span>Legende fest oben links</span>
-      <code>DASHED / SOLID</code><span>gestrichelte / volle Linien</span>
-      <code>BGCOLOR "schwarz"</code><span>Hintergrundfarbe setzen</span>
-      <code>ARROW x1,y1,x2,y2</code><span>Pfeil zeichnen</span>
-      <code>PAUSE 50</code><span>kurz warten (Animation)</span>
-      <code>PI / MIN / MAX</code><span>Pi, Minimum, Maximum</span>
-      <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
+    <div class="cmd-groups">
+      <div class="cmd-group">
+        <h3>💬 Ein-, Ausgabe &amp; Variablen</h3>
+        <div class="cmd-grid">
+          <code>PRINT …</code><span>etwas ausgeben</span>
+          <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
+          <code>LET A = 5</code><span>Variable setzen</span>
+          <code>CONST X = 3.14</code><span>Konstante festlegen</span>
+          <code>DIM A AS INTEGER</code><span>Variable mit Typ</span>
+          <code>DIM a(3)</code><span>Feld mit Plätzen 0–3</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>🔀 Bedingungen &amp; Schleifen</h3>
+        <div class="cmd-grid">
+          <code>IF A &gt; 3 THEN</code><span>Bedingung (Block bis END IF)</span>
+          <code>ELSE / END IF</code><span>sonst / Block beenden</span>
+          <code>FOR I = 1 TO 5</code><span>Schleife starten</span>
+          <code>NEXT I</code><span>Schleife wiederholen</span>
+          <code>WHILE … WEND</code><span>Schleife mit Bedingung</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>🧩 Unterprogramme &amp; Funktionen</h3>
+        <div class="cmd-grid">
+          <code>SUB name(a)</code><span>Unterprogramm</span>
+          <code>CALL name(1)</code><span>Unterprogramm aufrufen</span>
+          <code>FUNCTION f(n)</code><span>Funktion mit RETURN</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>🐢 Schildkröte (Turtle-Grafik)</h3>
+        <div class="cmd-grid">
+          <code>HOME</code><span>Zeichner in die Mitte</span>
+          <code>FD 50</code><span>50 Schritte vorwärts</span>
+          <code>RT 90</code><span>90° nach rechts</span>
+          <code>LT 45</code><span>45° nach links</span>
+          <code>PU / PD</code><span>Stift hoch / runter</span>
+          <code>SETXY 10, 20</code><span>Position setzen (zeichnet mit PD)</span>
+          <code>HT / ST</code><span>Schildkröte aus/ein</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>🎨 Klassisch malen (ohne Turtle)</h3>
+        <div class="cmd-grid">
+          <code>PSET / LINE</code><span>Punkt / Linie</span>
+          <code>ARROW x1,y1,x2,y2</code><span>Pfeil zeichnen</span>
+          <code>RECT x, y, b, h</code><span>Rechteck zeichnen</span>
+          <code>CIRCLE 30</code><span>Kreis zeichnen</span>
+          <code>ELLIPSE x, y, rx, ry</code><span>Ellipse zeichnen</span>
+          <code>TRIANGLE x1,y1,…</code><span>Dreieck zeichnen</span>
+          <code>ARC x, y, r, s, e</code><span>Kreisbogen zeichnen</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>📐 Achsen, Text &amp; Stil</h3>
+        <div class="cmd-grid">
+          <code>DRAWAXIS x1,x2,y1,y2</code><span>Achsen &amp; Skalierung</span>
+          <code>TEXT "Hallo", 0, 40</code><span>Text schreiben</span>
+          <code>LEGEND "Text"</code><span>Legende fest oben links</span>
+          <code>COLOR "rot"</code><span>Stiftfarbe wählen</span>
+          <code>BGCOLOR "schwarz"</code><span>Hintergrundfarbe setzen</span>
+          <code>PENWIDTH 6</code><span>dicke Linien</span>
+          <code>FILL / NOFILL</code><span>Formen füllen / Umriss</span>
+          <code>DASHED / SOLID</code><span>gestrichelte / volle Linien</span>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <h3>🔢 Mathe &amp; Animation</h3>
+        <div class="cmd-grid">
+          <code>PI / MIN / MAX</code><span>Pi, Minimum, Maximum</span>
+          <code>PAUSE 50</code><span>kurz warten (Animation)</span>
+        </div>
+      </div>
     </div>
   </section>
 </main>

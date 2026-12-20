@@ -1116,7 +1116,9 @@ h2 { font-size: 1.2rem; }
   max-height: 320px;
 }
 .examples { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
-.cmd-grid { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; font-size: 0.95rem; }
+.cmd-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 24px; margin-top: 12px; }
+.cmd-group h3 { margin: 0 0 10px; font-size: 0.98rem; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.cmd-grid { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: 0.92rem; }
 .cmd-grid code { background: var(--bg-2); padding: 2px 7px; border-radius: 6px; justify-self: start; }
 
 .code-open {
