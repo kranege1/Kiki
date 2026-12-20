@@ -1500,9 +1500,15 @@ export function runBasic(source, options = {}) {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      const value = p.expression();
-      if (!p.atEnd()) p.fail('LEGEND braucht genau einen Text, z. B. LEGEND "r = Radius".');
-      if (turtle.legend) turtle.legend(String(value));
+      const values = [String(p.expression())];
+      while (p.isOp(',')) {
+        p.next();
+        values.push(String(p.expression()));
+      }
+      if (!p.atEnd()) p.fail('LEGEND braucht einen oder mehrere Texte, z. B. LEGEND "r = Radius".');
+      if (turtle.legend) {
+        for (const v of values) turtle.legend(v);
+      }
       return {};
     }
 

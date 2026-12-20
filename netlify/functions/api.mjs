@@ -334,18 +334,19 @@ async function handleChat(req) {
       try {
         const isDrawRequest =
           !body.rawPrompt &&
-          /(zeichne|mal(?:e|en|st)?\b|skizzier|turtle|kegel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur)/i.test(message);
+          /(zeichne|mal(?:e|en|st)?\b|skizzier|turtle|kegel|torus|quader|kugel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur)/i.test(message);
         const drawHint = isDrawRequest
           ? '\n\nZusatz-Hinweis (Zeichnen im Programmierer):\n' +
-            'Wenn das Kind etwas zeichnen möchte (z. B. Kegel, Figur, Geometrie), schlage vor, es im Programmierer mit Kikis BASIC/Turtle-Befehlen zu malen, und gib einen fertigen ```basic```-Codeblock aus (das Kind hat direkt darunter den Knopf „▶ Im Programmierer öffnen“).\n' +
-            'Erlaubte Grafik-Befehle (KEINE Zeilennummern, Winkel bei SIN/COS in Grad!):\n' +
+            'Wenn das Kind etwas zeichnen möchte (z. B. Kegel, Torus, Figur, Geometrie), schlage vor, es im Programmierer mit Kikis BASIC/Turtle-Befehlen zu malen, und gib einen VOLLSTÄNDIGEN, LAUFFÄHIGEN ```basic```-Codeblock aus (das Kind hat direkt darunter den Knopf „▶ Im Programmierer öffnen“).\n' +
+            'Erlaubte Grafik-Befehle (KEINE Zeilennummern, Kommentare mit REM, Winkel bei SIN/COS in Grad!):\n' +
             '- CLS, HOME, PENWIDTH n, COLOR "rot"|"blau"|"gruen"|"schwarz"|"orange"\n' +
             '- SETXY x, y (0,0 = Mitte, x nach rechts, y nach oben; zeichnet wenn PD aktiv ist, springt wenn PU aktiv ist), PU, PD, FD n, BK n, RT grad, LT grad\n' +
             '- Direkt-Grafik ohne Turtle: LINE x1, y1, x2, y2 | RECT x, y, b, h | ELLIPSE x, y, rx, ry | TRIANGLE x1, y1, x2, y2, x3, y3 | ARC x, y, r, startGrad, endGrad | CIRCLE x, y, r | PSET x, y | FILL / NOFILL | DASHED / SOLID (gestrichelt / durchgezogen) | HT (Turtle ausblenden) | DRAWAXIS xmin, xmax, ymin, ymax (Koordinatensystem mit Achsen & Skalierung)\n' +
             '- 3D-Modus (mit Maus drehbar!): DRAWAXIS3D [bereich] | BOX3D x,y,z,dx,dy,dz | CONE3D x,y,z,r,h | CYLINDER3D x,y,z,r,h | SPHERE3D x,y,z,r | PYRAMID3D x,y,z,b,h | LINE3D x1,y1,z1,x2,y2,z2 | ARROW3D x1,y1,z1,x2,y2,z2 | POINT3D x,y,z | TEXT3D "r",x,y,z | CAMERA yaw,pitch\n' +
-            '- TEXT "r", x, y (für kurze Kürzel direkt an der Figur) | LEGEND "r = Radius" (Legende fest oben links)\n' +
-            '- Schleifen: FOR a = 0 TO 360 STEP 10 ... NEXT a (z. B. für Ellipsen mit COS(a) und SIN(a))\n' +
-            'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur mit Hilfslinien sauber ein. Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT, und nutze LEGEND "..." für die Erklärungen (bleibt automatisch fest oben links)!'
+            '- WICHTIG für 3D-Beschriftungen: im 3D-Modus IMMER `TEXT3D "r", x, y, z` verwenden (NIEMALS 2D-`TEXT` mit 3 Koordinaten!).\n' +
+            '- TEXT "r", x, y (NUR 2D! für kurze Kürzel direkt an der Figur) | LEGEND "r = Radius" (Legende fest oben links; bei mehreren Zeilen je ein LEGEND oder mit Komma trennen)\n' +
+            '- Schleifen: FOR a = 0 TO 360 STEP 10 ... NEXT a (z. B. für Ellipsen mit COS(a) und SIN(a); bei einem 3D-Torus ein sauberes Gitter mit verschachtelten FOR-Schleifen und LINE3D zeichnen!).\n' +
+            'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur vollständig mit Hilfslinien (z. B. für R und r). Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT (2D) bzw. TEXT3D (3D), und nutze LEGEND "..." für die Erklärungen!'
           : '';
         const isPdfRequest =
           !body.rawPrompt &&

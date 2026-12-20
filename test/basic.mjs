@@ -345,6 +345,7 @@ assert.deepEqual(run('DRAWAXIS').turtleCalls, [['drawAxis', -10, 10, -10, 10]]);
 assert.deepEqual(run('DRAWAXIS 5, 4').turtleCalls, [['drawAxis', -5, 5, -4, 4]]);
 assert.deepEqual(run('DRAWAXIS -2, 3, -1, 4').turtleCalls, [['drawAxis', -2, 3, -1, 4]]);
 assert.deepEqual(run('LEGEND "r = Radius"').turtleCalls, [['legend', 'r = Radius']]);
+assert.deepEqual(run('LEGEND "R = 60", "r = 20"').turtleCalls, [['legend', 'R = 60'], ['legend', 'r = 20']]);
 assert.deepEqual(run('DASHED\nSOLID').turtleCalls, [['dashed', true], ['dashed', false]]);
 assert.deepEqual(run('BGCOLOR "schwarz"\nARROW 0, 0, 10, 20\nPAUSE 50').turtleCalls, [
   ['bgColor', 'schwarz'],
