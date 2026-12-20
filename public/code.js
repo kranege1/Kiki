@@ -1681,6 +1681,7 @@ canvas.addEventListener('pointercancel', endPanDrag);
 const canvas3dBar = document.getElementById('canvas3dBar');
 const canvas3dPersp = document.getElementById('canvas3dPersp');
 const canvas3dSolid = document.getElementById('canvas3dSolid');
+const canvas3dDetail = document.getElementById('canvas3dDetail');
 if (canvas3dBar) {
   canvas3dBar.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-view]');
@@ -1704,6 +1705,12 @@ if (canvas3dSolid) {
   canvas3dSolid.addEventListener('click', () => {
     const active = renderer3D.toggleSolid();
     canvas3dSolid.setAttribute('aria-pressed', active ? 'true' : 'false');
+    render();
+  });
+}
+if (canvas3dDetail) {
+  canvas3dDetail.addEventListener('change', () => {
+    renderer3D.setDetail(parseFloat(canvas3dDetail.value));
     render();
   });
 }

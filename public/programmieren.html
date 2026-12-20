@@ -101,6 +101,12 @@
           <button type="button" data-view="iso" title="Standard 3D-Ansicht">3D</button>
           <button type="button" id="canvas3dPersp" title="Perspektive / Parallelprojektion umschalten" aria-pressed="false">Persp.</button>
           <button type="button" id="canvas3dSolid" title="Undurchsichtige, schattierte Flächen umschalten" aria-pressed="false">Massiv</button>
+          <select id="canvas3dDetail" title="3D-Genauigkeit (Anzahl der Ringe/Segmente)" aria-label="3D-Genauigkeit">
+            <option value="0.5">Grob</option>
+            <option value="1" selected>Mittel</option>
+            <option value="1.5">Fein</option>
+            <option value="2">Ultra</option>
+          </select>
         </div>
       </div>
 

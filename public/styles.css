@@ -1068,6 +1068,17 @@ h2 { font-size: 1.2rem; }
 }
 .canvas-3d-bar button:hover { background: rgba(232, 117, 62, 0.14); color: #2c2a28; }
 .canvas-3d-bar button[aria-pressed="true"] { background: #e8753e; color: #fff; }
+.canvas-3d-bar select {
+  border: 0;
+  background: transparent;
+  color: #4a4540;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.canvas-3d-bar select:hover { background: rgba(232, 117, 62, 0.14); color: #2c2a28; }
 .console {
   flex: 1;
   min-height: 0;

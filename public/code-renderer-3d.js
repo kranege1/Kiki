@@ -77,6 +77,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
   let mode3d = false;
   let usePerspective = false;
   let solidMode = false;
+  let detailScale = 1;
   let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
   let camYaw = 38;
   let camPitch = 24;
@@ -171,7 +172,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     ctx.restore();
   }
 
-  function drawRing3D(cx, cy, cz, r, plane, color, width = 2, forceDashed = false, forceSolid = false, segs = 48) {
+  function drawRing3D(cx, cy, cz, r, plane, color, width = 2, forceDashed = false, forceSolid = false, segs = Math.max(16, Math.round(48 * detailScale))) {
     const ctx = getCtx();
     const centerDepth = project3D(cx, cy, cz).depth;
     const pts = [];
@@ -431,7 +432,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const delta = hasSilhouette ? Math.acos(Math.max(-1, Math.min(1, k))) : 0;
 
         if (filled || solidMode) {
-          const segs = 32;
+          const segs = Math.max(12, Math.round(32 * detailScale));
           if (viewingFromBelow) {
             const basePts = [];
             for (let i = 0; i < segs; i += 1) {
@@ -467,7 +468,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
           layer: 2,
           depth: coneDepth,
           draw: () => {
-            const segs = 64;
+            const segs = Math.max(20, Math.round(64 * detailScale));
             const pts = [];
             for (let i = 0; i <= segs; i += 1) {
               const a = (i / segs) * Math.PI * 2;
@@ -506,7 +507,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const topVisible = toCam[2] >= 0;
         const baseAngle = Math.atan2(toCam[1], toCam[0]);
         if (filled || solidMode) {
-          const segs = 32;
+          const segs = Math.max(12, Math.round(32 * detailScale));
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
@@ -611,8 +612,8 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         }
       } else if (it.kind === 'torus') {
         const { x, y, z, R, r, color, width, dashed, filled } = it;
-        const uSegs = 28;
-        const vSegs = 16;
+        const uSegs = Math.max(8, Math.round(28 * detailScale));
+        const vSegs = Math.max(6, Math.round(16 * detailScale));
         const grid = [];
         for (let i = 0; i < uSegs; i += 1) {
           const u = (i / uSegs) * Math.PI * 2;
@@ -703,6 +704,11 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     toggleSolid: () => {
       solidMode = !solidMode;
       return solidMode;
+    },
+    getDetail: () => detailScale,
+    setDetail: (val) => {
+      const n = Number(val);
+      detailScale = Number.isFinite(n) && n > 0 ? Math.max(0.4, Math.min(2.5, n)) : 1;
     },
     setAxis: (w) => {
       mode3d = true;
