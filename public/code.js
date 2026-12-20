@@ -220,9 +220,12 @@ let circles = [];
 let shapes = [];
 let texts = [];
 
+let viewPanX = 0;
+let viewPanY = 0;
+
 function getViewWorld() {
-  const cx = (world.xmin + world.xmax) / 2;
-  const cy = (world.ymin + world.ymax) / 2;
+  const cx = (world.xmin + world.xmax) / 2 + viewPanX;
+  const cy = (world.ymin + world.ymax) / 2 + viewPanY;
   const halfW = ((world.xmax - world.xmin) / 2) / viewZoom;
   const halfH = ((world.ymax - world.ymin) / 2) / viewZoom;
   return {
@@ -2273,27 +2276,45 @@ const FS_EXPAND_SVG =
 const FS_EXIT_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
 
-function setCanvasFullscreen(active) {
-  if (!canvasStage || !canvasFsBtn) return;
-  canvasStage.classList.toggle('is-fullscreen', active);
-  canvasFsBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-  canvasFsBtn.title = active ? 'Vollbild beenden' : 'Vollbild';
-  canvasFsBtn.innerHTML = active ? FS_EXIT_SVG : FS_EXPAND_SVG;
+const editorStage = document.getElementById('editorStage');
+const editorFsBtn = document.getElementById('editorFsBtn');
+const consoleStage = document.getElementById('consoleStage');
+const consoleFsBtn = document.getElementById('consoleFsBtn');
+
+function togglePaneFullscreen(stage, btn, active) {
+  if (!stage || !btn) return;
+  stage.classList.toggle('is-fullscreen', active);
+  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  btn.title = active ? 'Vollbild beenden' : 'Vollbild';
+  btn.innerHTML = active ? FS_EXIT_SVG : FS_EXPAND_SVG;
   setupCanvas();
   render();
 }
 
+function setCanvasFullscreen(active) {
+  togglePaneFullscreen(canvasStage, canvasFsBtn, active);
+}
+
 if (canvasFsBtn) {
-  canvasFsBtn.addEventListener('click', () => {
-    const isFs = canvasStage.classList.contains('is-fullscreen');
-    setCanvasFullscreen(!isFs);
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && canvasStage.classList.contains('is-fullscreen')) {
-      setCanvasFullscreen(false);
-    }
+  canvasFsBtn.addEventListener('click', () => setCanvasFullscreen(!canvasStage.classList.contains('is-fullscreen')));
+}
+if (editorFsBtn && editorStage) {
+  editorFsBtn.addEventListener('click', () => {
+    togglePaneFullscreen(editorStage, editorFsBtn, !editorStage.classList.contains('is-fullscreen'));
+    refreshEditor();
   });
 }
+if (consoleFsBtn && consoleStage) {
+  consoleFsBtn.addEventListener('click', () => {
+    togglePaneFullscreen(consoleStage, consoleFsBtn, !consoleStage.classList.contains('is-fullscreen'));
+  });
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (canvasStage?.classList.contains('is-fullscreen')) setCanvasFullscreen(false);
+  if (editorStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(editorStage, editorFsBtn, false);
+  if (consoleStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(consoleStage, consoleFsBtn, false);
+});
 
 const canvasZoomOut = document.getElementById('canvasZoomOut');
 const canvasZoomIn = document.getElementById('canvasZoomIn');
@@ -2319,8 +2340,109 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
   canvasZoomIn.addEventListener('click', () => stepZoom(1));
   canvasZoomReset.addEventListener('click', () => {
     viewZoom = 1;
+    viewPanX = 0;
+    viewPanY = 0;
     updateZoomUI();
     render();
   });
   updateZoomUI();
+}
+
+// Shift + scrollwheel (or trackpad pinch via ctrlKey) to zoom on the canvas
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const dir = e.deltaY < 0 ? 1 : -1;
+    stepZoom(dir);
+  },
+  { passive: false }
+);
+
+// Mouse / touch drag to pan the canvas world view
+let panDrag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY };
+  canvas.classList.add('is-dragging');
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!panDrag) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const vw = getViewWorld();
+  const dxPx = e.clientX - panDrag.x;
+  const dyPx = e.clientY - panDrag.y;
+  viewPanX = panDrag.startPanX - (dxPx / rect.width) * (vw.xmax - vw.xmin);
+  viewPanY = panDrag.startPanY + (dyPx / rect.height) * (vw.ymax - vw.ymin);
+  render();
+});
+const endPanDrag = (e) => {
+  if (!panDrag) return;
+  panDrag = null;
+  canvas.classList.remove('is-dragging');
+  try { canvas.releasePointerCapture?.(e.pointerId); } catch {}
+};
+canvas.addEventListener('pointerup', endPanDrag);
+canvas.addEventListener('pointercancel', endPanDrag);
+
+// Draggable splitters (horizontal & vertical) persisted in localStorage
+const codeGrid = document.getElementById('codeGrid');
+const codeSide = document.getElementById('codeSide');
+const splitV = document.getElementById('splitV');
+const splitH = document.getElementById('splitH');
+
+const savedSplitX = localStorage.getItem('ks_code_split_x');
+if (savedSplitX && codeGrid) codeGrid.style.setProperty('--split-x', savedSplitX);
+const savedSplitY = localStorage.getItem('ks_code_split_y');
+if (savedSplitY && codeSide) codeSide.style.setProperty('--split-y', savedSplitY);
+
+if (splitV && codeGrid) {
+  let draggingV = false;
+  splitV.addEventListener('pointerdown', (e) => {
+    draggingV = true;
+    splitV.classList.add('is-dragging');
+    splitV.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  });
+  splitV.addEventListener('pointermove', (e) => {
+    if (!draggingV) return;
+    const rect = codeGrid.getBoundingClientRect();
+    const pct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
+    const val = `${pct.toFixed(1)}%`;
+    codeGrid.style.setProperty('--split-x', val);
+    localStorage.setItem('ks_code_split_x', val);
+  });
+  const stopV = () => {
+    draggingV = false;
+    splitV.classList.remove('is-dragging');
+  };
+  splitV.addEventListener('pointerup', stopV);
+  splitV.addEventListener('pointercancel', stopV);
+}
+
+if (splitH && codeSide) {
+  let draggingH = false;
+  splitH.addEventListener('pointerdown', (e) => {
+    draggingH = true;
+    splitH.classList.add('is-dragging');
+    splitH.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  });
+  splitH.addEventListener('pointermove', (e) => {
+    if (!draggingH) return;
+    const rect = codeSide.getBoundingClientRect();
+    const pct = Math.max(25, Math.min(82, ((e.clientY - rect.top) / rect.height) * 100));
+    const val = `${pct.toFixed(1)}%`;
+    codeSide.style.setProperty('--split-y', val);
+    localStorage.setItem('ks_code_split_y', val);
+  });
+  const stopH = () => {
+    draggingH = false;
+    splitH.classList.remove('is-dragging');
+  };
+  splitH.addEventListener('pointerup', stopH);
+  splitH.addEventListener('pointercancel', stopH);
 }

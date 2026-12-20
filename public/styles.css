@@ -702,18 +702,112 @@ h2 { font-size: 1.2rem; }
 /* ---------------------------------------------------------------
    Programmier-Seite
    --------------------------------------------------------------- */
-.code-page { max-width: 1120px; margin: 0 auto; padding: 22px 18px 70px; }
-.code-head h1 { font-size: 1.6rem; margin-bottom: 4px; }
-.code-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; margin-top: 18px; align-items: start; }
+.code-page { max-width: none; width: 100%; margin: 0 auto; padding: 14px 18px 60px; box-sizing: border-box; }
+.code-head h1 { font-size: 1.5rem; margin-bottom: 4px; }
+.code-grid {
+  display: grid;
+  grid-template-columns: var(--split-x, 48%) 12px minmax(260px, 1fr);
+  gap: 0;
+  margin-top: 14px;
+  align-items: stretch;
+}
+.code-editor { min-width: 0; }
+.code-side {
+  display: flex;
+  flex-direction: column;
+  height: clamp(420px, 68vh, 880px);
+  min-width: 0;
+}
 .editor-wrap {
   position: relative;
   display: flex;
-  height: clamp(320px, 56vh, 560px);
+  height: clamp(420px, 68vh, 880px);
   gap: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
   overflow: hidden;
+}
+.split-v {
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.split-v::after {
+  content: '';
+  width: 4px;
+  height: 48px;
+  border-radius: 999px;
+  background: rgba(44, 42, 40, 0.16);
+  transition: background 0.15s;
+}
+.split-v:hover::after, .split-v.is-dragging::after { background: var(--accent); }
+.split-h {
+  height: 12px;
+  flex: none;
+  cursor: row-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.split-h::after {
+  content: '';
+  height: 4px;
+  width: 48px;
+  border-radius: 999px;
+  background: rgba(44, 42, 40, 0.16);
+  transition: background 0.15s;
+}
+.split-h:hover::after, .split-h.is-dragging::after { background: var(--accent); }
+.pane-fs-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  background: rgba(255, 253, 249, 0.9);
+  color: #2c2a28;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.pane-fs-btn:hover { background: #fff; }
+.pane-fs-dark {
+  background: rgba(60, 56, 52, 0.88);
+  color: #f3ece3;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.pane-fs-dark:hover { background: rgba(80, 76, 70, 0.95); }
+.editor-wrap.is-fullscreen,
+.console-stage.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: 100vh !important;
+  width: 100vw !important;
+  border-radius: 0;
+  margin: 0 !important;
+}
+.console-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 860px) {
+  .code-grid { grid-template-columns: 1fr; gap: 12px; }
+  .split-v, .split-h { display: none; }
+  .code-side { height: auto; gap: 10px; }
+  .editor-wrap { height: 48vh; }
 }
 .gutter {
   position: relative;
@@ -886,16 +980,39 @@ h2 { font-size: 1.2rem; }
   min-width: 40px;
   background: #fffdf9;
 }
-#turtle { width: 100%; height: auto; display: block; border-radius: 18px; box-shadow: var(--shadow-sm); background: #fffdf9; }
+.canvas-stage {
+  position: relative;
+  flex: 0 0 var(--split-y, 68%);
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+  background: #fffdf9;
+  overflow: hidden;
+}
+#turtle {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 18px;
+  background: #fffdf9;
+  cursor: grab;
+  touch-action: none;
+}
+#turtle.is-dragging { cursor: grabbing; }
 .console {
-  min-height: 130px;
-  max-height: 240px;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
   overflow: auto;
   background: #2c2a28;
   color: #f3ece3;
   padding: 12px 14px;
   border-radius: 14px;
-  margin: 12px 0 0;
+  margin: 0;
   font-family: var(--mono);
   font-size: 14px;
   white-space: pre-wrap;

@@ -16,19 +16,24 @@
     <a class="btn ghost" href="/sprache" style="margin-top:8px">📖 Sprache &amp; Befehle</a>
   </header>
 
-  <div class="code-grid">
+  <div class="code-grid" id="codeGrid">
     <section class="code-editor">
       <label class="sr" for="code">Programm</label>
       <p class="proposal-banner" id="proposalBanner" hidden>
         Vorschlag von Kiki – der Code ist schreibgeschützt. Unten <strong>Übernehmen</strong> oder <strong>Verwerfen</strong>.
       </p>
-      <div class="editor-wrap">
+      <div class="editor-wrap" id="editorStage">
         <div class="gutter" id="gutter" aria-hidden="true"></div>
         <div class="bp-layer" id="bpLayer" aria-hidden="true"></div>
         <div class="editor-area">
           <pre class="highlight" id="highlight" aria-hidden="true"></pre>
           <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea>
         </div>
+        <button type="button" class="pane-fs-btn" id="editorFsBtn" title="Editor Vollbild" aria-label="Editor Vollbild umschalten" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
       </div>
       <div class="suggest" id="suggest" hidden></div>
       <p class="paramhint" id="paramhint" hidden></p>
@@ -57,16 +62,18 @@
         Debugger: <strong>F5</strong> starten/weiter, <strong>F8</strong> Einzelschritt, <strong>F9</strong> Haltepunkt, <strong>Shift+F5</strong> stoppen. Variablen zeigt ein Klick auf eine Zeile im Rand.
       </p>
       <p class="muted" style="font-size:.78rem;margin:4px 0 0">
-        Tipp: <strong>Tab</strong> übernimmt einen Vorschlag und ergänzt ganze Blöcke (z. B. <code>IF … END IF</code>), <strong>Enter</strong> macht immer eine neue Zeile.
+        Tipp: <strong>Tab</strong> übernimmt einen Vorschlag und ergänzt ganze Blöcke (z. B. <code>IF … END IF</code>), <strong>Shift + Scrollrad</strong> zoomt, <strong>Maus ziehen</strong> verschiebt die Grafik.
       </p>
     </section>
 
-    <section class="code-side">
+    <div class="split-v" id="splitV" role="separator" aria-orientation="vertical" title="Ziehen, um Breite zu ändern"></div>
+
+    <section class="code-side" id="codeSide">
       <div class="canvas-stage" id="canvasStage">
         <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
         <div class="canvas-controls">
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomOut" title="Verkleinern (−)" aria-label="Verkleinern">−</button>
-          <button type="button" class="canvas-ctrl-btn canvas-zoom-label" id="canvasZoomReset" title="Zoom zurücksetzen (100%)" aria-label="Zoom zurücksetzen">100%</button>
+          <button type="button" class="canvas-ctrl-btn canvas-zoom-label" id="canvasZoomReset" title="Zoom &amp; Position zurücksetzen (100%)" aria-label="Zoom zurücksetzen">100%</button>
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomIn" title="Vergrößern (+)" aria-label="Vergrößern">+</button>
           <button type="button" class="canvas-ctrl-btn canvas-fs-btn" id="canvasFsBtn" title="Vollbild" aria-label="Vollbild umschalten" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -75,7 +82,17 @@
           </button>
         </div>
       </div>
-      <pre id="out" class="console" aria-live="polite"></pre>
+
+      <div class="split-h" id="splitH" role="separator" aria-orientation="horizontal" title="Ziehen, um Höhe zu ändern"></div>
+
+      <div class="console-stage" id="consoleStage">
+        <pre id="out" class="console" aria-live="polite"></pre>
+        <button type="button" class="pane-fs-btn pane-fs-dark" id="consoleFsBtn" title="Ausgabe Vollbild" aria-label="Ausgabe Vollbild umschalten" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
+      </div>
     </section>
   </div>
 
