@@ -1,6 +1,6 @@
 /* Kiki service worker: caches the shell, never caches API responses. */
-const CACHE = 'kiki-v6';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/math-editor-core.js', '/markdown.js', '/manifest.webmanifest', '/how-to.html', '/help.html', '/programmieren.html', '/basic.js', '/code.js', '/code-assist.js', '/code-examples.js', '/code-layout.js', '/code-library.js', '/code-renderer-3d.js', '/sprache.html', '/sprache.js', '/lernkarten.html', '/lernkarten.js', '/lernkarten.css', '/flashcards-core.js', '/lesetrainer.html', '/lesetrainer.js', '/lesetrainer.css', '/readalong-core.js', '/icons/icon-192.png', '/icons/lesetrainer-192.png'];
+const CACHE = 'kiki-v7';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/math-editor-core.js', '/markdown.js', '/manifest.webmanifest', '/how-to.html', '/help.html', '/programmieren.html', '/basic.js', '/code.js', '/code-assist.js', '/code-examples.js', '/code-layout.js', '/code-library.js', '/code-renderer-3d.js', '/code-debugger.js', '/code-ai.js', '/sprache.html', '/sprache.js', '/lernkarten.html', '/lernkarten.js', '/lernkarten.css', '/flashcards-core.js', '/lesetrainer.html', '/lesetrainer.js', '/lesetrainer.css', '/readalong-core.js', '/icons/icon-192.png', '/icons/lesetrainer-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

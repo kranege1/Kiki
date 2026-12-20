@@ -1,0 +1,361 @@
+/* ----------------------------- Debugger ------------------------------ */
+import { runBasic, BasicError } from '/basic.js';
+
+export function setupDebugger({
+  editor,
+  highlight,
+  gutter,
+  bpLayer,
+  editorArea,
+  varTip,
+  dbgContinue,
+  dbgStep,
+  dbgPause,
+  dbgStop,
+  dbgMark,
+  dbgStatus,
+  debugVars,
+  debugVarList,
+  output,
+  appendOutput,
+  setStatus,
+  lineNumberLabels,
+  updateHighlight,
+  runValidation,
+  hasErrors,
+  resetScene,
+  handlers,
+  hasProposal,
+}) {
+  const breakpoints = new Set();
+  let debugSession = null;
+  let debugLine = null;
+  let debugRunning = false;
+  let debugPauseRequested = false;
+
+  function debugLineHeight() {
+    return parseFloat(getComputedStyle(editor).lineHeight) || 23;
+  }
+
+  function debugPaddingTop() {
+    return parseFloat(getComputedStyle(editor).paddingTop) || 14;
+  }
+
+  function lineLabelFor(index) {
+    if (index === null || index === undefined) return '?';
+    return lineNumberLabels()[index] || String(index + 1);
+  }
+
+  function renderDebugLayer() {
+    if (!bpLayer) return;
+    bpLayer.innerHTML = '';
+    const lh = debugLineHeight();
+    const pad = debugPaddingTop();
+    const height = bpLayer.clientHeight || 0;
+
+    const place = (className, index, text) => {
+      const top = pad + index * lh - editor.scrollTop;
+      if (top < -lh || (height && top > height)) return;
+      const marker = document.createElement('span');
+      marker.className = className;
+      marker.style.top = `${top + 4}px`;
+      if (text) marker.textContent = text;
+      bpLayer.append(marker);
+    };
+
+    for (const index of breakpoints) place('bp-dot', index);
+    if (debugLine !== null) place('dbg-arrow', debugLine, '▶');
+  }
+
+  function toggleBreakpoint(index) {
+    if (index === null || index === undefined || index < 0) return;
+    if (!lineNumberLabels()[index]) return;
+    if (breakpoints.has(index)) breakpoints.delete(index);
+    else breakpoints.add(index);
+    renderDebugLayer();
+  }
+
+  function caretLine() {
+    return editor.value.slice(0, editor.selectionStart).split('\n').length - 1;
+  }
+
+  function renderVariables(variables) {
+    if (!debugVarList) return;
+    debugVarList.innerHTML = '';
+    for (const variable of variables) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'vname';
+      name.textContent = variable.name;
+      const kind = document.createElement('span');
+      kind.className = 'vkind';
+      kind.textContent = variable.kind;
+      const value = document.createElement('span');
+      value.textContent = variable.value;
+      li.append(name, kind, value);
+      if (variable.items?.length) {
+        const sub = document.createElement('span');
+        sub.className = 'vsub';
+        sub.textContent = variable.items.join('   ');
+        li.append(sub);
+      }
+      debugVarList.append(li);
+    }
+  }
+
+  function handleDebugError(error) {
+    if (error instanceof BasicError) {
+      setStatus(`Zeile ${error.line ?? '?'}: ${error.message}`, true);
+      dbgStatus.textContent = `Fehler in Zeile ${error.line ?? '?'}`;
+    } else {
+      setStatus('Da ist etwas schiefgelaufen: ' + error.message, true);
+      dbgStatus.textContent = 'Fehler';
+    }
+  }
+
+  function refreshDebugView(snap, message) {
+    if (snap.error) {
+      debugLine = null;
+      updateHighlight();
+      renderVariables(snap.variables);
+      handleDebugError(snap.error);
+      return;
+    }
+    debugLine = snap.done ? null : snap.line;
+    updateHighlight();
+    renderVariables(snap.variables);
+    if (snap.done) {
+      dbgStatus.textContent = 'Fertig.';
+      releaseDebugInteraction();
+    } else {
+      acquireDebugInteraction();
+      dbgStatus.textContent = message || `Pause bei Zeile ${lineLabelFor(snap.line)}`;
+    }
+  }
+
+  function acquireDebugInteraction() {
+    highlight.style.pointerEvents = 'auto';
+    highlight.style.zIndex = '3';
+    editor.readOnly = true;
+  }
+
+  function releaseDebugInteraction() {
+    highlight.style.pointerEvents = '';
+    highlight.style.zIndex = '';
+    editor.readOnly = Boolean(hasProposal());
+    varTip.hidden = true;
+  }
+
+  function stopDebug(silent = false) {
+    debugPauseRequested = true;
+    debugRunning = false;
+    if (debugSession) {
+      try { debugSession.stop(); } catch {}
+      debugSession = null;
+    }
+    debugLine = null;
+    releaseDebugInteraction();
+    updateHighlight();
+    if (debugVars) debugVars.hidden = true;
+    if (dbgStatus && !silent) dbgStatus.textContent = 'Debugger gestoppt.';
+    renderDebugLayer();
+  }
+
+  function startDebug() {
+    stopDebug(true);
+    runValidation();
+    if (hasErrors()) {
+      setStatus('Bitte zuerst die Fehler beheben.', true);
+      return;
+    }
+    setStatus('');
+    output.textContent = '';
+    resetScene();
+    try {
+      const result = runBasic(editor.value, {
+        onPrint: appendOutput,
+        onClear: () => { output.textContent = ''; },
+        turtle: handlers,
+        ask: (message) => window.prompt(message, ''),
+        maxSteps: 200000,
+        maxOutput: 20000,
+        debug: true,
+      });
+      debugSession = result.debug;
+      debugPauseRequested = false;
+      debugVars.hidden = false;
+      refreshDebugView(debugSession.snapshot(), 'Bereit – F8 für den ersten Schritt.');
+    } catch (error) {
+      if (error instanceof BasicError) setStatus(`Zeile ${error.line ?? '?'}: ${error.message}`, true);
+      else setStatus('Da ist etwas schiefgelaufen: ' + error.message, true);
+    }
+  }
+
+  function debugStep() {
+    if (!debugSession) {
+      startDebug();
+      if (!debugSession) return;
+    }
+    const snap = debugSession.step();
+    refreshDebugView(snap);
+    if (snap.done) debugSession = null;
+  }
+
+  async function debugContinue() {
+    if (!debugSession) {
+      startDebug();
+      if (!debugSession) return;
+    }
+    if (debugSession.snapshot().done) {
+      startDebug();
+      if (!debugSession) return;
+    }
+
+    debugRunning = true;
+    debugPauseRequested = false;
+    let counter = 0;
+    let resumed = false;
+
+    while (debugSession) {
+      const before = debugSession.snapshot();
+      if (before.done) break;
+      if (debugPauseRequested) break;
+      // At the breakpoint we are currently paused on, F5 continues past it.
+      if (resumed && breakpoints.has(before.line)) break;
+      resumed = true;
+
+      const snap = debugSession.step();
+      counter++;
+      if (snap.error) {
+        debugRunning = false;
+        refreshDebugView(snap);
+        return;
+      }
+      if (snap.done) {
+        debugRunning = false;
+        refreshDebugView(snap);
+        debugSession = null;
+        return;
+      }
+      if (breakpoints.has(snap.line)) break;
+      if (counter % 300 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    debugRunning = false;
+    if (debugSession) refreshDebugView(debugSession.snapshot());
+  }
+
+  function debugPause() {
+    debugPauseRequested = true;
+    if (dbgStatus) dbgStatus.textContent = 'Pause angefordert…';
+  }
+
+  function debugWordAt(x, y) {
+    if (!document.caretRangeFromPoint) return null;
+    const range = document.caretRangeFromPoint(x, y);
+    if (!range) return null;
+
+    let node = range.startContainer;
+    let offset = range.startOffset;
+    let absolute = null;
+
+    if (node === editor) {
+      absolute = offset;
+    } else {
+      const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+      const lineEl = element?.closest?.('.hl-line');
+      if (lineEl && lineEl.parentElement) {
+        const lineIndex = [...lineEl.parentElement.children].indexOf(lineEl);
+        let column = 0;
+        const walker = document.createTreeWalker(lineEl, NodeFilter.SHOW_TEXT);
+        let found = false;
+        while (walker.nextNode()) {
+          if (walker.currentNode === node) {
+            column += offset;
+            found = true;
+            break;
+          }
+          column += walker.currentNode.textContent.length;
+        }
+        if (found) {
+          const lines = editor.value.split('\n');
+          absolute = 0;
+          for (let i = 0; i < lineIndex; i++) absolute += (lines[i] || '').length + 1;
+          absolute += column;
+        }
+      }
+    }
+
+    if (absolute === null) return null;
+    const text = editor.value;
+    if (absolute > text.length) return null;
+
+    let start = absolute;
+    let end = absolute;
+    while (start > 0 && /[A-Za-z0-9_ÄÖÜäöüß]/.test(text[start - 1])) start--;
+    while (end < text.length && /[A-Za-z0-9_ÄÖÜäöüß]/.test(text[end])) end++;
+    return end > start ? text.slice(start, end) : null;
+  }
+
+  dbgContinue.addEventListener('click', debugContinue);
+  dbgStep.addEventListener('click', debugStep);
+  dbgPause.addEventListener('click', debugPause);
+  dbgStop.addEventListener('click', () => stopDebug(false));
+  dbgMark.addEventListener('click', () => toggleBreakpoint(caretLine()));
+
+  gutter.addEventListener('click', (event) => {
+    const lh = debugLineHeight();
+    const rect = gutter.getBoundingClientRect();
+    const line = Math.floor((event.clientY - rect.top + gutter.scrollTop - debugPaddingTop()) / lh);
+    toggleBreakpoint(line);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'F5') {
+      event.preventDefault();
+      if (event.shiftKey) stopDebug(false);
+      else debugContinue();
+    } else if (event.key === 'F8') {
+      event.preventDefault();
+      debugStep();
+    } else if (event.key === 'F6') {
+      event.preventDefault();
+      debugPause();
+    } else if (event.key === 'F9') {
+      event.preventDefault();
+      toggleBreakpoint(caretLine());
+    }
+  });
+
+  editorArea.addEventListener('mousemove', (event) => {
+    if (!debugSession || debugSession.snapshot().done) {
+      varTip.hidden = true;
+      return;
+    }
+    const word = debugWordAt(event.clientX, event.clientY);
+    const info = word ? debugSession.lookup(word.toUpperCase()) : null;
+    if (!info) {
+      varTip.hidden = true;
+      return;
+    }
+    varTip.textContent = info;
+    varTip.hidden = false;
+    varTip.style.left = `${Math.min(window.innerWidth - 120, event.clientX + 14)}px`;
+    varTip.style.top = `${event.clientY + 18}px`;
+  });
+
+  editorArea.addEventListener('mouseleave', () => { varTip.hidden = true; });
+  editorArea.addEventListener('wheel', (event) => {
+    if (highlight.style.pointerEvents === 'auto') {
+      editor.scrollTop += event.deltaY;
+      event.preventDefault();
+    }
+  }, { passive: false });
+
+  return {
+    stopDebug,
+    renderDebugLayer,
+    getDebugLine: () => debugLine,
+    isRunning: () => debugRunning,
+  };
+}
