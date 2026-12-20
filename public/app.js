@@ -17,6 +17,8 @@ import {
   getChatTtsVoice,
   setChatTtsVoice,
   speakWithGemini,
+  pauseGeminiSpeech,
+  resumeGeminiSpeech,
   stopGeminiSpeech,
 } from '/gemini-tts-client.js';
 
@@ -368,9 +370,26 @@ function attachMeta(bubble, text) {
     localStorage.setItem('ks_flashcards_chat_import', text);
   } catch {}
   const meta = el('div', 'meta');
-  const speak = el('button', '', '🔊');
-  speak.title = 'Vorlesen';
-  speak.onclick = () => speakText(text);
+  const speak = el('button', 'tts-play-btn', '🔊');
+  speak.title = 'Vorlesen (liest Markierung, falls Text markiert ist)';
+  const pauseBtn = el('button', 'tts-pause-btn', '⏸');
+  pauseBtn.title = 'Pausieren / Fortsetzen';
+  pauseBtn.hidden = true;
+  const stopBtn = el('button', 'tts-stop-btn', '⏹');
+  stopBtn.title = 'Vorlesen stoppen';
+  stopBtn.hidden = true;
+  speak.onclick = () => {
+    const sel = String(window.getSelection?.() || '').trim();
+    const useSel = sel && bubble.contains(window.getSelection?.().anchorNode);
+    speakText(useSel ? sel : text, {
+      playBtn: speak,
+      pauseBtn,
+      stopBtn,
+      isSelection: Boolean(useSel),
+    });
+  };
+  pauseBtn.onclick = () => togglePauseSpeech(pauseBtn);
+  stopBtn.onclick = () => stopAllChatSpeech();
   const voiceSel = document.createElement('select');
   voiceSel.className = 'voice-toggle-select';
   voiceSel.title = 'Stimme zum Vorlesen wählen';
@@ -382,8 +401,7 @@ function attachMeta(bubble, text) {
   voiceSel.value = getChatTtsVoice();
   voiceSel.onchange = () => {
     setChatTtsVoice(voiceSel.value);
-    stopGeminiSpeech();
-    try { speechSynthesis?.cancel(); } catch {}
+    stopAllChatSpeech();
     document.querySelectorAll('.voice-toggle-select').forEach((s) => { s.value = voiceSel.value; });
     setHint(voiceSel.value === 'system' ? 'Stimme: System' : `Stimme: Gemini (${voiceSel.value})`);
   };
@@ -404,7 +422,7 @@ function attachMeta(bubble, text) {
   const quizBtn = el('button', '', '🎯 Quiz');
   quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
   quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
-  meta.append(speak, voiceSel, copy, cardsBtn, pdfBtn, quizBtn);
+  meta.append(speak, pauseBtn, stopBtn, voiceSel, copy, cardsBtn, pdfBtn, quizBtn);
   bubble.append(meta);
 }
 
@@ -592,32 +610,103 @@ function renderThumbs() {
 }
 
 /* --------------------------------- tts -------------------------------- */
-function speakText(text) {
+let activeSpeechControls = null;
+let activeSpeechEngine = null;
+let activeSpeechPaused = false;
+
+function resetAllSpeechControls() {
+  document.querySelectorAll('.tts-pause-btn, .tts-stop-btn').forEach((b) => {
+    b.hidden = true;
+    if (b.classList.contains('tts-pause-btn')) b.textContent = '⏸';
+  });
+  activeSpeechControls = null;
+  activeSpeechEngine = null;
+  activeSpeechPaused = false;
+}
+
+function stopAllChatSpeech() {
+  stopGeminiSpeech();
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch {}
+  }
+  resetAllSpeechControls();
+  setHint('');
+}
+
+function togglePauseSpeech(btn) {
+  if (!activeSpeechEngine) return;
+  if (activeSpeechEngine === 'gemini') {
+    if (!activeSpeechPaused) {
+      if (pauseGeminiSpeech()) {
+        activeSpeechPaused = true;
+        if (btn) btn.textContent = '▶';
+        setHint('Vorlesen pausiert.');
+      }
+    } else if (resumeGeminiSpeech()) {
+      activeSpeechPaused = false;
+      if (btn) btn.textContent = '⏸';
+      setHint('Liest weiter …');
+    }
+    return;
+  }
+  if ('speechSynthesis' in window) {
+    try {
+      if (!activeSpeechPaused) {
+        speechSynthesis.pause();
+        activeSpeechPaused = true;
+        if (btn) btn.textContent = '▶';
+        setHint('Vorlesen pausiert.');
+      } else {
+        speechSynthesis.resume();
+        activeSpeechPaused = false;
+        if (btn) btn.textContent = '⏸';
+        setHint('Liest weiter …');
+      }
+    } catch {}
+  }
+}
+
+function speakText(text, { pauseBtn = null, stopBtn = null, isSelection = false } = {}) {
   const clean = String(text)
     .replace(/```[\s\S]*?```/g, ' Code. ')
     .replace(/[#*_`>]/g, '')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .trim();
   if (!clean) return;
-  stopGeminiSpeech();
-  if ('speechSynthesis' in window) {
-    try { speechSynthesis.cancel(); } catch {}
-  }
+  stopAllChatSpeech();
 
+  const showControls = (engine) => {
+    activeSpeechEngine = engine;
+    activeSpeechPaused = false;
+    activeSpeechControls = { pauseBtn, stopBtn };
+    if (pauseBtn) { pauseBtn.hidden = false; pauseBtn.textContent = '⏸'; }
+    if (stopBtn) stopBtn.hidden = false;
+  };
+
+  const prefix = isSelection ? 'Markierung: ' : '';
   const voice = getChatTtsVoice();
   if (voice !== 'system') {
+    showControls('gemini');
     speakWithGemini(clean, {
       childId: state.child?.id,
       voice,
-      onStatus: (msg) => setHint(msg),
-      onEnd: () => setHint(''),
+      onStatus: (msg) => setHint(prefix + msg),
+      onEnd: () => {
+        resetAllSpeechControls();
+        setHint('');
+      },
       onError: (err) => {
         setHint(`Gemini-Stimme nicht verfügbar – nutze System-Stimme. (${err?.message || 'Fehler'})`, true);
         if ('speechSynthesis' in window) {
+          showControls('system');
           const utter = new SpeechSynthesisUtterance(clean);
           utter.lang = 'de-DE';
           utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;
+          utter.onend = () => resetAllSpeechControls();
+          utter.onerror = () => resetAllSpeechControls();
           speechSynthesis.speak(utter);
+        } else {
+          resetAllSpeechControls();
         }
       },
     });
@@ -628,9 +717,13 @@ function speakText(text) {
     setHint('Vorlesen geht auf diesem Gerät leider nicht.', true);
     return;
   }
+  showControls('system');
   const utter = new SpeechSynthesisUtterance(clean);
   utter.lang = 'de-DE';
   utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;
+  utter.onend = () => { resetAllSpeechControls(); setHint(''); };
+  utter.onerror = () => resetAllSpeechControls();
+  if (isSelection) setHint('🔊 Lese markierten Text …');
   speechSynthesis.speak(utter);
 }
 

@@ -33,6 +33,30 @@ export function setChatTtsVoice(voice) {
   } catch {}
 }
 
+export function isGeminiPlaying() {
+  return Boolean(activeAudio && !activeAudio.ended);
+}
+
+export function isGeminiPaused() {
+  return Boolean(activeAudio && activeAudio.paused && activeAudio.currentTime > 0 && !activeAudio.ended);
+}
+
+export function pauseGeminiSpeech() {
+  if (activeAudio && !activeAudio.paused) {
+    try { activeAudio.pause(); } catch {}
+    return true;
+  }
+  return false;
+}
+
+export function resumeGeminiSpeech() {
+  if (activeAudio && activeAudio.paused && !activeAudio.ended) {
+    try { activeAudio.play(); } catch {}
+    return true;
+  }
+  return false;
+}
+
 export function stopGeminiSpeech() {
   if (activeController) {
     try { activeController.abort(); } catch {}
