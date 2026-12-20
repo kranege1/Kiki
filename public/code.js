@@ -810,23 +810,23 @@ const handlers = {
     render();
   },
   box3D(x, y, z, dx, dy, dz) {
-    renderer3D.addItem({ kind: 'box', x, y, z, dx, dy, dz, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'box', x, y, z, dx, dy, dz, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
   cone3D(x, y, z, r, h) {
-    renderer3D.addItem({ kind: 'cone', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'cone', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
   cylinder3D(x, y, z, r, h) {
-    renderer3D.addItem({ kind: 'cylinder', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'cylinder', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
   sphere3D(x, y, z, r) {
-    renderer3D.addItem({ kind: 'sphere', x, y, z, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'sphere', x, y, z, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
   pyramid3D(x, y, z, b, h) {
-    renderer3D.addItem({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    renderer3D.addItem({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed, filled: turtle.filled });
     render();
   },
   legend(value) {
