@@ -1018,6 +1018,32 @@ h2 { font-size: 1.2rem; }
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
+.canvas-3d-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 253, 249, 0.92);
+  border: 1px solid rgba(44, 42, 40, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.canvas-3d-bar[hidden] { display: none; }
+.canvas-3d-bar button {
+  border: 0;
+  background: transparent;
+  color: #4a4540;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.canvas-3d-bar button:hover { background: rgba(232, 117, 62, 0.14); color: #2c2a28; }
+.canvas-3d-bar button[aria-pressed="true"] { background: #e8753e; color: #fff; }
 .console {
   flex: 1;
   min-height: 0;

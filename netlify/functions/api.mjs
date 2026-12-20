@@ -41,7 +41,7 @@ const json = (data, status = 200, headers = {}) =>
   });
 
 const bad = (message, status = 400) => json({ error: message }, status);
-const APP_VERSION = 'v2.1 (2026-12-20)';
+const APP_VERSION = 'v2.2 (2026-12-20)';
 
 function clientIp(req) {
   return (

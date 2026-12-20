@@ -418,6 +418,8 @@ function render() {
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
 
+  const bar3d = document.getElementById('canvas3dBar');
+  if (bar3d) bar3d.hidden = !renderer3D.isActive();
   if (renderer3D.isActive()) {
     renderer3D.render();
     return;
@@ -1662,6 +1664,29 @@ const endPanDrag = (e) => {
 };
 canvas.addEventListener('pointerup', endPanDrag);
 canvas.addEventListener('pointercancel', endPanDrag);
+
+// 3D view preset bar (Vorne / Oben / Seite / 3D / Persp.)
+const canvas3dBar = document.getElementById('canvas3dBar');
+const canvas3dPersp = document.getElementById('canvas3dPersp');
+if (canvas3dBar) {
+  canvas3dBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-view]');
+    if (!btn) return;
+    const view = btn.dataset.view;
+    if (view === 'front') renderer3D.setCamera(0, 0);
+    else if (view === 'top') renderer3D.setCamera(0, 85);
+    else if (view === 'side') renderer3D.setCamera(90, 0);
+    else renderer3D.resetCamera();
+    render();
+  });
+}
+if (canvas3dPersp) {
+  canvas3dPersp.addEventListener('click', () => {
+    const active = renderer3D.togglePerspective();
+    canvas3dPersp.setAttribute('aria-pressed', active ? 'true' : 'false');
+    render();
+  });
+}
 
 // Live (x, y) coordinates badge accounting for object-fit: contain inside #turtle
 const canvasCoords = document.getElementById('canvasCoords');

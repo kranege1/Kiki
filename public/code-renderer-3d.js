@@ -21,37 +21,33 @@ function norm3(v) {
   return [v[0] / len, v[1] / len, v[2] / len];
 }
 
-function itemCenter(it) {
-  if (it.kind === 'box') return [it.x + it.dx / 2, it.y + it.dy / 2, it.z + it.dz / 2];
-  if (it.kind === 'cone' || it.kind === 'cylinder' || it.kind === 'pyramid') return [it.x, it.y, it.z + it.h / 2];
-  if (it.kind === 'line') return [(it.x1 + it.x2) / 2, (it.y1 + it.y2) / 2, (it.z1 + it.z2) / 2];
-  return [it.x, it.y, it.z];
-}
-
 export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTick, getTexts }) {
   let mode3d = false;
+  let usePerspective = false;
   let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
   let camYaw = 38;
   let camPitch = 24;
   let items3d = [];
 
-  function getScale() {
-    const { W, H } = getSize();
-    const { viewZoom } = getView();
-    const span = Math.max(
+  function getSpan() {
+    return Math.max(
       1,
       world3d.xmax - world3d.xmin,
       world3d.ymax - world3d.ymin,
       world3d.zmax - world3d.zmin
     );
-    return (Math.min(W, H) * 0.62 * viewZoom) / span;
+  }
+
+  function getScale() {
+    const { W, H } = getSize();
+    const { viewZoom } = getView();
+    return (Math.min(W, H) * 0.62 * viewZoom) / getSpan();
   }
 
   // Unit vector pointing FROM scene center TOWARD the viewer
   function cameraDir() {
     const yaw = (camYaw * Math.PI) / 180;
     const pitch = (camPitch * Math.PI) / 180;
-    // Matches depth = (dx*sin(yaw) + dy*cos(yaw))*cos(pitch) + dz*sin(pitch)
     return [
       Math.sin(yaw) * Math.cos(pitch),
       Math.cos(yaw) * Math.cos(pitch),
@@ -65,6 +61,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     const cx = (world3d.xmin + world3d.xmax) / 2;
     const cy = (world3d.ymin + world3d.ymax) / 2;
     const cz = (world3d.zmin + world3d.zmax) / 2;
+    const span = getSpan();
     const scale = getScale();
     const yaw = (camYaw * Math.PI) / 180;
     const pitch = (camPitch * Math.PI) / 180;
@@ -73,10 +70,14 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     const dz = z - cz;
     const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw);
     const ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    const depth = ry * Math.cos(pitch) + dz * Math.sin(pitch);
+    const fovDist = span * 2.6;
+    const persp = usePerspective ? fovDist / Math.max(span * 0.35, fovDist - depth) : 1;
     return {
-      sx: W / 2 + (rx - viewPanX) * scale,
-      sy: H / 2 - (dz * Math.cos(pitch) - ry * Math.sin(pitch) - viewPanY) * scale,
-      depth: ry * Math.cos(pitch) + dz * Math.sin(pitch),
+      sx: W / 2 + (rx - viewPanX) * scale * persp,
+      sy: H / 2 - (dz * Math.cos(pitch) - ry * Math.sin(pitch) - viewPanY) * scale * persp,
+      depth,
+      persp,
     };
   }
 
@@ -112,7 +113,6 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     ctx.restore();
   }
 
-  // Draws a 3D circle with automatic front/back visibility splitting
   function drawRing3D(cx, cy, cz, r, plane, color, width = 2, forceDashed = false, forceSolid = false, segs = 48) {
     const ctx = getCtx();
     const centerDepth = project3D(cx, cy, cz).depth;
@@ -142,23 +142,25 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     }
   }
 
-  function renderPolyhedron(verts, faces, color, width, dashed, filled, toCam) {
-    // Determine which faces point toward the viewer
+  function avgDepth(pts) {
+    let sum = 0;
+    for (const pt of pts) sum += project3D(pt[0], pt[1], pt[2]).depth;
+    return pts.length ? sum / pts.length : 0;
+  }
+
+  // Enqueue a polyhedron into global per-face draw ops (layer 0=hidden edges, 1=faces, 2=visible edges)
+  function enqueuePolyhedron(ops, verts, faces, color, width, dashed, filled, toCam) {
+    const lightDir = norm3([0.45, 0.65, 0.6]);
     const faceInfo = faces.map((idx) => {
       const p0 = verts[idx[0]];
       const p1 = verts[idx[1]];
       const p2 = verts[idx[2]];
       const n = norm3(cross3(sub3(p1, p0), sub3(p2, p0)));
       const front = dot3(n, toCam) > 1e-5;
-      const center = idx.reduce(
-        (acc, vi) => [acc[0] + verts[vi][0] / idx.length, acc[1] + verts[vi][1] / idx.length, acc[2] + verts[vi][2] / idx.length],
-        [0, 0, 0]
-      );
-      const depth = project3D(center[0], center[1], center[2]).depth;
-      return { idx, n, front, depth };
+      const pts = idx.map((vi) => verts[vi]);
+      return { idx, pts, n, front, depth: avgDepth(pts) };
     });
 
-    // Build edge -> visibility map (visible if at least one adjacent face is front-facing)
     const edgeVisible = new Map();
     const edgeList = [];
     for (const f of faceInfo) {
@@ -176,28 +178,41 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
       }
     }
 
-    // 1. Draw hidden (back-only) edges first, dashed & lighter
+    // Hidden edges drawn behind faces
     for (const [a, b, key] of edgeList) {
       if (!edgeVisible.get(key)) {
-        drawLine3D(...verts[a], ...verts[b], color, Math.max(0.9, width * 0.68), true, 0.52);
+        const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
+        ops.push({
+          layer: 0,
+          depth: d,
+          draw: () => drawLine3D(...verts[a], ...verts[b], color, Math.max(0.9, width * 0.68), true, 0.5),
+        });
       }
     }
 
-    // 2. If filled, draw front-facing faces sorted back-to-front with subtle shading
+    // Filled front faces sorted globally by depth across ALL objects
     if (filled) {
-      const lightDir = norm3([0.45, 0.65, 0.6]);
-      const fronts = faceInfo.filter((f) => f.front).sort((a, b) => a.depth - b.depth);
-      for (const f of fronts) {
+      for (const f of faceInfo) {
+        if (!f.front) continue;
         const brightness = Math.max(0, dot3(f.n, lightDir));
-        const alpha = 0.14 + brightness * 0.2;
-        drawPoly3D(f.idx.map((vi) => verts[vi]), color, alpha);
+        const alpha = 0.14 + brightness * 0.22;
+        ops.push({
+          layer: 1,
+          depth: f.depth,
+          draw: () => drawPoly3D(f.pts, color, alpha),
+        });
       }
     }
 
-    // 3. Draw visible (front) edges on top, crisp & solid
+    // Visible front edges
     for (const [a, b, key] of edgeList) {
       if (edgeVisible.get(key)) {
-        drawLine3D(...verts[a], ...verts[b], color, width, dashed, 1);
+        const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
+        ops.push({
+          layer: 2,
+          depth: d,
+          draw: () => drawLine3D(...verts[a], ...verts[b], color, width, dashed, 1),
+        });
       }
     }
   }
@@ -251,80 +266,87 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
       }
     }
 
-    // Painter's Algorithm: sort primitives back-to-front by camera depth
-    const sorted = items3d
-      .map((it) => {
-        const c = itemCenter(it);
-        return { it, depth: project3D(c[0], c[1], c[2]).depth };
-      })
-      .sort((a, b) => a.depth - b.depth);
+    // Collect global per-face/per-edge draw operations for accurate sorting
+    const ops = [];
 
-    for (const { it } of sorted) {
+    for (const it of items3d) {
       if (it.kind === 'line') {
-        drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
+        ops.push({
+          layer: 2,
+          depth: avgDepth([[it.x1, it.y1, it.z1], [it.x2, it.y2, it.z2]]),
+          draw: () => drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed),
+        });
       } else if (it.kind === 'arrow') {
-        drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
-        const p1 = project3D(it.x1, it.y1, it.z1);
-        const p2 = project3D(it.x2, it.y2, it.z2);
-        const ang = Math.atan2(p2.sy - p1.sy, p2.sx - p1.sx);
-        const head = Math.max(8, it.width * 3.8);
-        ctx.fillStyle = it.color;
-        ctx.beginPath();
-        ctx.moveTo(p2.sx, p2.sy);
-        ctx.lineTo(p2.sx - head * Math.cos(ang - 0.42), p2.sy - head * Math.sin(ang - 0.42));
-        ctx.lineTo(p2.sx - head * Math.cos(ang + 0.42), p2.sy - head * Math.sin(ang + 0.42));
-        ctx.closePath();
-        ctx.fill();
+        ops.push({
+          layer: 2,
+          depth: avgDepth([[it.x1, it.y1, it.z1], [it.x2, it.y2, it.z2]]),
+          draw: () => {
+            drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
+            const p1 = project3D(it.x1, it.y1, it.z1);
+            const p2 = project3D(it.x2, it.y2, it.z2);
+            const ang = Math.atan2(p2.sy - p1.sy, p2.sx - p1.sx);
+            const head = Math.max(8, it.width * 3.8);
+            ctx.fillStyle = it.color;
+            ctx.beginPath();
+            ctx.moveTo(p2.sx, p2.sy);
+            ctx.lineTo(p2.sx - head * Math.cos(ang - 0.42), p2.sy - head * Math.sin(ang - 0.42));
+            ctx.lineTo(p2.sx - head * Math.cos(ang + 0.42), p2.sy - head * Math.sin(ang + 0.42));
+            ctx.closePath();
+            ctx.fill();
+          },
+        });
       } else if (it.kind === 'point') {
         const p = project3D(it.x, it.y, it.z);
-        ctx.fillStyle = it.color;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, Math.max(3, it.width), 0, Math.PI * 2);
-        ctx.fill();
+        ops.push({
+          layer: 2,
+          depth: p.depth,
+          draw: () => {
+            ctx.fillStyle = it.color;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, Math.max(3, it.width * p.persp), 0, Math.PI * 2);
+            ctx.fill();
+          },
+        });
       } else if (it.kind === 'text') {
         const p = project3D(it.x, it.y, it.z);
-        ctx.font = '600 14px -apple-system, "Segoe UI", sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        const w = ctx.measureText(it.text).width;
-        ctx.fillStyle = 'rgba(255,253,249,0.85)';
-        ctx.fillRect(p.sx - 3, p.sy - 9, w + 6, 18);
-        ctx.fillStyle = it.color;
-        ctx.fillText(it.text, p.sx, p.sy);
+        ops.push({
+          layer: 3,
+          depth: p.depth,
+          draw: () => {
+            ctx.font = '600 14px -apple-system, "Segoe UI", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            const w = ctx.measureText(it.text).width;
+            ctx.fillStyle = 'rgba(255,253,249,0.85)';
+            ctx.fillRect(p.sx - 3, p.sy - 9, w + 6, 18);
+            ctx.fillStyle = it.color;
+            ctx.fillText(it.text, p.sx, p.sy);
+          },
+        });
       } else if (it.kind === 'box') {
         const { x, y, z, dx, dy, dz, color, width, dashed, filled } = it;
         const v = [
           [x, y, z], [x + dx, y, z], [x + dx, y + dy, z], [x, y + dy, z],
           [x, y, z + dz], [x + dx, y, z + dz], [x + dx, y + dy, z + dz], [x, y + dy, z + dz],
         ];
-        // Outward-facing CCW vertex winding (right-handed Z-up)
         const faces = [
-          [0, 3, 2, 1], // bottom (-z)
-          [4, 5, 6, 7], // top (+z)
-          [0, 1, 5, 4], // -y side
-          [2, 3, 7, 6], // +y side
-          [1, 2, 6, 5], // +x side
-          [3, 0, 4, 7], // -x side
+          [0, 3, 2, 1], [4, 5, 6, 7],
+          [0, 1, 5, 4], [2, 3, 7, 6],
+          [1, 2, 6, 5], [3, 0, 4, 7],
         ];
-        renderPolyhedron(v, faces, color, width, dashed, filled, toCam);
+        enqueuePolyhedron(ops, v, faces, color, width, dashed, filled, toCam);
       } else if (it.kind === 'pyramid') {
         const { x, y, z, b, h, color, width, dashed, filled } = it;
         const hs = b / 2;
         const v = [
-          [x - hs, y - hs, z],
-          [x + hs, y - hs, z],
-          [x + hs, y + hs, z],
-          [x - hs, y + hs, z],
-          [x, y, z + h], // apex
+          [x - hs, y - hs, z], [x + hs, y - hs, z], [x + hs, y + hs, z], [x - hs, y + hs, z],
+          [x, y, z + h],
         ];
         const faces = [
-          [0, 3, 2, 1], // base (-z)
-          [0, 1, 4],    // -y side
-          [1, 2, 4],    // +x side
-          [2, 3, 4],    // +y side
-          [3, 0, 4],    // -x side
+          [0, 3, 2, 1],
+          [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4],
         ];
-        renderPolyhedron(v, faces, color, width, dashed, filled, toCam);
+        enqueuePolyhedron(ops, v, faces, color, width, dashed, filled, toCam);
       } else if (it.kind === 'cone') {
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const viewingFromBelow = toCam[2] < -1e-4;
@@ -336,7 +358,7 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
               const a = (i / segs) * Math.PI * 2;
               basePts.push([x + r * Math.cos(a), y + r * Math.sin(a), z]);
             }
-            drawPoly3D(basePts, color, 0.22);
+            ops.push({ layer: 1, depth: avgDepth(basePts), draw: () => drawPoly3D(basePts, color, 0.22) });
           }
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
@@ -344,27 +366,35 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
             const mid = (a1 + a2) / 2;
             const n = norm3([Math.cos(mid) * h, Math.sin(mid) * h, r]);
             if (dot3(n, toCam) > 0) {
-              drawPoly3D(
-                [[x + r * Math.cos(a1), y + r * Math.sin(a1), z], [x + r * Math.cos(a2), y + r * Math.sin(a2), z], [x, y, z + h]],
-                color,
-                0.18
-              );
+              const tri = [
+                [x + r * Math.cos(a1), y + r * Math.sin(a1), z],
+                [x + r * Math.cos(a2), y + r * Math.sin(a2), z],
+                [x, y, z + h],
+              ];
+              ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, color, 0.18) });
             }
           }
         }
-        drawRing3D(x, y, z, r, 'xy', color, width, dashed, viewingFromBelow);
-        for (let i = 0; i < 8; i += 1) {
-          const a = (i / 8) * Math.PI * 2;
-          const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
-          drawLine3D(
-            x + r * Math.cos(a), y + r * Math.sin(a), z,
-            x, y, z + h,
-            color,
-            front ? width : Math.max(0.85, width * 0.65),
-            dashed || !front,
-            front ? 1 : 0.5
-          );
-        }
+        const coneDepth = project3D(x, y, z + h / 2).depth;
+        ops.push({
+          layer: 2,
+          depth: coneDepth,
+          draw: () => {
+            drawRing3D(x, y, z, r, 'xy', color, width, dashed, viewingFromBelow);
+            for (let i = 0; i < 8; i += 1) {
+              const a = (i / 8) * Math.PI * 2;
+              const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
+              drawLine3D(
+                x + r * Math.cos(a), y + r * Math.sin(a), z,
+                x, y, z + h,
+                color,
+                front ? width : Math.max(0.85, width * 0.65),
+                dashed || !front,
+                front ? 1 : 0.5
+              );
+            }
+          },
+        });
       } else if (it.kind === 'cylinder') {
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const topVisible = toCam[2] >= 0;
@@ -375,16 +405,13 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
             const a2 = ((i + 1) / segs) * Math.PI * 2;
             const mid = (a1 + a2) / 2;
             if (dot3([Math.cos(mid), Math.sin(mid), 0], toCam) > 0) {
-              drawPoly3D(
-                [
-                  [x + r * Math.cos(a1), y + r * Math.sin(a1), z],
-                  [x + r * Math.cos(a2), y + r * Math.sin(a2), z],
-                  [x + r * Math.cos(a2), y + r * Math.sin(a2), z + h],
-                  [x + r * Math.cos(a1), y + r * Math.sin(a1), z + h],
-                ],
-                color,
-                0.18
-              );
+              const quad = [
+                [x + r * Math.cos(a1), y + r * Math.sin(a1), z],
+                [x + r * Math.cos(a2), y + r * Math.sin(a2), z],
+                [x + r * Math.cos(a2), y + r * Math.sin(a2), z + h],
+                [x + r * Math.cos(a1), y + r * Math.sin(a1), z + h],
+              ];
+              ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, 0.18) });
             }
           }
           const capZ = topVisible ? z + h : z;
@@ -393,40 +420,63 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
             const a = (i / segs) * Math.PI * 2;
             capPts.push([x + r * Math.cos(a), y + r * Math.sin(a), capZ]);
           }
-          drawPoly3D(capPts, color, 0.28);
+          ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, color, 0.28) });
         }
-        drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
-        drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);
-        for (let i = 0; i < 4; i += 1) {
-          const a = (i / 4) * Math.PI * 2;
-          const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
-          drawLine3D(
-            x + r * Math.cos(a), y + r * Math.sin(a), z,
-            x + r * Math.cos(a), y + r * Math.sin(a), z + h,
-            color,
-            front ? width : Math.max(0.85, width * 0.65),
-            dashed || !front,
-            front ? 1 : 0.5
-          );
-        }
+        const cylDepth = project3D(x, y, z + h / 2).depth;
+        ops.push({
+          layer: 2,
+          depth: cylDepth,
+          draw: () => {
+            drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
+            drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);
+            for (let i = 0; i < 4; i += 1) {
+              const a = (i / 4) * Math.PI * 2;
+              const front = dot3([Math.cos(a), Math.sin(a), 0], toCam) >= 0;
+              drawLine3D(
+                x + r * Math.cos(a), y + r * Math.sin(a), z,
+                x + r * Math.cos(a), y + r * Math.sin(a), z + h,
+                color,
+                front ? width : Math.max(0.85, width * 0.65),
+                dashed || !front,
+                front ? 1 : 0.5
+              );
+            }
+          },
+        });
       } else if (it.kind === 'sphere') {
         const { x, y, z, r, color, width, dashed, filled } = it;
+        const pc = project3D(x, y, z);
         if (filled) {
-          const pc = project3D(x, y, z);
-          const pr = r * getScale();
-          ctx.save();
-          ctx.globalAlpha = 0.2;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(pc.sx, pc.sy, Math.max(1, pr), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          const pr = r * getScale() * pc.persp;
+          ops.push({
+            layer: 1,
+            depth: pc.depth,
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = 0.2;
+              ctx.fillStyle = color;
+              ctx.beginPath();
+              ctx.arc(pc.sx, pc.sy, Math.max(1, pr), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            },
+          });
         }
-        drawRing3D(x, y, z, r, 'xy', color, width, dashed, false);
-        drawRing3D(x, y, z, r, 'xz', color, width, dashed, false);
-        drawRing3D(x, y, z, r, 'yz', color, width, dashed, false);
+        ops.push({
+          layer: 2,
+          depth: pc.depth,
+          draw: () => {
+            drawRing3D(x, y, z, r, 'xy', color, width, dashed, false);
+            drawRing3D(x, y, z, r, 'xz', color, width, dashed, false);
+            drawRing3D(x, y, z, r, 'yz', color, width, dashed, false);
+          },
+        });
       }
     }
+
+    // Sort globally: hidden edges -> faces -> visible edges -> text, back-to-front inside each layer
+    ops.sort((a, b) => (a.layer !== b.layer ? a.layer - b.layer : a.depth - b.depth));
+    for (const op of ops) op.draw();
 
     // Always draw Legend overlay on top-left in 3D mode too
     const legendTexts = getTexts().filter((t) => t.isLegend);
@@ -452,6 +502,12 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
 
   return {
     isActive: () => mode3d,
+    isPerspective: () => usePerspective,
+    setPerspective: (val) => { usePerspective = Boolean(val); },
+    togglePerspective: () => {
+      usePerspective = !usePerspective;
+      return usePerspective;
+    },
     setAxis: (w) => {
       mode3d = true;
       world3d = w;
