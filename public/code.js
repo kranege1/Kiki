@@ -1682,6 +1682,7 @@ canvas.addEventListener('pointercancel', endPanDrag);
 // 3D view preset bar (Vorne / Oben / Seite / 3D / Persp.)
 const canvas3dBar = document.getElementById('canvas3dBar');
 const canvas3dPersp = document.getElementById('canvas3dPersp');
+const canvas3dSolid = document.getElementById('canvas3dSolid');
 if (canvas3dBar) {
   canvas3dBar.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-view]');
@@ -1698,6 +1699,13 @@ if (canvas3dPersp) {
   canvas3dPersp.addEventListener('click', () => {
     const active = renderer3D.togglePerspective();
     canvas3dPersp.setAttribute('aria-pressed', active ? 'true' : 'false');
+    render();
+  });
+}
+if (canvas3dSolid) {
+  canvas3dSolid.addEventListener('click', () => {
+    const active = renderer3D.toggleSolid();
+    canvas3dSolid.setAttribute('aria-pressed', active ? 'true' : 'false');
     render();
   });
 }

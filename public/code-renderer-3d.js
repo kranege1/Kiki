@@ -21,9 +21,42 @@ function norm3(v) {
   return [v[0] / len, v[1] / len, v[2] / len];
 }
 
+const colorRgbCache = new Map();
+function parseColorRgb(color) {
+  const key = String(color || '#3b82f6');
+  if (colorRgbCache.has(key)) return colorRgbCache.get(key);
+  let rgb = [90, 120, 200];
+  try {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(key.trim());
+    if (m) {
+      const h = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
+      rgb = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    } else if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = c.height = 1;
+      const g = c.getContext('2d');
+      g.fillStyle = key;
+      g.fillRect(0, 0, 1, 1);
+      const d = g.getImageData(0, 0, 1, 1).data;
+      rgb = [d[0], d[1], d[2]];
+    }
+  } catch {}
+  colorRgbCache.set(key, rgb);
+  return rgb;
+}
+
+function shadeColor(color, factor) {
+  const [r, g, b] = parseColorRgb(color);
+  const f = Math.max(0.18, Math.min(1.28, factor));
+  const lift = f > 1 ? (f - 1) * 90 : 0;
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  return `rgb(${clamp(r * Math.min(1, f) + lift)}, ${clamp(g * Math.min(1, f) + lift)}, ${clamp(b * Math.min(1, f) + lift)})`;
+}
+
 export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = () => 1, niceStep, formatTick, getTexts }) {
   let mode3d = false;
   let usePerspective = false;
+  let solidMode = false;
   let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
   let camYaw = 38;
   let camPitch = 24;
@@ -97,7 +130,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     ctx.restore();
   }
 
-  function drawPoly3D(pts, fillColor, alpha) {
+  function drawPoly3D(pts, fillColor, alpha, strokeColor = null, strokeWidth = 0.6) {
     const ctx = getCtx();
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -110,6 +143,11 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     });
     ctx.closePath();
     ctx.fill();
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(0.35, strokeWidth);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -178,41 +216,55 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
       }
     }
 
-    // Hidden edges drawn behind faces
-    for (const [a, b, key] of edgeList) {
-      if (!edgeVisible.get(key)) {
-        const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
-        ops.push({
-          layer: 0,
-          depth: d,
-          draw: () => drawLine3D(...verts[a], ...verts[b], color, Math.max(0.9, width * 0.68), true, 0.5),
-        });
+    // Hidden edges drawn behind faces (skipped in opaque Solid mode)
+    if (!solidMode) {
+      for (const [a, b, key] of edgeList) {
+        if (!edgeVisible.get(key)) {
+          const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
+          ops.push({
+            layer: 0,
+            depth: d,
+            draw: () => drawLine3D(...verts[a], ...verts[b], color, Math.max(0.9, width * 0.68), true, 0.5),
+          });
+        }
       }
     }
 
     // Filled front faces sorted globally by depth across ALL objects
-    if (filled) {
+    if (filled || solidMode) {
       for (const f of faceInfo) {
         if (!f.front) continue;
         const brightness = Math.max(0, dot3(f.n, lightDir));
-        const alpha = 0.14 + brightness * 0.22;
-        ops.push({
-          layer: 1,
-          depth: f.depth,
-          draw: () => drawPoly3D(f.pts, color, alpha),
-        });
+        if (solidMode) {
+          const shade = shadeColor(color, 0.36 + brightness * 0.72);
+          const edgeShade = shadeColor(color, 0.25 + brightness * 0.45);
+          ops.push({
+            layer: 1,
+            depth: f.depth,
+            draw: () => drawPoly3D(f.pts, shade, 1, edgeShade, Math.max(0.7, width * 0.55 * getStrokeScale())),
+          });
+        } else {
+          const alpha = 0.14 + brightness * 0.22;
+          ops.push({
+            layer: 1,
+            depth: f.depth,
+            draw: () => drawPoly3D(f.pts, color, alpha),
+          });
+        }
       }
     }
 
-    // Visible front edges
-    for (const [a, b, key] of edgeList) {
-      if (edgeVisible.get(key)) {
-        const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
-        ops.push({
-          layer: 2,
-          depth: d,
-          draw: () => drawLine3D(...verts[a], ...verts[b], color, width, dashed, 1),
-        });
+    // Visible front edges (skipped in solidMode since shaded face borders are drawn together by depth)
+    if (!solidMode) {
+      for (const [a, b, key] of edgeList) {
+        if (edgeVisible.get(key)) {
+          const d = (project3D(...verts[a]).depth + project3D(...verts[b]).depth) / 2;
+          ops.push({
+            layer: 2,
+            depth: d,
+            draw: () => drawLine3D(...verts[a], ...verts[b], color, width, dashed, 1),
+          });
+        }
       }
     }
   }
@@ -357,15 +409,17 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const hasSilhouette = !viewingFromBelow && Math.abs(k) < 1;
         const delta = hasSilhouette ? Math.acos(Math.max(-1, Math.min(1, k))) : 0;
 
-        if (filled) {
+        if (filled || solidMode) {
           const segs = 32;
+          const lightDir = norm3([0.45, 0.65, 0.6]);
           if (viewingFromBelow) {
             const basePts = [];
             for (let i = 0; i < segs; i += 1) {
               const a = (i / segs) * Math.PI * 2;
               basePts.push([x + r * Math.cos(a), y + r * Math.sin(a), z]);
             }
-            ops.push({ layer: 1, depth: avgDepth(basePts), draw: () => drawPoly3D(basePts, color, 0.22) });
+            const fc = solidMode ? shadeColor(color, 0.34) : color;
+            ops.push({ layer: 1, depth: avgDepth(basePts), draw: () => drawPoly3D(basePts, fc, solidMode ? 1 : 0.22, solidMode ? shadeColor(color, 0.24) : null) });
           }
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
@@ -378,7 +432,13 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
                 [x + r * Math.cos(a2), y + r * Math.sin(a2), z],
                 [x, y, z + h],
               ];
-              ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, color, 0.18) });
+              if (solidMode) {
+                const br = Math.max(0, dot3(n, lightDir));
+                const fc = shadeColor(color, 0.36 + br * 0.72);
+                ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, fc, 1, fc, 0.6) });
+              } else {
+                ops.push({ layer: 1, depth: avgDepth(tri), draw: () => drawPoly3D(tri, color, 0.18) });
+              }
             }
           }
         }
@@ -425,20 +485,28 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const topVisible = toCam[2] >= 0;
         const baseAngle = Math.atan2(toCam[1], toCam[0]);
-        if (filled) {
+        if (filled || solidMode) {
           const segs = 32;
+          const lightDir = norm3([0.45, 0.65, 0.6]);
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
             const mid = (a1 + a2) / 2;
-            if (dot3([Math.cos(mid), Math.sin(mid), 0], toCam) > 0) {
+            const n = [Math.cos(mid), Math.sin(mid), 0];
+            if (dot3(n, toCam) > 0) {
               const quad = [
                 [x + r * Math.cos(a1), y + r * Math.sin(a1), z],
                 [x + r * Math.cos(a2), y + r * Math.sin(a2), z],
                 [x + r * Math.cos(a2), y + r * Math.sin(a2), z + h],
                 [x + r * Math.cos(a1), y + r * Math.sin(a1), z + h],
               ];
-              ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, 0.18) });
+              if (solidMode) {
+                const br = Math.max(0, dot3(n, lightDir));
+                const fc = shadeColor(color, 0.36 + br * 0.72);
+                ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, fc, 1, fc, 0.6) });
+              } else {
+                ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, 0.18) });
+              }
             }
           }
           const capZ = topVisible ? z + h : z;
@@ -447,7 +515,13 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             const a = (i / segs) * Math.PI * 2;
             capPts.push([x + r * Math.cos(a), y + r * Math.sin(a), capZ]);
           }
-          ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, color, 0.28) });
+          if (solidMode) {
+            const br = topVisible ? lightDir[2] : 0;
+            const fc = shadeColor(color, 0.36 + br * 0.72);
+            ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, fc, 1, shadeColor(color, 0.25), 0.7) });
+          } else {
+            ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, color, 0.28) });
+          }
         }
         const cylDepth = project3D(x, y, z + h / 2).depth;
         ops.push({
@@ -466,31 +540,56 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
       } else if (it.kind === 'sphere') {
         const { x, y, z, r, color, width, dashed, filled } = it;
         const pc = project3D(x, y, z);
-        if (filled) {
-          const pr = r * getScale() * pc.persp;
+        const pr = Math.max(1, r * getScale() * pc.persp);
+        if (solidMode) {
           ops.push({
             layer: 1,
             depth: pc.depth,
             draw: () => {
+              const grad = ctx.createRadialGradient(
+                pc.sx - pr * 0.32, pc.sy - pr * 0.32, pr * 0.08,
+                pc.sx, pc.sy, pr
+              );
+              grad.addColorStop(0, shadeColor(color, 1.24));
+              grad.addColorStop(0.55, shadeColor(color, 0.85));
+              grad.addColorStop(1, shadeColor(color, 0.3));
               ctx.save();
-              ctx.globalAlpha = 0.2;
-              ctx.fillStyle = color;
+              ctx.fillStyle = grad;
               ctx.beginPath();
-              ctx.arc(pc.sx, pc.sy, Math.max(1, pr), 0, Math.PI * 2);
+              ctx.arc(pc.sx, pc.sy, pr, 0, Math.PI * 2);
               ctx.fill();
+              ctx.strokeStyle = shadeColor(color, 0.25);
+              ctx.lineWidth = Math.max(0.6, width * 0.5 * getStrokeScale());
+              ctx.stroke();
               ctx.restore();
             },
           });
+        } else {
+          if (filled) {
+            ops.push({
+              layer: 1,
+              depth: pc.depth,
+              draw: () => {
+                ctx.save();
+                ctx.globalAlpha = 0.2;
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(pc.sx, pc.sy, pr, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              },
+            });
+          }
+          ops.push({
+            layer: 2,
+            depth: pc.depth,
+            draw: () => {
+              drawRing3D(x, y, z, r, 'xy', color, width, dashed, false);
+              drawRing3D(x, y, z, r, 'xz', color, width, dashed, false);
+              drawRing3D(x, y, z, r, 'yz', color, width, dashed, false);
+            },
+          });
         }
-        ops.push({
-          layer: 2,
-          depth: pc.depth,
-          draw: () => {
-            drawRing3D(x, y, z, r, 'xy', color, width, dashed, false);
-            drawRing3D(x, y, z, r, 'xz', color, width, dashed, false);
-            drawRing3D(x, y, z, r, 'yz', color, width, dashed, false);
-          },
-        });
       } else if (it.kind === 'torus') {
         const { x, y, z, R, r, color, width, dashed, filled } = it;
         const uSegs = 28;
@@ -517,41 +616,53 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             const n = [Math.cos(vm) * Math.cos(um), Math.cos(vm) * Math.sin(um), Math.sin(vm)];
             const front = dot3(n, toCam) > 1e-4;
             fRow.push(front);
-            if (filled && front) {
+            if ((filled || solidMode) && front) {
               const i2 = (i + 1) % uSegs;
               const j2 = (j + 1) % vSegs;
               const quad = [grid[i][j], grid[i2][j], grid[i2][j2], grid[i][j2]];
               const brightness = Math.max(0, dot3(n, lightDir));
-              const alpha = 0.14 + brightness * 0.24;
-              ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, alpha) });
+              if (solidMode) {
+                const fc = shadeColor(color, 0.32 + brightness * 0.78);
+                const ec = shadeColor(color, 0.22 + brightness * 0.48);
+                ops.push({
+                  layer: 1,
+                  depth: avgDepth(quad),
+                  draw: () => drawPoly3D(quad, fc, 1, ec, Math.max(0.4, width * 0.35 * getStrokeScale())),
+                });
+              } else {
+                const alpha = 0.14 + brightness * 0.24;
+                ops.push({ layer: 1, depth: avgDepth(quad), draw: () => drawPoly3D(quad, color, alpha) });
+              }
             }
           }
           frontGrid.push(fRow);
         }
-        // Draw each mesh edge once: solid if adjacent to a front-facing quad, dashed if hidden on back
-        for (let i = 0; i < uSegs; i += 1) {
-          const iPrev = (i + uSegs - 1) % uSegs;
-          const i2 = (i + 1) % uSegs;
-          for (let j = 0; j < vSegs; j += 1) {
-            const jPrev = (j + vSegs - 1) % vSegs;
-            const j2 = (j + 1) % vSegs;
-            const p0 = grid[i][j];
-            // v-direction edge (small tube ring)
-            const visV = frontGrid[i][j] || frontGrid[iPrev][j];
-            const pv = grid[i][j2];
-            ops.push({
-              layer: visV ? 2 : 0,
-              depth: (project3D(...p0).depth + project3D(...pv).depth) / 2,
-              draw: () => drawLine3D(...p0, ...pv, color, visV ? width : Math.max(0.55, width * 0.62), dashed || !visV, visV ? 1 : 0.4),
-            });
-            // u-direction edge (longitudinal ring)
-            const visU = frontGrid[i][j] || frontGrid[i][jPrev];
-            const pu = grid[i2][j];
-            ops.push({
-              layer: visU ? 2 : 0,
-              depth: (project3D(...p0).depth + project3D(...pu).depth) / 2,
-              draw: () => drawLine3D(...p0, ...pu, color, visU ? width : Math.max(0.55, width * 0.62), dashed || !visU, visU ? 1 : 0.4),
-            });
+        // Draw each mesh edge once (skipped in solidMode since shaded quads already include crisp borders)
+        if (!solidMode) {
+          for (let i = 0; i < uSegs; i += 1) {
+            const iPrev = (i + uSegs - 1) % uSegs;
+            const i2 = (i + 1) % uSegs;
+            for (let j = 0; j < vSegs; j += 1) {
+              const jPrev = (j + vSegs - 1) % vSegs;
+              const j2 = (j + 1) % vSegs;
+              const p0 = grid[i][j];
+              // v-direction edge (small tube ring)
+              const visV = frontGrid[i][j] || frontGrid[iPrev][j];
+              const pv = grid[i][j2];
+              ops.push({
+                layer: visV ? 2 : 0,
+                depth: (project3D(...p0).depth + project3D(...pv).depth) / 2,
+                draw: () => drawLine3D(...p0, ...pv, color, visV ? width : Math.max(0.55, width * 0.62), dashed || !visV, visV ? 1 : 0.4),
+              });
+              // u-direction edge (longitudinal ring)
+              const visU = frontGrid[i][j] || frontGrid[i][jPrev];
+              const pu = grid[i2][j];
+              ops.push({
+                layer: visU ? 2 : 0,
+                depth: (project3D(...p0).depth + project3D(...pu).depth) / 2,
+                draw: () => drawLine3D(...p0, ...pu, color, visU ? width : Math.max(0.55, width * 0.62), dashed || !visU, visU ? 1 : 0.4),
+              });
+            }
           }
         }
       }
@@ -590,6 +701,11 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     togglePerspective: () => {
       usePerspective = !usePerspective;
       return usePerspective;
+    },
+    isSolid: () => solidMode,
+    toggleSolid: () => {
+      solidMode = !solidMode;
+      return solidMode;
     },
     setAxis: (w) => {
       mode3d = true;
