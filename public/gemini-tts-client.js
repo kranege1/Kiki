@@ -12,9 +12,79 @@ export const CHAT_GEMINI_VOICES = [
 
 const memoryCache = new Map();
 const MAX_CACHE = 24;
+const IDB_NAME = 'kiki-tts-cache';
+const IDB_STORE = 'clips';
+const MAX_IDB_CLIPS = 80;
 let activeAudio = null;
 let activeUrl = null;
 let activeController = null;
+
+function openTtsDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          const store = db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+          store.createIndex('usedAt', 'usedAt');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGetClip(key) {
+  const db = await openTtsDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.get(key);
+      req.onsuccess = () => {
+        const rec = req.result;
+        if (!rec?.blob) return resolve(null);
+        // Touch usedAt for simple LRU eviction
+        try { store.put({ ...rec, usedAt: Date.now() }); } catch {}
+        resolve(rec.blob);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbPutClip(key, blob) {
+  const db = await openTtsDb();
+  if (!db || !blob) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    store.put({ key, blob, usedAt: Date.now() });
+    const countReq = store.count();
+    countReq.onsuccess = () => {
+      if (countReq.result <= MAX_IDB_CLIPS) return;
+      const toDelete = countReq.result - MAX_IDB_CLIPS;
+      const idx = store.index('usedAt');
+      let removed = 0;
+      const cur = idx.openCursor();
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (!c || removed >= toDelete) return;
+        c.delete();
+        removed += 1;
+        c.continue();
+      };
+    };
+  } catch {}
+}
 
 export function getChatTtsVoice() {
   try {
@@ -89,10 +159,23 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
 
   const cacheKey = `${voice}::${clean}`;
   let blob = memoryCache.get(cacheKey);
+  let fromSaved = Boolean(blob);
   const controller = new AbortController();
   activeController = controller;
 
   try {
+    if (!blob) {
+      blob = await idbGetClip(cacheKey);
+      if (blob) {
+        fromSaved = true;
+        if (memoryCache.size >= MAX_CACHE) {
+          memoryCache.delete(memoryCache.keys().next().value);
+        }
+        memoryCache.set(cacheKey, blob);
+      }
+    }
+    if (controller.signal.aborted) return;
+
     if (!blob) {
       onStatus?.(`⏳ Gemini (${voice}) lädt …`);
       const res = await fetch('/api/readalong/tts', {
@@ -113,6 +196,7 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
         memoryCache.delete(memoryCache.keys().next().value);
       }
       memoryCache.set(cacheKey, blob);
+      idbPutClip(cacheKey, blob);
     }
 
     if (controller.signal.aborted) return;
@@ -128,7 +212,7 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
       if (activeAudio === audio) stopGeminiSpeech();
       onError?.(new Error('Audio-Wiedergabe fehlgeschlagen.'));
     };
-    onStatus?.(`🔊 Spricht (${voice}) …`);
+    onStatus?.(fromSaved ? `🔊 Gespeichertes Audio (${voice}) …` : `🔊 Spricht (${voice}) …`);
     await audio.play();
   } catch (err) {
     if (err?.name === 'AbortError') return;
