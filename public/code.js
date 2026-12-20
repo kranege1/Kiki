@@ -82,6 +82,7 @@ const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
+  'DRAWAXIS3D', 'LINE3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
 const BUILTINS = new Set([
@@ -169,6 +170,15 @@ const DESCRIPTIONS = {
   PI: 'Kreiszahl Pi (3,14159…)',
   MIN: 'kleinere von zwei Zahlen: MIN(a, b)',
   MAX: 'größere von zwei Zahlen: MAX(a, b)',
+  DRAWAXIS3D: '3D-Achsen (x, y, z) mit drehbarer Kamera: DRAWAXIS3D [bereich]',
+  LINE3D: '3D-Linie: LINE3D x1, y1, z1, x2, y2, z2',
+  POINT3D: '3D-Punkt: POINT3D x, y, z',
+  TEXT3D: '3D-Beschriftung: TEXT3D "Text", x, y, z',
+  BOX3D: '3D-Quader/Würfel: BOX3D x, y, z, dx, dy, dz',
+  CONE3D: '3D-Kegel: CONE3D x, y, z, r, h',
+  CYLINDER3D: '3D-Zylinder: CYLINDER3D x, y, z, r, h',
+  SPHERE3D: '3D-Kugel: SPHERE3D x, y, z, r',
+  PYRAMID3D: '3D-Pyramide: PYRAMID3D x, y, z, breite, hoehe',
   BEEP: 'kurzer Ton',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
@@ -389,12 +399,206 @@ function setupCanvas() {
 let viewZoom = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
+let mode3d = false;
+let world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
+let camYaw = 38;
+let camPitch = 24;
+let items3d = [];
+
+function project3D(x, y, z) {
+  const cx = (world3d.xmin + world3d.xmax) / 2;
+  const cy = (world3d.ymin + world3d.ymax) / 2;
+  const cz = (world3d.zmin + world3d.zmax) / 2;
+  const span = Math.max(
+    1,
+    world3d.xmax - world3d.xmin,
+    world3d.ymax - world3d.ymin,
+    world3d.zmax - world3d.zmin
+  );
+  const scale = (Math.min(W, H) * 0.62 * viewZoom) / span;
+  const yaw = (camYaw * Math.PI) / 180;
+  const pitch = (camPitch * Math.PI) / 180;
+  const dx = x - cx;
+  const dy = y - cy;
+  const dz = z - cz;
+  const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw);
+  const ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+  return {
+    sx: W / 2 + (rx - viewPanX) * scale,
+    sy: H / 2 - (dz * Math.cos(pitch) - ry * Math.sin(pitch) - viewPanY) * scale,
+  };
+}
+
+function drawLine3D(x1, y1, z1, x2, y2, z2, color, width = 2, dashed = false) {
+  const p1 = project3D(x1, y1, z1);
+  const p2 = project3D(x2, y2, z2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(0.6, width);
+  ctx.setLineDash(dashed ? [7, 5] : []);
+  ctx.beginPath();
+  ctx.moveTo(p1.sx, p1.sy);
+  ctx.lineTo(p2.sx, p2.sy);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawRing3D(cx, cy, cz, r, plane, color, width = 2, dashed = false, segs = 36) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(0.6, width);
+  ctx.setLineDash(dashed ? [7, 5] : []);
+  ctx.beginPath();
+  for (let i = 0; i <= segs; i += 1) {
+    const a = (i / segs) * Math.PI * 2;
+    let x = cx, y = cy, z = cz;
+    if (plane === 'xy') { x += r * Math.cos(a); y += r * Math.sin(a); }
+    else if (plane === 'xz') { x += r * Math.cos(a); z += r * Math.sin(a); }
+    else { y += r * Math.cos(a); z += r * Math.sin(a); }
+    const p = project3D(x, y, z);
+    if (i === 0) ctx.moveTo(p.sx, p.sy);
+    else ctx.lineTo(p.sx, p.sy);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function render3D() {
+  ctx.lineCap = 'round';
+  const stepX = niceStep(world3d.xmax - world3d.xmin, 6);
+  const stepY = niceStep(world3d.ymax - world3d.ymin, 6);
+  const stepZ = niceStep(world3d.zmax - world3d.zmin, 6);
+
+  // Floor grid on z = 0 plane
+  for (let x = Math.ceil(world3d.xmin / stepX) * stepX; x <= world3d.xmax + 1e-6; x += stepX) {
+    drawLine3D(x, world3d.ymin, 0, x, world3d.ymax, 0, 'rgba(120,100,80,0.16)', 1, false);
+  }
+  for (let y = Math.ceil(world3d.ymin / stepY) * stepY; y <= world3d.ymax + 1e-6; y += stepY) {
+    drawLine3D(world3d.xmin, y, 0, world3d.xmax, y, 0, 'rgba(120,100,80,0.16)', 1, false);
+  }
+
+  // Colored X (red), Y (green), Z (blue) axes + arrows + labels
+  const axes = [
+    { from: [world3d.xmin, 0, 0], to: [world3d.xmax, 0, 0], color: '#d9483b', label: 'x', step: stepX, min: world3d.xmin, max: world3d.xmax, axis: 'x' },
+    { from: [0, world3d.ymin, 0], to: [0, world3d.ymax, 0], color: '#2e7d32', label: 'y', step: stepY, min: world3d.ymin, max: world3d.ymax, axis: 'y' },
+    { from: [0, 0, world3d.zmin], to: [0, 0, world3d.zmax], color: '#1e88e5', label: 'z', step: stepZ, min: world3d.zmin, max: world3d.zmax, axis: 'z' },
+  ];
+  for (const ax of axes) {
+    drawLine3D(...ax.from, ...ax.to, ax.color, 2, false);
+    const pEnd = project3D(...ax.to);
+    const pStart = project3D(...ax.from);
+    const ang = Math.atan2(pEnd.sy - pStart.sy, pEnd.sx - pStart.sx);
+    ctx.fillStyle = ax.color;
+    ctx.beginPath();
+    ctx.moveTo(pEnd.sx, pEnd.sy);
+    ctx.lineTo(pEnd.sx - 9 * Math.cos(ang - 0.45), pEnd.sy - 9 * Math.sin(ang - 0.45));
+    ctx.lineTo(pEnd.sx - 9 * Math.cos(ang + 0.45), pEnd.sy - 9 * Math.sin(ang + 0.45));
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = '700 13px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ax.label, pEnd.sx + 14 * Math.cos(ang), pEnd.sy + 14 * Math.sin(ang));
+
+    ctx.font = '600 10px -apple-system, "Segoe UI", sans-serif';
+    for (let v = Math.ceil(ax.min / ax.step) * ax.step; v <= ax.max + 1e-6; v += ax.step) {
+      if (Math.abs(v) < 1e-4) continue;
+      const pt = ax.axis === 'x' ? [v, 0, 0] : ax.axis === 'y' ? [0, v, 0] : [0, 0, v];
+      const p = project3D(...pt);
+      ctx.fillText(formatTick(v), p.sx, p.sy + 9);
+    }
+  }
+
+  // Render 3D primitives
+  for (const it of items3d) {
+    if (it.kind === 'line') {
+      drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
+    } else if (it.kind === 'point') {
+      const p = project3D(it.x, it.y, it.z);
+      ctx.fillStyle = it.color;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, Math.max(3, it.width), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (it.kind === 'text') {
+      const p = project3D(it.x, it.y, it.z);
+      ctx.font = '600 14px -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(it.text).width;
+      ctx.fillStyle = 'rgba(255,253,249,0.85)';
+      ctx.fillRect(p.sx - 3, p.sy - 9, w + 6, 18);
+      ctx.fillStyle = it.color;
+      ctx.fillText(it.text, p.sx, p.sy);
+    } else if (it.kind === 'box') {
+      const { x, y, z, dx, dy, dz, color, width, dashed } = it;
+      const v = [
+        [x, y, z], [x + dx, y, z], [x + dx, y + dy, z], [x, y + dy, z],
+        [x, y, z + dz], [x + dx, y, z + dz], [x + dx, y + dy, z + dz], [x, y + dy, z + dz],
+      ];
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      for (const [a, b] of edges) drawLine3D(...v[a], ...v[b], color, width, dashed);
+    } else if (it.kind === 'cone') {
+      const { x, y, z, r, h, color, width, dashed } = it;
+      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        drawLine3D(x + r * Math.cos(a), y + r * Math.sin(a), z, x, y, z + h, color, i % 2 === 0 ? width : Math.max(1, width * 0.6), i % 2 === 1 || dashed);
+      }
+    } else if (it.kind === 'cylinder') {
+      const { x, y, z, r, h, color, width, dashed } = it;
+      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
+      drawRing3D(x, y, z + h, r, 'xy', color, width, dashed);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2;
+        drawLine3D(x + r * Math.cos(a), y + r * Math.sin(a), z, x + r * Math.cos(a), y + r * Math.sin(a), z + h, color, width, dashed);
+      }
+    } else if (it.kind === 'sphere') {
+      const { x, y, z, r, color, width, dashed } = it;
+      drawRing3D(x, y, z, r, 'xy', color, width, dashed);
+      drawRing3D(x, y, z, r, 'xz', color, width, dashed);
+      drawRing3D(x, y, z, r, 'yz', color, width, dashed);
+    } else if (it.kind === 'pyramid') {
+      const { x, y, z, b, h, color, width, dashed } = it;
+      const hs = b / 2;
+      const base = [[x - hs, y - hs, z], [x + hs, y - hs, z], [x + hs, y + hs, z], [x - hs, y + hs, z]];
+      const apex = [x, y, z + h];
+      for (let i = 0; i < 4; i += 1) {
+        drawLine3D(...base[i], ...base[(i + 1) % 4], color, width, dashed);
+        drawLine3D(...base[i], ...apex, color, width, dashed);
+      }
+    }
+  }
+
+  // Always draw Legend overlay on top-left in 3D mode too
+  const legendTexts = texts.filter((t) => t.isLegend);
+  if (legendTexts.length) {
+    ctx.font = '600 13px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const lineH = 19, padX = 10, padY = 8;
+    const maxW = legendTexts.reduce((m, t) => Math.max(m, ctx.measureText(t.text).width), 0);
+    ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+    ctx.strokeStyle = 'rgba(90, 83, 76, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, maxW + padX * 2, legendTexts.length * lineH + padY * 2, 10);
+    ctx.fill();
+    ctx.stroke();
+    legendTexts.forEach((t, idx) => {
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, 10 + padX, 10 + padY + idx * lineH + lineH / 2);
+    });
+  }
+}
 
 function render() {
   const vw = getViewWorld();
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
+
+  if (mode3d) {
+    render3D();
+    return;
+  }
 
   if (vw.showAxes) {
     renderAxes(vw);
@@ -574,6 +778,9 @@ function render() {
 
 function resetScene() {
   bgColor = '#fffdf9';
+  mode3d = false;
+  world3d = { xmin: -5, xmax: 5, ymin: -5, ymax: 5, zmin: -5, zmax: 5 };
+  items3d = [];
   world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
   segments = [];
@@ -759,9 +966,47 @@ const handlers = {
     render();
   },
   drawAxis(xmin, xmax, ymin, ymax) {
+    mode3d = false;
     world = { xmin, xmax, ymin, ymax, showAxes: true };
     turtle.wx = 0;
     turtle.wy = 0;
+    render();
+  },
+  drawAxis3D(xmin, xmax, ymin, ymax, zmin, zmax) {
+    mode3d = true;
+    world3d = { xmin, xmax, ymin, ymax, zmin, zmax };
+    render();
+  },
+  line3D(x1, y1, z1, x2, y2, z2) {
+    items3d.push({ kind: 'line', x1, y1, z1, x2, y2, z2, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  point3D(x, y, z) {
+    items3d.push({ kind: 'point', x, y, z, color: turtle.color, width: turtle.width });
+    render();
+  },
+  text3D(text, x, y, z) {
+    items3d.push({ kind: 'text', text: String(text), x, y, z, color: turtle.color });
+    render();
+  },
+  box3D(x, y, z, dx, dy, dz) {
+    items3d.push({ kind: 'box', x, y, z, dx, dy, dz, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  cone3D(x, y, z, r, h) {
+    items3d.push({ kind: 'cone', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  cylinder3D(x, y, z, r, h) {
+    items3d.push({ kind: 'cylinder', x, y, z, r, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  sphere3D(x, y, z, r) {
+    items3d.push({ kind: 'sphere', x, y, z, r, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  pyramid3D(x, y, z, b, h) {
+    items3d.push({ kind: 'pyramid', x, y, z, b, h, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
   legend(value) {
@@ -849,6 +1094,18 @@ COLOR "rot"
 DASHED
 ARROW 0, 0, 2, 3
 LEGEND "f(x) = x^2 - 1"`,
+  dreiD: `REM 3D-Szene (mit der Maus drehen!)
+CLS
+DRAWAXIS3D 5
+COLOR "orange"
+PENWIDTH 2
+BOX3D -3, -3, 0, 2.5, 2.5, 2.5
+COLOR "blau"
+CONE3D 2, -1, 0, 1.5, 4
+TEXT3D "S", 2, -1, 4.3
+COLOR "lila"
+SPHERE3D -1, 2.5, 2, 1.2
+LEGEND "Maus ziehen = 3D drehen"`,
 };
 
 /* ------------------------------ editor ------------------------------ */
@@ -2347,6 +2604,8 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
     viewZoom = 1;
     viewPanX = 0;
     viewPanY = 0;
+    camYaw = 38;
+    camPitch = 24;
     updateZoomUI();
     render();
   });
@@ -2365,21 +2624,27 @@ canvas.addEventListener(
   { passive: false }
 );
 
-// Mouse / touch drag to pan the canvas world view
+// Mouse / touch drag: rotates camera in 3D mode, pans view in 2D mode
 let panDrag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
-  panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY };
+  panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: camYaw, startPitch: camPitch };
   canvas.classList.add('is-dragging');
   canvas.setPointerCapture?.(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (!panDrag) return;
+  const dxPx = e.clientX - panDrag.x;
+  const dyPx = e.clientY - panDrag.y;
+  if (mode3d) {
+    camYaw = panDrag.startYaw + dxPx * 0.45;
+    camPitch = Math.max(-85, Math.min(85, panDrag.startPitch + dyPx * 0.35));
+    render();
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const vw = getViewWorld();
-  const dxPx = e.clientX - panDrag.x;
-  const dyPx = e.clientY - panDrag.y;
   viewPanX = panDrag.startPanX - (dxPx / rect.width) * (vw.xmax - vw.xmin);
   viewPanY = panDrag.startPanY + (dyPx / rect.height) * (vw.ymax - vw.ymin);
   render();

@@ -49,6 +49,7 @@ const KEYWORDS = new Set([
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
+  'DRAWAXIS3D', 'LINE3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D',
 ]);
 
 const TURTLE_WORDS = new Set([
@@ -860,6 +861,20 @@ export function validateBasic(source) {
       if (!rest.length) add(index, `${word} braucht Millisekunden, z. B. ${word} 50.`);
       else if (commaCount > 0) add(index, `${word} nimmt nur eine Zahl.`);
     }
+    if (word === 'DRAWAXIS3D') {
+      if (rest.length && commaCount !== 0 && commaCount !== 5) {
+        add(index, 'DRAWAXIS3D nimmt 0, 1 (Bereich) oder 6 Angaben (xmin, xmax, ymin, ymax, zmin, zmax).');
+      }
+    }
+    if (word === 'LINE3D' && commaCount !== 5) add(index, 'LINE3D braucht x1, y1, z1, x2, y2, z2.');
+    if (word === 'POINT3D' && commaCount !== 2) add(index, 'POINT3D braucht x, y, z.');
+    if (word === 'TEXT3D' && commaCount !== 3) add(index, 'TEXT3D braucht "Text", x, y, z.');
+    if (word === 'BOX3D' && commaCount !== 5) add(index, 'BOX3D braucht x, y, z, dx, dy, dz.');
+    if ((word === 'CONE3D' || word === 'CYLINDER3D') && commaCount !== 4) {
+      add(index, `${word} braucht x, y, z, r, h.`);
+    }
+    if (word === 'SPHERE3D' && commaCount !== 3) add(index, 'SPHERE3D braucht x, y, z, r.');
+    if (word === 'PYRAMID3D' && commaCount !== 4) add(index, 'PYRAMID3D braucht x, y, z, breite, hoehe.');
     if (word === 'BEEP' && tokens.length > 1) {
       add(index, 'BEEP braucht keine Angaben.');
     }
@@ -1524,6 +1539,72 @@ export function runBasic(source, options = {}) {
       const ms = asNum(evaluateAll(unwrapArgs(tokens.slice(1)), line, frame, `${word} braucht eine Zahl in Millisekunden.`), line);
       state.pendingPauseMs = Math.max(0, Math.min(5000, ms));
       if (turtle.pause) turtle.pause(state.pendingPauseMs);
+      return {};
+    }
+
+    if (word === 'DRAWAXIS3D') {
+      const argTokens = unwrapArgs(tokens.slice(1));
+      let xmin = -5, xmax = 5, ymin = -5, ymax = 5, zmin = -5, zmax = 5;
+      if (argTokens.length > 0) {
+        const p = new Parser(argTokens, line);
+        p.getVar = (name) => getVar(frame, name);
+        p.callUser = (name, args) => callUser(name, args, frame, line);
+        const vals = [asNum(p.expression(), line)];
+        while (p.isOp(',')) {
+          p.next();
+          vals.push(asNum(p.expression(), line));
+        }
+        if (!p.atEnd() || (vals.length !== 1 && vals.length !== 6)) {
+          p.fail('DRAWAXIS3D nimmt 0, 1 (Bereich) oder 6 Angaben.');
+        }
+        if (vals.length === 1) {
+          const r = Math.max(1, Math.abs(vals[0]));
+          xmin = -r; xmax = r; ymin = -r; ymax = r; zmin = -r; zmax = r;
+        } else {
+          [xmin, xmax, ymin, ymax, zmin, zmax] = vals;
+        }
+      }
+      if (turtle.drawAxis3D) turtle.drawAxis3D(xmin, xmax, ymin, ymax, zmin, zmax);
+      return {};
+    }
+
+    if (word === 'TEXT3D') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const value = p.expression();
+      const nums = [];
+      for (let i = 0; i < 3; i += 1) {
+        if (!p.isOp(',')) p.fail('TEXT3D braucht "Text", x, y, z.');
+        p.next();
+        nums.push(asNum(p.expression(), line));
+      }
+      if (!p.atEnd()) p.fail('TEXT3D braucht "Text", x, y, z.');
+      if (turtle.text3D) turtle.text3D(String(value), ...nums);
+      return {};
+    }
+
+    if (['LINE3D', 'POINT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D'].includes(word)) {
+      const spec = {
+        LINE3D: { count: 6, fn: 'line3D' },
+        POINT3D: { count: 3, fn: 'point3D' },
+        BOX3D: { count: 6, fn: 'box3D' },
+        CONE3D: { count: 5, fn: 'cone3D' },
+        CYLINDER3D: { count: 5, fn: 'cylinder3D' },
+        SPHERE3D: { count: 4, fn: 'sphere3D' },
+        PYRAMID3D: { count: 5, fn: 'pyramid3D' },
+      }[word];
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const nums = [asNum(p.expression(), line)];
+      for (let i = 1; i < spec.count; i += 1) {
+        if (!p.isOp(',')) p.fail(`${word} braucht ${spec.count} Zahlen.`);
+        p.next();
+        nums.push(asNum(p.expression(), line));
+      }
+      if (!p.atEnd()) p.fail(`${word} braucht genau ${spec.count} Zahlen.`);
+      if (turtle[spec.fn]) turtle[spec.fn](...nums);
       return {};
     }
 

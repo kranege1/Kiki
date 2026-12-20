@@ -33,6 +33,15 @@ function run(source, extra = {}) {
       bgColor: (c) => turtleCalls.push(['bgColor', c]),
       arrow: (x1, y1, x2, y2) => turtleCalls.push(['arrow', x1, y1, x2, y2]),
       pause: (ms) => turtleCalls.push(['pause', ms]),
+      drawAxis3D: (...a) => turtleCalls.push(['drawAxis3D', ...a]),
+      box3D: (...a) => turtleCalls.push(['box3D', ...a]),
+      cone3D: (...a) => turtleCalls.push(['cone3D', ...a]),
+      cylinder3D: (...a) => turtleCalls.push(['cylinder3D', ...a]),
+      sphere3D: (...a) => turtleCalls.push(['sphere3D', ...a]),
+      pyramid3D: (...a) => turtleCalls.push(['pyramid3D', ...a]),
+      line3D: (...a) => turtleCalls.push(['line3D', ...a]),
+      point3D: (...a) => turtleCalls.push(['point3D', ...a]),
+      text3D: (...a) => turtleCalls.push(['text3D', ...a]),
       beep: () => turtleCalls.push(['beep']),
       clear: () => turtleCalls.push(['clear']),
     },
@@ -341,6 +350,12 @@ assert.deepEqual(run('BGCOLOR "schwarz"\nARROW 0, 0, 10, 20\nPAUSE 50').turtleCa
   ['pause', 50],
 ]);
 assert.deepEqual(run('PRINT ROUND(PI * 100); " "; MIN(3, 9); " "; MAX(3, 9)').lines, ['314 3 9']);
+assert.deepEqual(run('DRAWAXIS3D 5\nBOX3D 0, 0, 0, 2, 2, 2\nCONE3D 1, 1, 0, 1, 3\nSPHERE3D 0, 0, 0, 2').turtleCalls, [
+  ['drawAxis3D', -5, 5, -5, 5, -5, 5],
+  ['box3D', 0, 0, 0, 2, 2, 2],
+  ['cone3D', 1, 1, 0, 1, 3],
+  ['sphere3D', 0, 0, 0, 2],
+]);
 
 // output limit is generous and explains itself
 const many = run('FOR i = 1 TO 600\nPRINT i\nNEXT i');

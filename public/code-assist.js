@@ -64,6 +64,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   BGCOLOR "schwarz" (Hintergrundfarbe der Zeichenfläche)
   ARROW x1, y1, x2, y2 (Pfeil zeichnen)
   PAUSE 50      (kurz warten in Millisekunden, für Animationen)
+  3D-Grafik (mit Maus drehbar): DRAWAXIS3D [bereich] | LINE3D x1,y1,z1,x2,y2,z2 | POINT3D x,y,z | TEXT3D "t",x,y,z | BOX3D x,y,z,dx,dy,dz | CONE3D x,y,z,r,h | CYLINDER3D x,y,z,r,h | SPHERE3D x,y,z,r | PYRAMID3D x,y,z,b,h
   BEEP          (kurzer Ton)
   COLOR "rot"   (Farben: rot, orange, gelb, gruen, blau, lila, braun, schwarz, weiss)
   COLOR RGB(0, 0, 255)   (beliebige Farbe, Werte 0–255)
@@ -122,7 +123,7 @@ export function hasLineNumbers(code) {
 }
 
 const CODE_START =
-  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|LEGEND\b|DASHED\b|SOLID\b|BGCOLOR\b|ARROW\b|PAUSE\b|WAIT\b|BEEP\b)/i;
+  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|DRAWAXIS3D\b|LINE3D\b|POINT3D\b|TEXT3D\b|BOX3D\b|CONE3D\b|CYLINDER3D\b|SPHERE3D\b|PYRAMID3D\b|LEGEND\b|DASHED\b|SOLID\b|BGCOLOR\b|ARROW\b|PAUSE\b|WAIT\b|BEEP\b)/i;
 
 const CODE_ASSIGN = /^\s*[A-Za-zÄÖÜäöüß_]\w*\s*(\([^)]*\))?\s*=/;
 
