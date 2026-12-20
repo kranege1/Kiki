@@ -449,7 +449,10 @@ function attachMeta(bubble, text) {
   const quizBtn = el('button', '', '🎯 Quiz');
   quizBtn.title = 'Interaktives Quiz direkt aus dieser Antwort starten';
   quizBtn.onclick = () => openQuizFromText(extractPdfMarkdown(text), { childId: state.child?.id });
-  meta.append(speak, pauseBtn, stopBtn, voiceSel, copy, cardsBtn, pdfBtn, quizBtn);
+  const progressTrack = el('div', 'tts-progress-track');
+  const progressFill = el('div', 'tts-progress-fill');
+  progressTrack.append(progressFill);
+  meta.append(speak, pauseBtn, stopBtn, voiceSel, copy, cardsBtn, pdfBtn, quizBtn, progressTrack);
   bubble.append(meta);
 }
 
@@ -640,11 +643,32 @@ function renderThumbs() {
 let activeSpeechControls = null;
 let activeSpeechEngine = null;
 let activeSpeechPaused = false;
+let activeLoadingTimer = null;
+let activeSysProgTimer = null;
+
+function stopProgressTimers() {
+  if (activeLoadingTimer) {
+    clearInterval(activeLoadingTimer);
+    activeLoadingTimer = null;
+  }
+  if (activeSysProgTimer) {
+    clearInterval(activeSysProgTimer);
+    activeSysProgTimer = null;
+  }
+}
 
 function resetAllSpeechControls() {
+  stopProgressTimers();
   document.querySelectorAll('.tts-pause-btn, .tts-stop-btn').forEach((b) => {
     b.hidden = true;
     if (b.classList.contains('tts-pause-btn')) b.textContent = '⏸';
+  });
+  document.querySelectorAll('.tts-play-btn.is-loading').forEach((b) => {
+    b.classList.remove('is-loading');
+  });
+  document.querySelectorAll('.tts-progress-fill').forEach((f) => {
+    f.classList.remove('is-loading', 'is-playing');
+    f.style.width = '0%';
   });
   activeSpeechControls = null;
   activeSpeechEngine = null;
@@ -693,7 +717,7 @@ function togglePauseSpeech(btn) {
   }
 }
 
-function speakText(text, { pauseBtn = null, stopBtn = null, isSelection = false } = {}) {
+function speakText(text, { playBtn = null, pauseBtn = null, stopBtn = null, isSelection = false } = {}) {
   const clean = String(text)
     .replace(/```[\s\S]*?```/g, ' Code. ')
     .replace(/[#*_`>]/g, '')
@@ -702,10 +726,44 @@ function speakText(text, { pauseBtn = null, stopBtn = null, isSelection = false 
   if (!clean) return;
   stopAllChatSpeech();
 
+  const metaBar = playBtn?.closest('.meta');
+  const fillEl = metaBar?.querySelector('.tts-progress-fill') || null;
+
+  const startLoadingVisual = () => {
+    stopProgressTimers();
+    if (playBtn) playBtn.classList.add('is-loading');
+    if (!fillEl) return;
+    fillEl.classList.remove('is-playing');
+    fillEl.classList.add('is-loading');
+    fillEl.style.width = '4%';
+    const started = Date.now();
+    // Smoothly sweep across ~7 seconds (asymptotically reaching ~94% until playback starts)
+    activeLoadingTimer = setInterval(() => {
+      const elapsed = (Date.now() - started) / 1000;
+      const pct = Math.min(94, 4 + 90 * (1 - Math.exp(-elapsed / 3.2)));
+      fillEl.style.width = `${pct.toFixed(1)}%`;
+    }, 80);
+  };
+
+  const startPlayingVisual = () => {
+    stopProgressTimers();
+    if (playBtn) playBtn.classList.remove('is-loading');
+    if (!fillEl) return;
+    fillEl.classList.remove('is-loading');
+    fillEl.classList.add('is-playing');
+    fillEl.style.width = '2%';
+  };
+
+  const setPlayProgress = (ratio) => {
+    if (!fillEl) return;
+    const pct = Math.max(0, Math.min(100, (ratio || 0) * 100));
+    fillEl.style.width = `${pct.toFixed(1)}%`;
+  };
+
   const showControls = (engine) => {
     activeSpeechEngine = engine;
     activeSpeechPaused = false;
-    activeSpeechControls = { pauseBtn, stopBtn };
+    activeSpeechControls = { playBtn, pauseBtn, stopBtn };
     if (pauseBtn) { pauseBtn.hidden = false; pauseBtn.textContent = '⏸'; }
     if (stopBtn) stopBtn.hidden = false;
   };
@@ -718,14 +776,25 @@ function speakText(text, { pauseBtn = null, stopBtn = null, isSelection = false 
       childId: state.child?.id,
       voice,
       onStatus: (msg) => setHint(prefix + msg),
+      onLoading: () => startLoadingVisual(),
+      onPlaying: () => startPlayingVisual(),
+      onProgress: (ratio) => setPlayProgress(ratio),
       onEnd: () => {
         resetAllSpeechControls();
         setHint('');
       },
       onError: (err) => {
+        stopProgressTimers();
+        if (playBtn) playBtn.classList.remove('is-loading');
         setHint(`Gemini-Stimme nicht verfügbar – nutze System-Stimme. (${err?.message || 'Fehler'})`, true);
         if ('speechSynthesis' in window) {
           showControls('system');
+          startPlayingVisual();
+          const estMs = Math.max(1500, clean.length * 68);
+          const started = Date.now();
+          activeSysProgTimer = setInterval(() => {
+            setPlayProgress(Math.min(0.98, (Date.now() - started) / estMs));
+          }, 120);
           const utter = new SpeechSynthesisUtterance(clean);
           utter.lang = 'de-DE';
           utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;
@@ -745,6 +814,12 @@ function speakText(text, { pauseBtn = null, stopBtn = null, isSelection = false 
     return;
   }
   showControls('system');
+  startPlayingVisual();
+  const estMs = Math.max(1500, clean.length * 68);
+  const started = Date.now();
+  activeSysProgTimer = setInterval(() => {
+    setPlayProgress(Math.min(0.98, (Date.now() - started) / estMs));
+  }, 120);
   const utter = new SpeechSynthesisUtterance(clean);
   utter.lang = 'de-DE';
   utter.rate = state.child?.ageBand === '5-7' ? 0.85 : 0.95;

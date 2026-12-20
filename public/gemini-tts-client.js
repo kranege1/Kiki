@@ -145,7 +145,7 @@ export function stopGeminiSpeech() {
   }
 }
 
-export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus, onEnd, onError } = {}) {
+export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus, onLoading, onPlaying, onProgress, onEnd, onError } = {}) {
   stopGeminiSpeech();
   const clean = String(text || '').trim().slice(0, 1200);
   if (!clean) {
@@ -177,6 +177,7 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
     if (controller.signal.aborted) return;
 
     if (!blob) {
+      onLoading?.();
       onStatus?.(`⏳ Gemini (${voice}) lädt …`);
       const res = await fetch('/api/readalong/tts', {
         method: 'POST',
@@ -204,8 +205,18 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
     activeUrl = url;
     const audio = new Audio(url);
     activeAudio = audio;
+    audio.ontimeupdate = () => {
+      if (activeAudio !== audio || !audio.duration) return;
+      onProgress?.(Math.min(1, audio.currentTime / audio.duration));
+    };
+    audio.onplay = () => {
+      if (activeAudio === audio) onPlaying?.();
+    };
     audio.onended = () => {
-      if (activeAudio === audio) stopGeminiSpeech();
+      if (activeAudio === audio) {
+        onProgress?.(1);
+        stopGeminiSpeech();
+      }
       onEnd?.();
     };
     audio.onerror = () => {
@@ -213,6 +224,7 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
       onError?.(new Error('Audio-Wiedergabe fehlgeschlagen.'));
     };
     onStatus?.(fromSaved ? `🔊 Gespeichertes Audio (${voice}) …` : `🔊 Spricht (${voice}) …`);
+    onPlaying?.();
     await audio.play();
   } catch (err) {
     if (err?.name === 'AbortError') return;
