@@ -1152,19 +1152,30 @@ Antworte ausschließlich mit validem JSON:
 async function handle(req) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, '') || '/';
-  const store = await getStore();
-  const db = await store.read();
   const method = req.method.toUpperCase();
 
   if (path === '/health') {
-    return json({
-      ok: true,
-      storage: store.driver?.kind,
-      storageNote: store.driver?.kind === 'blobs' ? undefined : lastDriverNote || undefined,
-      sessionSecretFromEnv: Boolean(process.env.SESSION_SECRET),
-      time: new Date().toISOString(),
-    });
+    try {
+      const store = await getStore();
+      await store.read();
+      return json({
+        ok: true,
+        storage: store.driver?.kind,
+        storageNote: store.driver?.kind === 'blobs' ? undefined : lastDriverNote || undefined,
+        sessionSecretFromEnv: Boolean(process.env.SESSION_SECRET),
+        time: new Date().toISOString(),
+      });
+    } catch (err) {
+      return json({
+        ok: false,
+        error: String(err?.message || err),
+        time: new Date().toISOString(),
+      }, 500);
+    }
   }
+
+  const store = await getStore();
+  const db = await store.read();
 
   /* ---------- bootstrap ---------- */
   if (path === '/bootstrap' && method === 'GET') {
@@ -1968,6 +1979,7 @@ export default async function handler(req) {
     return await handle(req);
   } catch (err) {
     console.error('[api]', err);
-    return json({ error: 'Interner Fehler. Bitte später erneut versuchen.' }, 500);
+    const detail = String(err?.message || '').replace(/key=[^&\s]+/gi, 'key=***').slice(0, 160);
+    return json({ error: `Interner Fehler${detail ? `: ${detail}` : '. Bitte später erneut versuchen.'}` }, 500);
   }
 }

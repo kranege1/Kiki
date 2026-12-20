@@ -80,8 +80,8 @@ async function boot() {
   let boot;
   try {
     boot = await api('/bootstrap');
-  } catch {
-    setHint('Der Server ist gerade nicht erreichbar.', true);
+  } catch (err) {
+    setHint(err?.status ? `Serverfehler (${err.status}): ${err.message}` : 'Der Server ist gerade nicht erreichbar.', true);
     return;
   }
   if (!boot.setupComplete) {
