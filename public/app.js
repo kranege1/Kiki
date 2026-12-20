@@ -414,21 +414,20 @@ function exportBubbleToPdf(bubble, rawText) {
   const firstHeading = tmp.querySelector('h1, h2, h3')?.textContent?.trim();
   const title = firstHeading || (pdfMd.split('\n')[0] || 'Kiki Lernblatt').replace(/^#+\s*/, '').slice(0, 60);
   const katexLink = document.querySelector('link[href*="katex"]')?.outerHTML || '';
-
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
-  document.body.append(frame);
-  const doc = frame.contentDocument || frame.contentWindow.document;
-  doc.open();
-  doc.write(`<!doctype html>
+  const html = `<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(title)}</title>
 ${katexLink}
 <style>
   @page { margin: 18mm; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #222; line-height: 1.55; font-size: 11.5pt; max-width: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #222; line-height: 1.55; font-size: 11.5pt; max-width: 780px; margin: 0 auto; padding: 18px 22px; }
+  .print-bar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #ddd; }
+  .print-bar button { border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #e07a3d; color: #fff; }
+  .print-bar button.sec { background: #f2ebe1; color: #333; }
+  @media print { .print-bar { display: none !important; } body { max-width: 100%; padding: 0; } }
   .doc-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #e07a3d; padding-bottom: 6px; margin-bottom: 14px; font-size: 9.5pt; color: #666; }
   h1, h2, h3 { color: #1f1d1b; margin: 14px 0 6px; page-break-after: avoid; }
   table { border-collapse: collapse; width: 100%; margin: 10px 0; page-break-inside: avoid; }
@@ -441,19 +440,37 @@ ${katexLink}
 </style>
 </head>
 <body>
+  <div class="print-bar">
+    <button type="button" onclick="window.print()">📄 Als PDF speichern / drucken</button>
+    <button type="button" class="sec" onclick="window.close()">Schließen</button>
+  </div>
   <div class="doc-head"><span>🦊 Kiki – Lernblatt</span><span>${new Date().toLocaleDateString('de-AT')}</span></div>
   ${bodyHtml}
 </body>
-</html>`);
+</html>`;
+
+  // Open synchronously inside the click handler so Safari / iPadOS / Chrome keep user activation
+  const win = window.open('', '_blank');
+  if (win && win.document) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { try { win.print(); } catch {} }, 300);
+    return;
+  }
+
+  // Fallback if popup blocker prevented window.open: print via Blob download/iframe
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
+  document.body.append(frame);
+  const doc = frame.contentDocument || frame.contentWindow.document;
+  doc.open();
+  doc.write(html);
   doc.close();
-  setTimeout(() => {
-    try {
-      frame.contentWindow.focus();
-      frame.contentWindow.print();
-    } finally {
-      setTimeout(() => frame.remove(), 2000);
-    }
-  }, 250);
+  frame.contentWindow.focus();
+  frame.contentWindow.print();
+  setTimeout(() => frame.remove(), 60000);
 }
 
 function setBusy(busy) {
