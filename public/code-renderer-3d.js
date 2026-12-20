@@ -262,6 +262,19 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
     for (const { it } of sorted) {
       if (it.kind === 'line') {
         drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
+      } else if (it.kind === 'arrow') {
+        drawLine3D(it.x1, it.y1, it.z1, it.x2, it.y2, it.z2, it.color, it.width, it.dashed);
+        const p1 = project3D(it.x1, it.y1, it.z1);
+        const p2 = project3D(it.x2, it.y2, it.z2);
+        const ang = Math.atan2(p2.sy - p1.sy, p2.sx - p1.sx);
+        const head = Math.max(8, it.width * 3.8);
+        ctx.fillStyle = it.color;
+        ctx.beginPath();
+        ctx.moveTo(p2.sx, p2.sy);
+        ctx.lineTo(p2.sx - head * Math.cos(ang - 0.42), p2.sy - head * Math.sin(ang - 0.42));
+        ctx.lineTo(p2.sx - head * Math.cos(ang + 0.42), p2.sy - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fill();
       } else if (it.kind === 'point') {
         const p = project3D(it.x, it.y, it.z);
         ctx.fillStyle = it.color;
@@ -317,6 +330,14 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
         const viewingFromBelow = toCam[2] < -1e-4;
         if (filled) {
           const segs = 24;
+          if (viewingFromBelow) {
+            const basePts = [];
+            for (let i = 0; i < segs; i += 1) {
+              const a = (i / segs) * Math.PI * 2;
+              basePts.push([x + r * Math.cos(a), y + r * Math.sin(a), z]);
+            }
+            drawPoly3D(basePts, color, 0.22);
+          }
           for (let i = 0; i < segs; i += 1) {
             const a1 = (i / segs) * Math.PI * 2;
             const a2 = ((i + 1) / segs) * Math.PI * 2;
@@ -366,6 +387,13 @@ export function createRenderer3D({ getCtx, getSize, getView, niceStep, formatTic
               );
             }
           }
+          const capZ = topVisible ? z + h : z;
+          const capPts = [];
+          for (let i = 0; i < segs; i += 1) {
+            const a = (i / segs) * Math.PI * 2;
+            capPts.push([x + r * Math.cos(a), y + r * Math.sin(a), capZ]);
+          }
+          drawPoly3D(capPts, color, 0.28);
         }
         drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
         drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);

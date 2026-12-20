@@ -49,7 +49,7 @@ const KEYWORDS = new Set([
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
-  'DRAWAXIS3D', 'LINE3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D',
+  'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'CAMERA',
 ]);
 
 const TURTLE_WORDS = new Set([
@@ -867,6 +867,8 @@ export function validateBasic(source) {
       }
     }
     if (word === 'LINE3D' && commaCount !== 5) add(index, 'LINE3D braucht x1, y1, z1, x2, y2, z2.');
+    if (word === 'ARROW3D' && commaCount !== 5) add(index, 'ARROW3D braucht x1, y1, z1, x2, y2, z2.');
+    if (word === 'CAMERA' && commaCount !== 1) add(index, 'CAMERA braucht yaw, pitch.');
     if (word === 'POINT3D' && commaCount !== 2) add(index, 'POINT3D braucht x, y, z.');
     if (word === 'TEXT3D' && commaCount !== 3) add(index, 'TEXT3D braucht "Text", x, y, z.');
     if (word === 'BOX3D' && commaCount !== 5) add(index, 'BOX3D braucht x, y, z, dx, dy, dz.');
@@ -1584,15 +1586,17 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
-    if (['LINE3D', 'POINT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D'].includes(word)) {
+    if (['LINE3D', 'ARROW3D', 'POINT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'CAMERA'].includes(word)) {
       const spec = {
         LINE3D: { count: 6, fn: 'line3D' },
+        ARROW3D: { count: 6, fn: 'arrow3D' },
         POINT3D: { count: 3, fn: 'point3D' },
         BOX3D: { count: 6, fn: 'box3D' },
         CONE3D: { count: 5, fn: 'cone3D' },
         CYLINDER3D: { count: 5, fn: 'cylinder3D' },
         SPHERE3D: { count: 4, fn: 'sphere3D' },
         PYRAMID3D: { count: 5, fn: 'pyramid3D' },
+        CAMERA: { count: 2, fn: 'camera3D' },
       }[word];
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);

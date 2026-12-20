@@ -801,6 +801,14 @@ const handlers = {
     renderer3D.addItem({ kind: 'line', x1, y1, z1, x2, y2, z2, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
     render();
   },
+  arrow3D(x1, y1, z1, x2, y2, z2) {
+    renderer3D.addItem({ kind: 'arrow', x1, y1, z1, x2, y2, z2, color: turtle.color, width: turtle.width, dashed: turtle.dashed });
+    render();
+  },
+  camera3D(yaw, pitch) {
+    renderer3D.setCamera(yaw, pitch);
+    render();
+  },
   point3D(x, y, z) {
     renderer3D.addItem({ kind: 'point', x, y, z, color: turtle.color, width: turtle.width });
     render();
@@ -1684,6 +1692,12 @@ function clientToWorld(clientX, clientY) {
 }
 if (canvasCoords) {
   canvas.addEventListener('pointermove', (e) => {
+    if (renderer3D.isActive()) {
+      const cam = renderer3D.getCamera();
+      canvasCoords.textContent = `Drehung: ${Math.round(cam.yaw)}° / ${Math.round(cam.pitch)}°`;
+      canvasCoords.hidden = false;
+      return;
+    }
     const pt = clientToWorld(e.clientX, e.clientY);
     if (!pt) {
       canvasCoords.hidden = true;

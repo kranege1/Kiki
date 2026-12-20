@@ -40,6 +40,8 @@ function run(source, extra = {}) {
       sphere3D: (...a) => turtleCalls.push(['sphere3D', ...a]),
       pyramid3D: (...a) => turtleCalls.push(['pyramid3D', ...a]),
       line3D: (...a) => turtleCalls.push(['line3D', ...a]),
+      arrow3D: (...a) => turtleCalls.push(['arrow3D', ...a]),
+      camera3D: (...a) => turtleCalls.push(['camera3D', ...a]),
       point3D: (...a) => turtleCalls.push(['point3D', ...a]),
       text3D: (...a) => turtleCalls.push(['text3D', ...a]),
       beep: () => turtleCalls.push(['beep']),
@@ -350,11 +352,13 @@ assert.deepEqual(run('BGCOLOR "schwarz"\nARROW 0, 0, 10, 20\nPAUSE 50').turtleCa
   ['pause', 50],
 ]);
 assert.deepEqual(run('PRINT ROUND(PI * 100); " "; MIN(3, 9); " "; MAX(3, 9)').lines, ['314 3 9']);
-assert.deepEqual(run('DRAWAXIS3D 5\nBOX3D 0, 0, 0, 2, 2, 2\nCONE3D 1, 1, 0, 1, 3\nSPHERE3D 0, 0, 0, 2').turtleCalls, [
+assert.deepEqual(run('DRAWAXIS3D 5\nBOX3D 0, 0, 0, 2, 2, 2\nCONE3D 1, 1, 0, 1, 3\nSPHERE3D 0, 0, 0, 2\nARROW3D 0, 0, 0, 1, 2, 3\nCAMERA 45, 30').turtleCalls, [
   ['drawAxis3D', -5, 5, -5, 5, -5, 5],
   ['box3D', 0, 0, 0, 2, 2, 2],
   ['cone3D', 1, 1, 0, 1, 3],
   ['sphere3D', 0, 0, 0, 2],
+  ['arrow3D', 0, 0, 0, 1, 2, 3],
+  ['camera3D', 45, 30],
 ]);
 
 // output limit is generous and explains itself
