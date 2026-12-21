@@ -224,7 +224,9 @@ function renderStorageGauge(stats) {
   ring.style.stroke = color;
   ring.style.strokeDashoffset = String(circ * (1 - pct / 100));
   pctEl.textContent = pct < 1 && total > 0 ? '<1%' : `${Math.round(pct)}%`;
-  totalEl.textContent = `${formatBytes(total)} / ${formatBytes(limit)}`;
+  const free = Math.max(0, limit - total);
+  const freePct = Math.max(0, Math.round(100 - pct));
+  totalEl.textContent = `${formatBytes(total)} / ${formatBytes(limit)} (${freePct}% frei)`;
 
   const parts = [
     { key: 'conversations', label: 'Chats', color: '#e07a3d', bytes: stats.breakdown?.conversations || 0 },
@@ -232,14 +234,15 @@ function renderStorageGauge(stats) {
     { key: 'readalong', label: 'Lesetrainer', color: '#2e7d32', bytes: stats.breakdown?.readalong || 0 },
     { key: 'other', label: 'Sonstiges', color: '#8d8680', bytes: stats.breakdown?.other || 0 },
   ];
-  const base = Math.max(total, 1);
+  const base = Math.max(limit, total, 1);
   barEl.innerHTML = parts
     .filter((p) => p.bytes > 0)
-    .map((p) => `<i style="width:${((p.bytes / base) * 100).toFixed(2)}%;background:${p.color};display:block;height:100%"></i>`)
+    .map((p) => `<i style="width:${((p.bytes / base) * 100).toFixed(2)}%;min-width:3px;background:${p.color};display:block;height:100%"></i>`)
     .join('');
-  legEl.innerHTML = parts
-    .map((p) => `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:9px;height:9px;border-radius:50%;background:${p.color};display:inline-block"></i>${p.label}: ${formatBytes(p.bytes)}</span>`)
-    .join('');
+  legEl.innerHTML = [
+    ...parts.map((p) => `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:9px;height:9px;border-radius:50%;background:${p.color};display:inline-block"></i>${p.label}: ${formatBytes(p.bytes)}</span>`),
+    `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:9px;height:9px;border-radius:50%;background:rgba(44,42,40,0.16);display:inline-block"></i>Frei: ${formatBytes(free)}</span>`,
+  ].join('');
 }
 
 async function loadOverview() {
