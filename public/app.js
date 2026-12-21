@@ -368,6 +368,10 @@ async function send(text, displayText, { skipTopicCheck = false } = {}) {
 }
 
 let selRaf = null;
+const SPEAKER_ICON = '<img class="action-icon" src="/icons/speaker.png" alt="" />';
+const SPEAKER_MARKER_ICON = '<img class="action-icon" src="/icons/speaker-marker.png" alt="" />';
+const MARKER_BADGE_ICON = '<img class="marker-badge" src="/icons/marker-badge.png" alt="Markierung" />';
+
 function updateSpeakerSelectionLabels() {
   const selObj = window.getSelection?.();
   const selText = String(selObj || '').trim();
@@ -377,19 +381,20 @@ function updateSpeakerSelectionLabels() {
     const btn = b.querySelector('.tts-play-btn');
     if (btn) {
       btn.classList.toggle('has-selection', active);
-      btn.textContent = active ? '🔊 Markierung' : '🔊';
+      btn.innerHTML = active ? SPEAKER_MARKER_ICON : SPEAKER_ICON;
       btn.title = active ? 'Nur markierten Text vorlesen' : 'Ganze Antwort vorlesen';
+      btn.setAttribute('aria-label', btn.title);
     }
     const pBtn = b.querySelector('.pdf-export-btn');
     if (pBtn) {
       pBtn.classList.toggle('has-selection', active);
-      pBtn.textContent = active ? '📄 PDF (Markierung)' : '📄 PDF';
+      pBtn.innerHTML = active ? `📄 PDF${MARKER_BADGE_ICON}` : '📄 PDF';
       pBtn.title = active ? 'Nur markierten Text als PDF speichern' : 'Als PDF speichern / drucken';
     }
     const cBtn = b.querySelector('.cards-import-btn');
     if (cBtn) {
       cBtn.classList.toggle('has-selection', active);
-      cBtn.textContent = active ? '🗂️ Markierung' : '🗂️';
+      cBtn.innerHTML = active ? `🗂️${MARKER_BADGE_ICON}` : '🗂️';
       cBtn.title = active ? 'Markierung als Vokabeln/Lernkarten übernehmen' : 'In Vokabeln oder Lernkarten übernehmen';
     }
   });
@@ -410,8 +415,10 @@ function attachMeta(bubble, text) {
     localStorage.setItem('ks_flashcards_chat_import', text);
   } catch {}
   const meta = el('div', 'meta');
-  const speak = el('button', 'tts-play-btn', '🔊');
+  const speak = el('button', 'tts-play-btn');
+  speak.innerHTML = SPEAKER_ICON;
   speak.title = 'Ganze Antwort vorlesen';
+  speak.setAttribute('aria-label', 'Ganze Antwort vorlesen');
   const pauseBtn = el('button', 'tts-pause-btn', '⏸');
   pauseBtn.title = 'Pausieren / Fortsetzen';
   pauseBtn.hidden = true;

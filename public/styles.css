@@ -260,13 +260,42 @@ h2 { font-size: 1.2rem; }
   cursor: pointer;
 }
 .msg .meta button:hover { background: var(--bg-2); opacity: 1; }
+.msg .meta .tts-play-btn,
+.msg .meta .pdf-export-btn,
+.msg .meta .cards-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.msg .meta .tts-play-btn {
+  padding: 2px 3px;
+}
+.action-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+.marker-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+  display: inline-block;
+  margin-left: 2px;
+  box-shadow: 0 0 6px rgba(90, 224, 255, 0.55);
+}
 .msg .meta .tts-play-btn.has-selection,
 .msg .meta .pdf-export-btn.has-selection,
 .msg .meta .cards-import-btn.has-selection {
-  background: rgba(224, 122, 61, 0.18);
-  color: #e07a3d;
-  border: 1px solid rgba(224, 122, 61, 0.45);
+  background: rgba(90, 224, 255, 0.14);
+  color: #7ee8ff;
+  border: 1px solid rgba(90, 224, 255, 0.45);
   font-weight: 700;
+}
+.msg .meta .tts-play-btn.has-selection .action-icon {
+  box-shadow: 0 0 8px rgba(90, 224, 255, 0.65);
 }
 @keyframes tts-btn-glow {
   0%, 100% {
