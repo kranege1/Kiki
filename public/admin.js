@@ -813,6 +813,7 @@ async function loadSettings() {
   $('#setMaxTokens').value = s.maxTokens;
   $('#setRetention').value = s.retentionDays;
   $('#setFx').value = s.fxRate;
+  if ($('#setGoogleSearch')) $('#setGoogleSearch').checked = Boolean(s.googleSearchEnabled);
   const envPassword = Boolean(s.adminPasswordFromEnv);
   $('#changePw').disabled = envPassword;
   $('#pwCurrent').disabled = envPassword;
@@ -861,6 +862,7 @@ function collectSettingsPayload() {
     maxTokens: Number($('#setMaxTokens').value),
     retentionDays: Number($('#setRetention').value),
     fxRate: Number($('#setFx').value),
+    googleSearchEnabled: Boolean($('#setGoogleSearch')?.checked),
   };
 }
 

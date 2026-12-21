@@ -1886,6 +1886,7 @@ async function handle(req) {
       if (Number.isFinite(Number(body.monthlyBudgetEur))) s.monthlyBudgetEur = Math.max(0, Number(body.monthlyBudgetEur));
       if (Number.isFinite(Number(body.retentionDays))) s.retentionDays = Math.min(3650, Math.max(1, Number(body.retentionDays)));
       if (Number.isFinite(Number(body.maxTokens))) s.maxTokens = Math.min(8192, Math.max(80, Number(body.maxTokens)));
+      if (typeof body.googleSearchEnabled === 'boolean') s.googleSearchEnabled = body.googleSearchEnabled;
     });
     const fresh = await store.read();
     return json({ ok: true, settings: settingsView(fresh.settings) });
@@ -2004,6 +2005,7 @@ function settingsView(s) {
     monthlyBudgetEur: s.monthlyBudgetEur,
     retentionDays: s.retentionDays,
     maxTokens: s.maxTokens,
+    googleSearchEnabled: Boolean(s.googleSearchEnabled),
   };
 }
 

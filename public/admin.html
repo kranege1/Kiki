@@ -291,6 +291,12 @@
           <label class="field"><span>Chats löschen nach (Tagen)</span><input type="number" id="setRetention" min="1" max="3650" /></label>
           <label class="field"><span>Wechselkurs USD → EUR</span><input type="number" id="setFx" min="0.1" step="0.01" /></label>
         </div>
+        <div class="row" style="margin-top:12px">
+          <label class="switch"><input type="checkbox" id="setGoogleSearch" /> 🌐 Websuche (Google Search Grounding für Gemini) erlauben</label>
+        </div>
+        <p class="muted" style="font-size:.8rem;margin:6px 0 0">
+          Wenn aktiv, darf Gemini aktuelle Infos im Hintergrund im Web nachschlagen und kindgerecht zusammenfassen (ohne dass das Kind selbst frei surft). Im bezahlten Tarif können pro Suche kleine Zusatzkosten anfallen.
+        </p>
       </div>
 
       <div class="row" style="margin-top:16px">
