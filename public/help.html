@@ -10,7 +10,7 @@
 <body class="kid">
 <main class="doc kids">
   <a class="back" href="/">← zurück zum Chat</a>
-  <h1>Hallo! So funktioniert Kiki 🦊 <span id="kikiVersion" class="muted" style="font-size:.5em;font-weight:600;margin-left:6px;vertical-align:middle">v2.2 (2026-12-20)</span></h1>
+  <h1>Hallo! So funktioniert Kiki 🦊 <span id="kikiVersion" class="muted" style="font-size:.5em;font-weight:600;margin-left:6px;vertical-align:middle">v2.3 (2026-12-21)</span></h1>
   <script>
     fetch('/api/health').then(r => r.ok ? r.json() : null).then(d => {
       if (d && d.version) document.getElementById('kikiVersion').textContent = d.version;
@@ -69,9 +69,11 @@
   </section>
 
   <section class="card">
-    <h2>½ Formel-Editor</h2>
+    <h2>½ Formel-Editor &amp; Mathe-Rechner (CAS)</h2>
     <p>Tippe unten neben dem Textfeld auf <strong>½</strong>, wenn du Mathe-Aufgaben mit Brüchen, Wurzeln, Potenzen, Mal- oder Geteilt-Zeichen schreiben möchtest.</p>
-    <p>Zwischen den einzelnen Feldern (zum Beispiel Zähler und Nenner bei einem Bruch) kannst du einfach antippen oder mit den Pfeiltasten wechseln. Mit <strong>„Übernehmen“</strong> landet die fertige Formel direkt in deiner Nachricht an Kiki.</p>
+    <p>Zwischen den einzelnen Feldern (zum Beispiel Zähler und Nenner bei einem Bruch) kannst du einfach antippen oder mit den Pfeiltasten wechseln. Mit <strong>„➜ In Chat“</strong> landet die fertige Formel direkt in deiner Nachricht an Kiki.</p>
+    <p><strong>Sofort exakt rechnen (offline):</strong> Wähle einen Modus (<em>Vereinfachen, Ausmultiplizieren, Faktorisieren, Ableiten, Integrieren, Gleichung lösen</em>) und tippe auf <strong>„ƒ(x) Prüfen“</strong> für das sofortige Ergebnis oder auf <strong>„✨ Mit Schritten“</strong>, damit Kiki dir jeden Umformungsschritt verständlich erklärt.</p>
+    <p><strong>Direkt aus dem Chat übernehmen:</strong> Bei großen Formeln in Kikis Antwort gibt es oben rechts den kleinen Knopf <strong>½</strong> – damit öffnet sich der Term sofort im Formel-Editor zum Weiterrechnen.</p>
   </section>
 
   <section class="card">
@@ -79,6 +81,9 @@
     <p>Tippe oben auf <strong>🧪</strong> oder im Chat auf <strong>„Programmieren"</strong> – der Editor öffnet sich direkt. Dort hilft dir Kiki unter <strong>KI-Hilfe</strong> beim Bauen und Umbauen.</p>
     <p>Beispiele: <code>FD 50</code> geht 50 Schritte vorwärts, <code>RT 90</code> dreht nach rechts, <code>PRINT 7*8</code> rechnet.</p>
     <p>Es gibt auch <code>PENWIDTH 8</code> für dicke Linien, <code>FILL</code> für gefüllte Kreise, <code>TEXT "Hallo", 0, 40</code> für Schrift, <code>WHILE … WEND</code> als Schleife, <code>INPUT</code> für eine Eingabe und <strong>Felder</strong> wie <code>DIM a(3)</code>. Für Texte gibt es <code>&</code>, <code>CONST</code>, <code>PSET</code>/<code>LINE</code>, <code>BEEP</code> und <code>TIMER</code>.</p>
+    <p><strong>Neu – Winkel, Maus &amp; 3D:</strong> Mit <code>DEG</code> / <code>RAD</code> schaltest du zwischen Grad und Bogenmaß um (<code>DEG(rad)</code>, <code>RAD(grad)</code>, <code>ATN2(y, x)</code>). Mit <code>MOUSEX</code>, <code>MOUSEY</code> und <code>MOUSEBTN</code> liest du die Mausposition und Klicks aus. Für 3D-Körper gibt es <code>DRAWAXIS3D</code>, <code>BOX3D</code>, <code>CONE3D</code>, <code>CYLINDER3D</code>, <code>SPHERE3D</code>, <code>PYRAMID3D</code>, <code>TORUS3D</code>, <code>LINE3D</code>, <code>ARROW3D</code>, <code>TEXT3D</code> und <code>CAMERA</code>.</p>
+    <p><strong>Grafik-Steuerung:</strong> <strong>Shift+Scroll</strong> zoomt beide Achsen gleichmäßig (1:1 bleibt winkeltreu), <strong>Alt+Scroll</strong> oder <strong>X−/X+</strong> skaliert die X-Achse, <strong>Ctrl+Scroll</strong> oder <strong>Y−/Y+</strong> die Y-Achse. Bei Funktionsplots wird die Kurve beim Zoomen/Verschieben bis an beide Ränder live neu gezeichnet und zeigt unter der Formel oben links live <code>f(x)</code> zur Mausposition.</p>
+    <p><strong>Editor-Komfort:</strong> Schlüsselwörter und Befehle werden automatisch großgeschrieben (z. B. <code>endif</code> → <code>END IF</code>, <code>endsub</code> → <code>END SUB</code>), Variablen bleiben Groß-/Kleinschreibungs-genau (<code>R</code> ≠ <code>r</code>), und <strong>Enter</strong> rückt automatisch passend ein.</p>
     <p>Alle Befehle und Parameter stehen unter <a href="/sprache">Sprache &amp; Befehle</a>.</p>
     <p>In der <strong>KI-Hilfe</strong> kannst du wählen: <strong>Aktuellen Code ändern</strong>, <strong>Neues Programm schreiben</strong> (dann ignoriert Kiki den alten Code) oder <strong>Allgemeine Frage</strong> (Kiki antwortet nur mit Text, der Code bleibt unverändert).</p>
     <p>Du kannst Kiki auch bitten, dein Programm umzubauen: Schreib unten in der <strong>KI-Hilfe</strong>, was anders werden soll – zum Beispiel „zähle rückwärts“ – und tippe auf <strong>Ändern</strong>. Links steht dann, was Kiki geändert hat, rechts der neue Code, und im Editor sind die geänderten Zeilen grün.</p>
