@@ -763,6 +763,28 @@ h2 { font-size: 1.2rem; }
 .btn:disabled { opacity: 0.5; }
 
 /* Math formulas & stacked fractions */
+.chat-img-card {
+  margin: 10px 0 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  max-width: 420px;
+}
+.chat-img-card img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.chat-img-card figcaption {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-2, var(--ink));
+  opacity: 0.85;
+  text-align: center;
+}
 .math-block {
   position: relative;
   display: block;

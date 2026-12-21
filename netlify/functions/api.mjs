@@ -26,6 +26,7 @@ import {
   IMAGE_UNSUPPORTED_ANSWER,
 } from '../../lib/safety.mjs';
 import { handleReadalongRoutes } from '../../lib/routes-readalong.mjs';
+import { extractImageQuery, searchSafeImage } from '../../lib/image-search.mjs';
 
 export const config = { path: '/api/*' };
 
@@ -333,6 +334,11 @@ async function handleChat(req) {
       let usedMessages = null;
       let lastErr = null;
       try {
+        const imageQuery = !body.rawPrompt ? extractImageQuery(message) : null;
+        const imagePromise = imageQuery ? searchSafeImage(imageQuery).catch(() => null) : Promise.resolve(null);
+        const imageHint = imageQuery
+          ? `\n\nZusatz-Hinweis (Foto): Unsere App zeigt dem Kind gleich automatisch ein echtes, freies Foto zu „${imageQuery}“ direkt unter deiner Antwort an! Sag NICHT, dass du keine Bilder zeigen kannst, sondern beschreibe einfach freundlich und spannend das Wichtigste über „${imageQuery}“.`
+          : '';
         const isDrawRequest =
           !body.rawPrompt &&
           /(zeichne|mal(?:e|en|st)?\b|skizzier|turtle|kegel|torus|quader|kugel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur|programm|skript|\bcode\b|plot|graph|kurve|parabel|funktion|f\s*\(x\)|nullstell|scheitel|sinus|cosinus|diagramm|koordinat|darstell|veranschaulich|\bbasic\b)/i.test(message);
@@ -366,7 +372,7 @@ async function handleChat(req) {
         const activeChain = images.length > 0 && visionAvailable ? chain.filter((p) => p.vision) : chain;
         for (const provider of activeChain) {
           const messages = toProviderMessages(
-            buildSystemPrompt(fullDb.settings, child, provider.kind) + drawHint + pdfHint,
+            buildSystemPrompt(fullDb.settings, child, provider.kind) + imageHint + drawHint + pdfHint,
             history,
             message,
             images,
@@ -404,7 +410,14 @@ async function handleChat(req) {
         if (!used) throw lastErr || new ProviderError('Kein Anbieter hat geantwortet.', 502);
         if (!usage) usage = estimateUsage(usedMessages || [], text);
 
-        const clean = sanitizeOutput(text);
+        const foundImg = await imagePromise;
+        let clean = sanitizeOutput(text);
+        if (foundImg?.url) {
+          const safeTitle = String(foundImg.title || imageQuery || 'Bild').replace(/[\[\]]/g, '');
+          const imgMd = `\n\n![${safeTitle}](${foundImg.url})\n*Quelle: ${foundImg.source} (${foundImg.license})*`;
+          send({ type: 'delta', text: imgMd });
+          clean += imgMd;
+        }
         const flags = flagOutput(clean);
         const cost = computeCost(fullDb.settings, usage, used.kind, used.model);
         await finalize(fullDb, child, conversation.id, clean, { usage, cost }, flags.length ? 'flagged' : 'ok', flags, used);

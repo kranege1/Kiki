@@ -156,6 +156,11 @@ export function inline(s) {
   };
   let out = String(s)
     .replace(/`([^`]+)`/g, (_, code) => hold(`<code>${code}</code>`))
+    .replace(/!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/g, (_, alt, url) => {
+      const safeAlt = String(alt || 'Bild').replace(/"/g, '&quot;');
+      const safeUrl = String(url).replace(/"/g, '&quot;');
+      return hold(`<figure class="chat-img-card"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy" referrerpolicy="no-referrer" /><figcaption>${safeAlt}</figcaption></figure>`);
+    })
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(mathBlock(m)))
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(mathBlock(m)))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => hold(`<span class="math-inline">${renderLatexMath(m)}</span>`))
