@@ -355,7 +355,7 @@ async function handleChat(req) {
             '- 3D-Modus (mit Maus drehbar!): DRAWAXIS3D [bereich] | BOX3D x,y,z,dx,dy,dz | CONE3D x,y,z,r,h | CYLINDER3D x,y,z,r,h | SPHERE3D x,y,z,r | PYRAMID3D x,y,z,b,h | TORUS3D x,y,z,R,r | LINE3D x1,y1,z1,x2,y2,z2 | ARROW3D x1,y1,z1,x2,y2,z2 | POINT3D x,y,z | TEXT3D "r",x,y,z | CAMERA yaw,pitch\n' +
             '- WICHTIG für 3D-Beschriftungen: im 3D-Modus IMMER `TEXT3D "r", x, y, z` verwenden (NIEMALS 2D-`TEXT` mit 3 Koordinaten!). Wähle `DRAWAXIS3D` immer passend zur Objektgröße (z. B. `DRAWAXIS3D 5` für einen Kegel mit `r = 3, h = 4`, nicht `10`).\n' +
             '- TEXT "r", x, y (NUR 2D! für kurze Kürzel direkt an der Figur) | LEGEND "r = Radius" (Legende fest oben links; bei mehreren Zeilen je ein LEGEND oder mit Komma trennen)\n' +
-            '- Schleifen: FOR x = -3 TO 2 STEP 0.1 ... NEXT x (für Funktionsgraphen z. B. LINE x, y, x2, y2; für 3D-Torus verschachtelte FOR-Schleifen in BEIDEN Richtungen).\n' +
+            '- Schleifen: FOR x = -3 TO 2 STEP 0.1 ... NEXT x (für Funktionsgraphen IMMER `PU` vor dem ersten `SETXY` und danach `PD` – sonst wird eine ungewollte Linie von `(0, 0)` zum ersten Punkt gezogen! Alternativ `LINE x1, y1, x2, y2`. Für 3D-Torus verschachtelte FOR-Schleifen in BEIDEN Richtungen).\n' +
             'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur vollständig mit Hilfslinien (z. B. für R und r). Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT (2D) bzw. TEXT3D (3D), und nutze LEGEND "..." für die Erklärungen!'
           : '';
         const isPdfRequest =
