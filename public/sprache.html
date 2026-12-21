@@ -180,8 +180,11 @@ PRINT 5 &gt; 3 AND 2 &lt; 4</pre><button class="btn small ghost" data-try>▶ Au
       <tr><td><code>SPACE(n)</code></td><td>Zahl</td><td>n Leerzeichen</td><td><code>SPACE(3)</code></td></tr>
       <tr><td><code>TIMER</code></td><td>–</td><td>Sekunden seit Start</td><td><code>PRINT TIMER</code></td></tr>
       <tr><td><code>SGN(x)</code></td><td>Zahl</td><td>−1, 0 oder 1</td><td><code>SGN(-5)</code> → −1</td></tr>
-      <tr><td><code>TAN(g)</code></td><td>Grad</td><td>Tangens</td><td><code>TAN(45)</code> → 1</td></tr>
-      <tr><td><code>ATN(x)</code></td><td>Zahl</td><td>Arkustangens in Grad</td><td><code>ATN(1)</code> → 45</td></tr>
+      <tr><td><code>TAN(w)</code></td><td>Winkel</td><td>Tangens (Grad oder RAD je nach Modus)</td><td><code>TAN(45)</code> → 1</td></tr>
+      <tr><td><code>ATN(x)</code></td><td>Zahl</td><td>Arkustangens (Grad oder RAD)</td><td><code>ATN(1)</code> → 45</td></tr>
+      <tr><td><code>ATN2(y, x)</code></td><td>2 Zahlen</td><td>Winkel in allen Quadranten</td><td><code>ATN2(1, -1)</code> → 135</td></tr>
+      <tr><td><code>DEG</code> / <code>DEG(r)</code></td><td>– / rad</td><td>Befehl: auf Grad umschalten · Funktion: Radiant → Grad</td><td><code>DEG(PI)</code> → 180</td></tr>
+      <tr><td><code>RAD</code> / <code>RAD(g)</code></td><td>– / Grad</td><td>Befehl: auf Bogenmaß umschalten · Funktion: Grad → Radiant</td><td><code>RAD(90)</code> → 1.5708</td></tr>
       <tr><td><code>EXP(x)</code></td><td>Zahl</td><td>e hoch x</td><td><code>EXP(0)</code> → 1</td></tr>
       <tr><td><code>LOG(x)</code></td><td>Zahl</td><td>natürlicher Logarithmus</td><td><code>LOG(1)</code> → 0</td></tr>
       <tr><td><code>FIX(x)</code></td><td>Zahl</td><td>Nachkommastellen abschneiden</td><td><code>FIX(3.9)</code> → 3</td></tr>

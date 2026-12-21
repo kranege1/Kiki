@@ -48,7 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
 
@@ -58,6 +58,15 @@ const TURTLE_WORDS = new Set([
 ]);
 
 let currentRunStartedAt = 0;
+let currentAngleMode = 'DEG';
+
+function toRad(angle) {
+  return currentAngleMode === 'RAD' ? angle : (angle * Math.PI) / 180;
+}
+
+function fromRad(rad) {
+  return currentAngleMode === 'RAD' ? rad : (rad * 180) / Math.PI;
+}
 
 const isNum = (v) => typeof v === 'number';
 const truth = (v) => (isNum(v) ? v !== 0 : String(v).length > 0);
@@ -398,9 +407,9 @@ class Parser {
       case 'SQR':
         return Math.sqrt(n(0));
       case 'SIN':
-        return Math.sin((n(0) * Math.PI) / 180);
+        return Math.sin(toRad(n(0)));
       case 'COS':
-        return Math.cos((n(0) * Math.PI) / 180);
+        return Math.cos(toRad(n(0)));
       case 'RND':
         return args.length ? Math.floor(Math.random() * n(0)) : Math.random();
       case 'LEN':
@@ -444,9 +453,15 @@ class Parser {
         return value > 0 ? 1 : value < 0 ? -1 : 0;
       }
       case 'TAN':
-        return Math.tan((n(0) * Math.PI) / 180);
+        return Math.tan(toRad(n(0)));
       case 'ATN':
-        return (Math.atan(n(0)) * 180) / Math.PI;
+        return fromRad(Math.atan(n(0)));
+      case 'ATN2':
+        return fromRad(Math.atan2(n(0), n(1)));
+      case 'DEG':
+        return (n(0) * 180) / Math.PI;
+      case 'RAD':
+        return (n(0) * Math.PI) / 180;
       case 'EXP':
         return Math.exp(n(0));
       case 'LOG':
@@ -962,6 +977,7 @@ export function runBasic(source, options = {}) {
   } = options;
 
   currentRunStartedAt = Date.now();
+  currentAngleMode = 'DEG';
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, subs, defStart } = compile(parsed.entries);
 
@@ -1453,7 +1469,23 @@ export function runBasic(source, options = {}) {
       if (word === 'RECT' && turtle.rect) turtle.rect(...nums);
       if (word === 'ELLIPSE' && turtle.ellipse) turtle.ellipse(...nums);
       if (word === 'TRIANGLE' && turtle.triangle) turtle.triangle(...nums);
-      if (word === 'ARC' && turtle.arc) turtle.arc(...nums);
+      if (word === 'ARC' && turtle.arc) {
+        if (currentAngleMode === 'RAD') {
+          turtle.arc(nums[0], nums[1], nums[2], (nums[3] * 180) / Math.PI, (nums[4] * 180) / Math.PI);
+        } else {
+          turtle.arc(...nums);
+        }
+      }
+      return {};
+    }
+
+    if (word === 'DEG') {
+      currentAngleMode = 'DEG';
+      return {};
+    }
+
+    if (word === 'RAD') {
+      currentAngleMode = 'RAD';
       return {};
     }
 

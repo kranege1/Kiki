@@ -87,14 +87,14 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'DRAWAXIS3D', 'LINE3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
 const BUILTINS = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
-  'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
+  'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX',
 ]);
 
@@ -201,8 +201,11 @@ const DESCRIPTIONS = {
   CHR: 'Zeichen aus einer Zahl',
   ASC: 'Zahl eines Zeichens',
   SGN: 'Vorzeichen: -1, 0 oder 1',
-  TAN: 'Tangens (in Grad)',
-  ATN: 'Arkustangens (in Grad)',
+  TAN: 'Tangens (Grad oder RAD je nach Modus)',
+  ATN: 'Arkustangens (Grad oder RAD je nach Modus)',
+  ATN2: 'Winkel aus y, x (alle Quadranten): ATN2(y, x)',
+  DEG: 'Befehl: auf Grad umschalten · Funktion: DEG(rad) → Grad',
+  RAD: 'Befehl: auf Bogenmaß umschalten · Funktion: RAD(grad) → Radiant',
   EXP: 'e hoch x',
   LOG: 'natürlicher Logarithmus',
   FIX: 'Nachkommastellen abschneiden',

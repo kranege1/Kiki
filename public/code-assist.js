@@ -56,7 +56,8 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   RECT x, y, breite, hoehe   (Rechteck zeichnen)
   ELLIPSE x, y, rx, ry       (Ellipse zeichnen)
   TRIANGLE x1, y1, x2, y2, x3, y3   (Dreieck zeichnen)
-  ARC x, y, r, startGrad, endGrad   (Kreisbogen zeichnen)
+  ARC x, y, r, start, end   (Kreisbogen zeichnen; Grad oder RAD je nach Modus)
+  DEG / RAD     (Winkelmodus ab hier umschalten; Standard: DEG. Als Funktion: DEG(rad), RAD(grad), ATN2(y, x))
   HT / ST       (Schildkröte ausblenden / einblenden)
   DRAWAXIS xmin, xmax, ymin, ymax   (Koordinatenbereich + Achsen mit Skalierung)
   LEGEND "Text" (Legenden-Zeile fest oben links auf der Fläche)
@@ -123,7 +124,7 @@ export function hasLineNumbers(code) {
 }
 
 const CODE_START =
-  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|DRAWAXIS3D\b|LINE3D\b|ARROW3D\b|POINT3D\b|TEXT3D\b|BOX3D\b|CONE3D\b|CYLINDER3D\b|SPHERE3D\b|PYRAMID3D\b|TORUS3D\b|CAMERA\b|LEGEND\b|DASHED\b|SOLID\b|BGCOLOR\b|ARROW\b|PAUSE\b|WAIT\b|BEEP\b)/i;
+  /^(REM\b|\d+\s|PRINT\b|LET\b|DIM\b|CONST\b|IF\b|ELSEIF\b|ELSE\b|END\b|FOR\b|NEXT\b|WHILE\b|WEND\b|SUB\b|FUNCTION\b|CALL\b|RETURN\b|EXIT\b|GOTO\b|CLS\b|HOME\b|FD\b|BK\b|RT\b|LT\b|PU\b|PD\b|COLOR\b|PEN\b|CIRCLE\b|SETXY\b|PENWIDTH\b|FILL\b|NOFILL\b|TEXT\b|INPUT\b|PSET\b|LINE\b|RECT\b|ELLIPSE\b|TRIANGLE\b|ARC\b|HT\b|HIDETURTLE\b|ST\b|SHOWTURTLE\b|DRAWAXIS\b|DRAWAXIS3D\b|LINE3D\b|ARROW3D\b|POINT3D\b|TEXT3D\b|BOX3D\b|CONE3D\b|CYLINDER3D\b|SPHERE3D\b|PYRAMID3D\b|TORUS3D\b|CAMERA\b|LEGEND\b|DASHED\b|SOLID\b|BGCOLOR\b|ARROW\b|PAUSE\b|WAIT\b|DEG\b|RAD\b|BEEP\b)/i;
 
 const CODE_ASSIGN = /^\s*[A-Za-zÄÖÜäöüß_]\w*\s*(\([^)]*\))?\s*=/;
 
