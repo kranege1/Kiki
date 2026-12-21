@@ -603,6 +603,13 @@ function enhanceCode(bubble) {
       location.href = '/programmieren';
     };
     pre.after(button);
+
+    // Lazy-render an interactive 3D diagram right above the code block when it contains 3D commands
+    if (/\b(DRAWAXIS3D|BOX3D|CONE3D|CYLINDER3D|SPHERE3D|PYRAMID3D|TORUS3D|LINE3D|ARROW3D|TEXT3D)\b/i.test(code)) {
+      import('/chat-diagram.js')
+        .then((mod) => mod.mountChat3dPreview(pre, code))
+        .catch(() => {});
+    }
   }
 }
 
