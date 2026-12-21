@@ -254,8 +254,8 @@ h2 { font-size: 1.2rem; }
 .msg .meta button {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-size: 13px;
-  padding: 3px 7px;
+  font-size: 14px;
+  padding: 4px 8px;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -266,13 +266,18 @@ h2 { font-size: 1.2rem; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 3px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid transparent;
 }
 .action-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  transform: scale(1.14);
   display: block;
 }
 .msg .meta .tts-play-btn.has-selection,
@@ -280,13 +285,9 @@ h2 { font-size: 1.2rem; }
 .msg .meta .cards-import-btn.has-selection {
   background: rgba(90, 224, 255, 0.14);
   color: #7ee8ff;
-  border: 1px solid rgba(90, 224, 255, 0.45);
+  border: 1.5px solid rgba(90, 224, 255, 0.78);
+  box-shadow: 0 0 8px rgba(90, 224, 255, 0.5);
   font-weight: 700;
-}
-.msg .meta .tts-play-btn.has-selection .action-icon,
-.msg .meta .pdf-export-btn.has-selection .action-icon,
-.msg .meta .cards-import-btn.has-selection .action-icon {
-  box-shadow: 0 0 8px rgba(90, 224, 255, 0.65);
 }
 @keyframes tts-btn-glow {
   0%, 100% {
