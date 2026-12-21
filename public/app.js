@@ -877,6 +877,55 @@ function startListening() {
 
 /* -------------------------------- usage ------------------------------- */
 
+let watchDisplayedFrac = null;
+let watchAnimRaf = null;
+
+function buildWatchWedgePath(frac) {
+  const cx = 32, cy = 39, r = 19.8;
+  if (frac <= 0.001) return '';
+  if (frac >= 0.999) {
+    return `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`;
+  }
+  const ang = (frac * 2 * Math.PI) - Math.PI / 2;
+  const ex = cx + r * Math.cos(ang);
+  const ey = cy + r * Math.sin(ang);
+  const large = frac > 0.5 ? 1 : 0;
+  return `M ${cx} ${cy} L ${cx} ${cy - r} A ${r} ${r} 0 ${large} 1 ${ex.toFixed(2)} ${ey.toFixed(2)} Z`;
+}
+
+function animateWatchWedge(targetFrac) {
+  const wedge = $('#watchWedge');
+  if (!wedge) return;
+  if (watchAnimRaf) {
+    cancelAnimationFrame(watchAnimRaf);
+    watchAnimRaf = null;
+  }
+  if (watchDisplayedFrac === null) {
+    watchDisplayedFrac = targetFrac;
+    wedge.setAttribute('d', buildWatchWedgePath(targetFrac));
+    return;
+  }
+  const startFrac = watchDisplayedFrac;
+  const diff = targetFrac - startFrac;
+  if (Math.abs(diff) < 0.002) {
+    watchDisplayedFrac = targetFrac;
+    wedge.setAttribute('d', buildWatchWedgePath(targetFrac));
+    return;
+  }
+  const startTime = performance.now();
+  const duration = 650;
+  const step = (now) => {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out
+    const cur = startFrac + diff * eased;
+    watchDisplayedFrac = cur;
+    wedge.setAttribute('d', buildWatchWedgePath(cur));
+    if (t < 1) watchAnimRaf = requestAnimationFrame(step);
+    else watchAnimRaf = null;
+  };
+  watchAnimRaf = requestAnimationFrame(step);
+}
+
 function updateHeaderStopwatch(usage) {
   const wrap = $('#headerWatch');
   if (!wrap) return;
@@ -887,7 +936,6 @@ function updateHeaderStopwatch(usage) {
   const limit = Number(usage.minutesLimit);
   const left = Math.max(0, Math.min(limit, Number(usage.minutesLeft) || 0));
   const frac = left / limit;
-  const circum = 2 * Math.PI * 16.2; // ~101.79
 
   wrap.hidden = false;
   wrap.classList.toggle('is-crit', left <= 2 || frac < 0.15);
@@ -903,40 +951,20 @@ function updateHeaderStopwatch(usage) {
   wrap.title = tip;
   wrap.setAttribute('aria-label', tip);
 
-  const ring = $('#watchRing');
-  if (ring) ring.setAttribute('stroke-dashoffset', (circum * (1 - frac)).toFixed(2));
-
-  const hand = $('#watchHand');
-  if (hand) {
-    const deg = frac * 360;
-    hand.setAttribute('transform', `rotate(${deg.toFixed(1)} 22 26)`);
-  }
-
-  const wedge = $('#watchWedge');
-  if (wedge) {
-    const cx = 22, cy = 26, r = 15.2;
-    if (frac <= 0.001) {
-      wedge.setAttribute('d', '');
-    } else if (frac >= 0.999) {
-      wedge.setAttribute('d', `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`);
-    } else {
-      const ang = (frac * 2 * Math.PI) - Math.PI / 2;
-      const ex = cx + r * Math.cos(ang);
-      const ey = cy + r * Math.sin(ang);
-      const large = frac > 0.5 ? 1 : 0;
-      wedge.setAttribute('d', `M ${cx} ${cy} L ${cx} ${cy - r} A ${r} ${r} 0 ${large} 1 ${ex.toFixed(2)} ${ey.toFixed(2)} Z`);
-    }
-  }
+  animateWatchWedge(frac);
 
   const label = $('#watchLabel');
-  if (label) label.textContent = `${Math.round(left)}'`;
+  if (label) label.textContent = `${Math.round(left)}`;
 }
 
 function bindHeaderStopwatch() {
   const wrap = $('#headerWatch');
   if (!wrap || wrap.dataset.bound) return;
   wrap.dataset.bound = '1';
-  wrap.addEventListener('click', async () => {
+  const triggerBonus = async () => {
+    wrap.classList.remove('is-pressed');
+    void wrap.offsetWidth; // restart crown press animation
+    wrap.classList.add('is-pressed');
     if (!state.child || !state.usage) return;
     if (!state.usage.bonusAvailable) {
       setHint('Du hast deine 5 Bonus-Minuten heute schon geholt. 😊');
@@ -952,6 +980,13 @@ function bindHeaderStopwatch() {
     } catch (err) {
       setHint(err?.message || 'Bonus-Minuten konnten nicht geholt werden.', true);
       refreshUsage();
+    }
+  };
+  wrap.addEventListener('click', triggerBonus);
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      triggerBonus();
     }
   });
 }
