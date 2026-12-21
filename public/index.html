@@ -144,6 +144,20 @@
         <span class="muted">LaTeX:</span>
         <input type="text" class="math-latex-input" id="mathLatexInput" placeholder="z. B. \frac{1}{4} + \sqrt{9}" spellcheck="false" autocomplete="off" />
       </div>
+      <div class="math-cas-row">
+        <span class="muted">CAS:</span>
+        <select class="math-cas-select" id="mathCasMode" aria-label="Rechenmodus">
+          <option value="simplify">Vereinfachen</option>
+          <option value="expand">Ausmultiplizieren</option>
+          <option value="factor">Faktorisieren</option>
+          <option value="diff">Ableiten</option>
+          <option value="integrate">Integrieren</option>
+          <option value="solve">Gleichung lösen</option>
+        </select>
+        <button type="button" class="btn small ghost" id="mathCasCalcBtn" title="Sofort offline exakt berechnen">ƒ(x) Prüfen</button>
+        <button type="button" class="btn small" id="mathCasStepsBtn" title="Exakt berechnen und Kiki um Zwischenschritte bitten">✨ Mit Schritten</button>
+      </div>
+      <div class="math-cas-result math-block" id="mathCasResult" hidden></div>
     </div>
     <div class="topic-suggest" id="topicSuggest" hidden>
       <span>💡 Das klingt nach einem neuen Thema! Neuen Chat starten?</span>

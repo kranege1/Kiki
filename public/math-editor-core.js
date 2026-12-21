@@ -152,3 +152,43 @@ export function listToLatex(list) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+export function nodeToExpr(node) {
+  if (!node) return '';
+  if (node.type === 'box') return node.value.trim();
+  if (node.type === 'op') {
+    const raw = node.latex.trim();
+    if (raw === '\\cdot' || raw === '\\times') return '*';
+    if (raw === '\\div') return '/';
+    if (raw === '\\pi') return 'pi';
+    if (raw === '^\\circ') return '';
+    return raw;
+  }
+  if (node.type === 'frac') return `((${listToExpr(node.num) || '0'})/(${listToExpr(node.den) || '1'}))`;
+  if (node.type === 'pow') return `(${listToExpr(node.base) || 'x'})^(${listToExpr(node.exp) || '1'})`;
+  if (node.type === 'sqrt') return `sqrt(${listToExpr(node.body) || '0'})`;
+  if (node.type === 'nroot') {
+    const deg = listToExpr(node.deg) || '2';
+    return `(${listToExpr(node.body) || '0'})^(1/(${deg}))`;
+  }
+  if (node.type === 'log') {
+    const base = listToExpr(node.base) || '10';
+    const body = listToExpr(node.body) || 'x';
+    return `(log(${body})/log(${base}))`;
+  }
+  if (node.type === 'ln') return `log(${listToExpr(node.body) || 'x'})`;
+  if (node.type === 'sin' || node.type === 'cos' || node.type === 'tan') {
+    return `${node.type}(${listToExpr(node.body) || 'x'})`;
+  }
+  if (node.type === 'abs') return `abs(${listToExpr(node.body) || '0'})`;
+  return '';
+}
+
+export function listToExpr(list) {
+  return (list || [])
+    .map(nodeToExpr)
+    .filter((s) => s !== '')
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

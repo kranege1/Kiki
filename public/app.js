@@ -8,7 +8,9 @@ import {
   insertNodeAtCursor,
   deleteNodeAt,
   listToLatex,
+  listToExpr,
 } from '/math-editor-core.js';
+import { loadNerdamer, latexToExpr, runCas, buildCasPrompt } from '/cas-helper.js';
 import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
 import { openCardsImportModal } from '/cards-import-modal.js';
@@ -1626,8 +1628,89 @@ function bindMathPanel() {
     cursor = { list: root, index: 1 };
     selected = null;
     pendingFocusBox = b;
+    const casRes = $('#mathCasResult');
+    if (casRes) {
+      casRes.hidden = true;
+      casRes.innerHTML = '';
+      casRes.classList.remove('is-error');
+    }
     renderCanvas();
   };
+
+  const casModeEl = $('#mathCasMode');
+  const casCalcBtn = $('#mathCasCalcBtn');
+  const casStepsBtn = $('#mathCasStepsBtn');
+  const casResultEl = $('#mathCasResult');
+
+  const evaluateCas = async () => {
+    const latex = manualLatex && latexEl ? latexEl.value.trim() : listToLatex(root);
+    const expr = manualLatex && latexEl ? latexToExpr(latex) : latexToExpr(listToExpr(root) || latex);
+    if (!expr) {
+      return { ok: false, error: 'Bitte gib zuerst eine Formel ein.' };
+    }
+    if (casResultEl) {
+      casResultEl.hidden = false;
+      casResultEl.classList.remove('is-error');
+      casResultEl.textContent = 'Rechne …';
+    }
+    try {
+      const nerdamer = await loadNerdamer();
+      const mode = casModeEl ? casModeEl.value : 'simplify';
+      const res = runCas(expr, mode, nerdamer);
+      if (!res.ok) {
+        if (casResultEl) {
+          casResultEl.classList.add('is-error');
+          casResultEl.textContent = res.error;
+        }
+        return res;
+      }
+      if (casResultEl) {
+        casResultEl.classList.remove('is-error');
+        casResultEl.innerHTML =
+          `<div class="muted" style="font-size:0.78rem;margin-bottom:2px">${escapeHtml(res.modeLabel)} (exakt, offline):</div>` +
+          renderLatexMath(escapeHtml(res.resultLatex));
+      }
+      return { ...res, latex };
+    } catch (err) {
+      const msg = err?.message || 'Mathe-Engine konnte nicht geladen werden.';
+      if (casResultEl) {
+        casResultEl.classList.add('is-error');
+        casResultEl.textContent = msg;
+      }
+      return { ok: false, error: msg };
+    }
+  };
+
+  if (casCalcBtn) {
+    casCalcBtn.onclick = async () => {
+      casCalcBtn.disabled = true;
+      try {
+        await evaluateCas();
+      } finally {
+        casCalcBtn.disabled = false;
+      }
+    };
+  }
+
+  if (casStepsBtn) {
+    casStepsBtn.onclick = async () => {
+      casStepsBtn.disabled = true;
+      try {
+        const res = await evaluateCas();
+        if (!res.ok) return;
+        const prompt = buildCasPrompt(res);
+        const inputEl = $('#input');
+        if (inputEl) {
+          inputEl.value = prompt;
+          autoGrow();
+        }
+        panel.hidden = true;
+        if (!state.busy) send();
+      } finally {
+        casStepsBtn.disabled = false;
+      }
+    };
+  }
 
   if (latexEl) {
     latexEl.oninput = () => {
