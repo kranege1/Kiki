@@ -822,6 +822,27 @@ async function handleScanFile(file) {
 
 async function openChatImport() {
   let text = localStorage.getItem(CHAT_IMPORT_KEY) || '';
+  if (text.trim().startsWith('{')) {
+    try {
+      const payload = JSON.parse(text);
+      if (payload?.version === 2 && Array.isArray(payload.items) && payload.items.length) {
+        const isQuiz = payload.kind === 'quiz';
+        openImportPreview(payload.items, {
+          title: isQuiz ? '🧠 Lernkarten aus KI-Antwort' : '🗣️ Vokabeln aus KI-Antwort',
+          showSourceControls: false,
+          rawText: '',
+          defaultGroupName: payload.groupName || (isQuiz ? 'Kiki Lernkarten' : 'Kiki Vokabeln'),
+          defaultGroupMeta: {
+            kind: isQuiz ? 'quiz' : 'vocab',
+            lang: payload.lang || (isQuiz ? 'de' : 'en'),
+            subject: isQuiz ? 'Wissen' : '',
+            emoji: isQuiz ? '🧠' : '🗣️',
+          },
+        });
+        return;
+      }
+    } catch {}
+  }
   if (!text) {
     // Fallback: try fetching latest conversation assistant message
     try {

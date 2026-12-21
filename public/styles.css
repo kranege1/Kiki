@@ -261,7 +261,8 @@ h2 { font-size: 1.2rem; }
 }
 .msg .meta button:hover { background: var(--bg-2); opacity: 1; }
 .msg .meta .tts-play-btn.has-selection,
-.msg .meta .pdf-export-btn.has-selection {
+.msg .meta .pdf-export-btn.has-selection,
+.msg .meta .cards-import-btn.has-selection {
   background: rgba(224, 122, 61, 0.18);
   color: #e07a3d;
   border: 1px solid rgba(224, 122, 61, 0.45);
@@ -443,6 +444,44 @@ h2 { font-size: 1.2rem; }
 .quiz-count-btn:hover { border-color: #e8753e; background: #fff7f1; }
 .quiz-count-btn.active { border-color: #e8753e; background: #e8753e; color: #fff; }
 .quiz-setup .quiz-actions { justify-content: center; }
+.cards-kind-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.cards-kind-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border-radius: 14px;
+  border: 2px solid #e7dfd4;
+  background: #fff;
+  color: #2c2a28;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+.cards-kind-btn:hover { border-color: #e8753e; background: #fff7f1; transform: translateY(-1px); }
+.cards-kind-btn .k-ico { font-size: 1.6rem; }
+.cards-kind-btn small { font-size: 0.78rem; color: #6b635a; font-weight: 500; }
+.cards-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 0.88rem;
+}
+.cards-lang-row select {
+  width: auto !important;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid #dfd6c9;
+  background: #fff;
+  color: #2c2a28;
+}
 
 /* In-page PDF / print preview overlay (iPadOS Safari reliable) */
 .kiki-print-overlay {

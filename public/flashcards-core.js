@@ -549,6 +549,13 @@ export function parseExternalVocabText(rawText) {
       continue;
     }
 
+    // Skip obvious chat greetings / filler lines
+    if (/^(hallo\b|hi\b|hey\b|guten\s+(tag|morgen|abend)|sehr\s+gerne|gerne[!,.]|hier\s+ist|viel\s+(spaß|erfolg|glück)|wenn\s+du\s|sag\s+mir|ich\s+hoffe)/i.test(line)) {
+      continue;
+    }
+    // Skip placeholder form lines like "**Name:** ____"
+    if (/_{3,}/.test(line)) continue;
+
     // Remove leading bullet/number markers like "1. ", "- ", "* "
     const stripped = line.replace(/^(?:\d+[.)]\s*|[-*•]\s+)/, '');
 
@@ -570,11 +577,15 @@ export function parseExternalVocabText(rawText) {
     }
 
     if (parts && parts.length >= 2) {
-      const first = stripHtmlAndSound(parts[0]);
-      const second = stripHtmlAndSound(parts[1]);
-      const third = parts[2] ? stripHtmlAndSound(parts[2]) : '';
-      const fourth = parts[3] ? stripHtmlAndSound(parts[3]) : '';
-      if (first && second) {
+      const cleanPart = (s) => stripHtmlAndSound(s).replace(/\*\*|__|`/g, '').trim();
+      const first = cleanPart(parts[0]);
+      const second = cleanPart(parts[1]);
+      const third = parts[2] ? cleanPart(parts[2]) : '';
+      const fourth = parts[3] ? cleanPart(parts[3]) : '';
+      const isJunk = (s) => !s || /^[-_.*#:!?,;]+$/.test(s);
+      if (!isJunk(first) && !isJunk(second)) {
+        // Ignore long prose fragments accidentally split on "-" or ":"
+        if (first.split(/\s+/).length > 9 && second.split(/\s+/).length > 9) continue;
         items.push({
           en: first,
           de: second,

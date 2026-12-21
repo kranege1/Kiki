@@ -11,6 +11,7 @@ import {
 } from '/math-editor-core.js';
 import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
+import { openCardsImportModal } from '/cards-import-modal.js';
 import { downloadPdfFromMarkdown } from '/pdf-export.js';
 import {
   CHAT_GEMINI_VOICES,
@@ -383,6 +384,12 @@ function updateSpeakerSelectionLabels() {
       pBtn.textContent = active ? '📄 PDF (Markierung)' : '📄 PDF';
       pBtn.title = active ? 'Nur markierten Text als PDF speichern' : 'Als PDF speichern / drucken';
     }
+    const cBtn = b.querySelector('.cards-import-btn');
+    if (cBtn) {
+      cBtn.classList.toggle('has-selection', active);
+      cBtn.textContent = active ? '🗂️ Markierung' : '🗂️';
+      cBtn.title = active ? 'Markierung als Vokabeln/Lernkarten übernehmen' : 'In Vokabeln oder Lernkarten übernehmen';
+    }
   });
 }
 if (typeof document !== 'undefined') {
@@ -442,13 +449,14 @@ function attachMeta(bubble, text) {
   const copy = el('button', '', '⧉');
   copy.title = 'Kopieren';
   copy.onclick = () => navigator.clipboard?.writeText(text).then(() => setHint('Kopiert.'));
-  const cardsBtn = el('button', '', '🗂️');
-  cardsBtn.title = 'In Lernkarten übernehmen';
+  const cardsBtn = el('button', 'cards-import-btn', '🗂️');
+  cardsBtn.title = 'In Vokabeln oder Lernkarten übernehmen';
+  cardsBtn.addEventListener('mousedown', (e) => e.preventDefault());
   cardsBtn.onclick = () => {
-    try {
-      localStorage.setItem('ks_flashcards_chat_import', text);
-    } catch {}
-    location.href = '/lernkarten?import=chat';
+    const selObj = window.getSelection?.();
+    const sel = String(selObj || '').trim();
+    const useSel = Boolean(sel && selObj?.anchorNode && bubble.contains(selObj.anchorNode));
+    openCardsImportModal(useSel ? sel : text, { childId: state.child?.id });
   };
   const pdfBtn = el('button', 'pdf-export-btn', '📄 PDF');
   pdfBtn.title = 'Als PDF speichern / drucken';
