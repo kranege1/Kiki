@@ -242,8 +242,12 @@ let viewPanY = 0;
 function getViewWorld() {
   const cx = (world.xmin + world.xmax) / 2 + viewPanX;
   const cy = (world.ymin + world.ymax) / 2 + viewPanY;
-  const halfW = ((world.xmax - world.xmin) / 2) / viewZoom;
-  const halfH = ((world.ymax - world.ymin) / 2) / viewZoom;
+  const rawW = Math.max(1e-6, (world.xmax - world.xmin) / viewZoom);
+  const rawH = Math.max(1e-6, (world.ymax - world.ymin) / viewZoom);
+  // Keep 1:1 equal scaling on X and Y so angles, circles and triangles are never distorted
+  const pxPerUnit = Math.min(W / rawW, H / rawH);
+  const halfW = W / (2 * pxPerUnit);
+  const halfH = H / (2 * pxPerUnit);
   return {
     xmin: cx - halfW,
     xmax: cx + halfW,
