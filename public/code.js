@@ -87,8 +87,8 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
-  'DRAWAXIS3D', 'LINE3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'WHILE', 'WEND',
+  'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
 const BUILTINS = new Set([
@@ -914,6 +914,92 @@ function userNames() {
   return names;
 }
 
+function formatBasicLine(raw) {
+  let out = '';
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw[i];
+    if (c === '"') {
+      let j = i + 1;
+      let s = '"';
+      while (j < raw.length) {
+        if (raw[j] === '"') {
+          s += '"';
+          if (raw[j + 1] === '"') {
+            s += '"';
+            j += 2;
+            continue;
+          }
+          j++;
+          break;
+        }
+        s += raw[j++];
+      }
+      out += s;
+      i = j;
+      continue;
+    }
+    if (c === "'") {
+      out += raw.slice(i);
+      break;
+    }
+    if (/[A-Za-zÄÖÜäöüß_]/.test(c)) {
+      let j = i;
+      while (j < raw.length && /[A-Za-z0-9_ÄÖÜäöüß]/.test(raw[j])) j++;
+      const word = raw.slice(i, j);
+      const up = word.toUpperCase();
+      if (up === 'REM') {
+        out += 'REM' + raw.slice(j);
+        break;
+      }
+      if (up === 'ENDIF') {
+        out += 'END IF';
+      } else if (CONTROL.has(up) || COMMANDS.has(up) || BUILTINS.has(up)) {
+        out += up;
+      } else {
+        out += word;
+      }
+      i = j;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+function formatEditorCurrentLine() {
+  const pos = editor.selectionStart;
+  const endPos = editor.selectionEnd;
+  if (pos !== endPos) return;
+  const val = editor.value;
+  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+  let lineEnd = val.indexOf('\n', pos);
+  if (lineEnd === -1) lineEnd = val.length;
+  const line = val.slice(lineStart, lineEnd);
+  const formatted = formatBasicLine(line);
+  if (formatted === line) return;
+  const before = val.slice(lineStart, pos);
+  const formattedBefore = formatBasicLine(before);
+  editor.value = val.slice(0, lineStart) + formatted + val.slice(lineEnd);
+  const nextPos = Math.min(lineStart + formatted.length, lineStart + formattedBefore.length);
+  editor.setSelectionRange(nextPos, nextPos);
+}
+
+function formatEditorAll() {
+  const val = editor.value;
+  const formatted = val.split('\n').map(formatBasicLine).join('\n');
+  if (formatted === val) return;
+  const pos = editor.selectionStart;
+  const endPos = editor.selectionEnd;
+  const delta = formatted.slice(0, pos).length - val.slice(0, pos).length;
+  editor.value = formatted;
+  if (document.activeElement === editor) {
+    editor.setSelectionRange(Math.max(0, Math.min(formatted.length, pos + delta)), Math.max(0, Math.min(formatted.length, endPos + delta)));
+  }
+  refreshEditor();
+}
+
 function highlightLine(raw) {
   let out = '';
   let i = 0;
@@ -1388,6 +1474,7 @@ async function runProgram() {
   const myToken = asyncRunToken;
   debuggerCtl?.stopDebug(true);
   hideSuggestions();
+  formatEditorAll();
   runValidation();
   if (errorLines.size) {
     setStatus('Bitte zuerst die Fehler beheben.', true);
@@ -1518,6 +1605,7 @@ aiCtl = setupAI({
 /* ------------------------------ events ------------------------------ */
 
 editor.addEventListener('input', refreshEditor);
+editor.addEventListener('blur', formatEditorAll);
 editor.addEventListener('scroll', syncScroll);
 gutter.addEventListener('wheel', (event) => {
   editor.scrollTop += event.deltaY;
@@ -1555,6 +1643,7 @@ editor.addEventListener('keydown', (e) => {
     }
     if (e.key === 'Enter') {
       // Enter always starts a new line – never accepts a suggestion.
+      formatEditorCurrentLine();
       hideSuggestions();
       return;
     }
@@ -1577,6 +1666,9 @@ editor.addEventListener('keydown', (e) => {
     }
   }
 
+  if (e.key === 'Enter') {
+    formatEditorCurrentLine();
+  }
   if (e.key === 'Tab') {
     e.preventDefault();
     if (completeBlock()) return;
