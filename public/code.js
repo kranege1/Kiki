@@ -525,7 +525,29 @@ function render() {
       ctx.lineTo(toCanvasX(sh.x3, vw), toCanvasY(sh.y3, vw));
       ctx.closePath();
     } else if (sh.kind === 'arc') {
-      ctx.arc(toCanvasX(sh.x, vw), toCanvasY(sh.y, vw), Math.abs(scaleX(sh.r, vw)), (-sh.end * Math.PI) / 180, (-sh.start * Math.PI) / 180);
+      const cx = toCanvasX(sh.x, vw);
+      const cy = toCanvasY(sh.y, vw);
+      const sx = Math.abs(scaleX(1, vw));
+      const sy = Math.abs(scaleY(1, vw));
+      // Project start & end rays through actual X/Y scales so the circular arc touches both triangle sides exactly
+      const sRad = (sh.start * Math.PI) / 180;
+      const eRad = (sh.end * Math.PI) / 180;
+      const scrStart = Math.atan2(-Math.sin(sRad) * sy, Math.cos(sRad) * sx);
+      const scrEnd = Math.atan2(-Math.sin(eRad) * sy, Math.cos(eRad) * sx);
+      const pxR = Math.max(4, Math.abs(sh.r) * Math.min(sx, sy));
+      if (sh.filled) {
+        ctx.save();
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = sh.color;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, pxR, scrStart, scrEnd, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, pxR, scrStart, scrEnd, true);
     }
     if (sh.filled && sh.kind !== 'arc') {
       ctx.fillStyle = sh.color;
