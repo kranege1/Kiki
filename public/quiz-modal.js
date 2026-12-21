@@ -27,10 +27,40 @@ async function readSseAnswer(response) {
   return text;
 }
 
+function extractBalancedObjects(str) {
+  const objs = [];
+  let inStr = false;
+  let escaped = false;
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        objs.push(str.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  return objs;
+}
+
 function parseQuizJson(raw) {
   const s = String(raw || '').trim();
   const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : s;
+  const candidate = (fenced ? fenced[1].trim() : s)
+    .replace(/,\s*([}\]])/g, '$1');
   const start = candidate.indexOf('[');
   const objStart = candidate.indexOf('{');
   let jsonStr = candidate;
@@ -41,8 +71,23 @@ function parseQuizJson(raw) {
     const end = candidate.lastIndexOf(']');
     if (end > start) jsonStr = candidate.slice(start, end + 1);
   }
-  const parsed = JSON.parse(jsonStr);
-  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.questions) ? parsed.questions : [];
+
+  let list = [];
+  try {
+    const parsed = JSON.parse(jsonStr);
+    list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : [];
+  } catch {
+    // Fallback: salvage every valid individual question object even if one had bad quotes or output truncated
+    for (const chunk of extractBalancedObjects(candidate)) {
+      try {
+        const obj = JSON.parse(chunk.replace(/,\s*}/g, '}'));
+        if (obj && obj.q) list.push(obj);
+      } catch {}
+    }
+    if (!list.length) {
+      throw new Error('Kikis Quiz-Antwort war leider nicht lesbar. Bitte einfach nochmal versuchen!');
+    }
+  }
   return list
     .map((q) => {
       if (!q || !q.q) return null;
@@ -160,6 +205,7 @@ export async function openQuizFromText(sourceText, { childId } = {}) {
       const prompt = [
         'Erstelle aus dem folgenden Arbeitsblatt / Text ein interaktives Quiz für Kinder.',
         'Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Array (kein Text davor oder danach, keine Erklärungen außerhalb des JSON!).',
+        'WICHTIG: Verwende innerhalb von Texten/Fragen/Antworten NIEMALS gerade doppelte Anführungszeichen (") – nutze stattdessen einfache (\') oder typografische („…“)!',
         'Jeder Eintrag hat genau dieses Format:',
         'Multiple-Choice: {"type":"mc","q":"Frage?","options":["A","B","C","D"],"answer":0,"explain":"Kurze freundliche Erklärung"}',
         'Lückentext/Eingabe (optional, z. B. für kurze Wörter oder Zahlen): {"type":"input","q":"Ergänze: ...","answer":"richtige Antwort","explain":"Kurze Erklärung"}',
