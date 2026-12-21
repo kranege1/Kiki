@@ -425,6 +425,24 @@ h2 { font-size: 1.2rem; }
 }
 .quiz-btn.primary { background: #e8753e; color: #fff; border-color: #e8753e; }
 .quiz-err { color: #a12c22; font-weight: 600; margin-bottom: 12px; }
+.quiz-setup { text-align: center; }
+.quiz-setup p { font-size: 1.05rem; font-weight: 700; margin: 0 0 14px; }
+.quiz-count-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 18px; }
+.quiz-count-btn {
+  min-width: 54px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid #e7dfd4;
+  background: #fff;
+  color: #2c2a28;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+.quiz-count-btn:hover { border-color: #e8753e; background: #fff7f1; }
+.quiz-count-btn.active { border-color: #e8753e; background: #e8753e; color: #fff; }
+.quiz-setup .quiz-actions { justify-content: center; }
 
 /* In-page PDF / print preview overlay (iPadOS Safari reliable) */
 .kiki-print-overlay {

@@ -115,74 +115,134 @@ export async function openQuizFromText(sourceText, { childId } = {}) {
     document.removeEventListener('keydown', onKey);
   };
 
+  const COUNT_KEY = 'ks_quiz_count';
+  const savedCount = (() => {
+    try { return localStorage.getItem(COUNT_KEY) || '10'; } catch { return '10'; }
+  })();
+
+  if (!childId) {
+    card.innerHTML = `
+      <div class="quiz-head">
+        <strong>🎯 Kiki-Quiz</strong>
+        <button type="button" class="quiz-close" aria-label="Schließen">✕</button>
+      </div>
+      <div class="quiz-body"><p>Bitte zuerst ein Profil wählen, damit Kiki das Quiz erstellen kann.</p></div>
+    `;
+    card.querySelector('.quiz-close').onclick = close;
+    return;
+  }
+
+  let selectedCount = ['5', '10', '15', '20', 'all'].includes(savedCount) ? savedCount : '10';
+
+  const startQuizGeneration = async (countChoice) => {
+    try { localStorage.setItem(COUNT_KEY, countChoice); } catch {}
+    const isAll = countChoice === 'all';
+    const num = isAll ? 25 : Number(countChoice) || 10;
+    const countInstruction = isAll
+      ? 'Erstelle ALLE sinnvollen Fragen aus dem gesamten Text (so viele wie der Text hergibt, bis maximal 25 Fragen).'
+      : `Erstelle genau ${num} abwechslungsreiche Fragen aus dem gesamten Text (wenn der Text weniger hergibt, so viele wie sinnvoll möglich).`;
+    const maxTokens = isAll ? 6000 : Math.min(6000, Math.max(1800, num * 280));
+
+    card.innerHTML = `
+      <div class="quiz-head">
+        <strong>🎯 Kiki-Quiz</strong>
+        <button type="button" class="quiz-close" aria-label="Schließen">✕</button>
+      </div>
+      <div class="quiz-body quiz-loading">
+        <div class="quiz-spinner">🦊</div>
+        <p>Kiki baut gerade dein Quiz (${isAll ? 'alle Fragen' : `${num} Fragen`}) …</p>
+      </div>
+    `;
+    card.querySelector('.quiz-close').onclick = close;
+
+    let questions = [];
+    try {
+      const prompt = [
+        'Erstelle aus dem folgenden Arbeitsblatt / Text ein interaktives Quiz für Kinder.',
+        'Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Array (kein Text davor oder danach, keine Erklärungen außerhalb des JSON!).',
+        'Jeder Eintrag hat genau dieses Format:',
+        'Multiple-Choice: {"type":"mc","q":"Frage?","options":["A","B","C","D"],"answer":0,"explain":"Kurze freundliche Erklärung"}',
+        'Lückentext/Eingabe (optional, z. B. für kurze Wörter oder Zahlen): {"type":"input","q":"Ergänze: ...","answer":"richtige Antwort","explain":"Kurze Erklärung"}',
+        `Regeln: ${countInstruction} Nutze den gesamten Inhalt unten und halte \`answer\` bei mc als 0-basierten Index (0..3).`,
+        '',
+        '--- TEXT ---',
+        String(sourceText || '').slice(0, 24000),
+      ].join('\n');
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          childId,
+          message: prompt,
+          displayMessage: 'Quiz aus Arbeitsblatt erstellen',
+          rawPrompt: true,
+          maxTokens,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Quiz konnte nicht geladen werden.');
+      }
+      const raw = await readSseAnswer(res);
+      questions = parseQuizJson(raw);
+      if (!questions.length) throw new Error('Kiki hat keine Quiz-Fragen erkannt.');
+    } catch (err) {
+      const body = card.querySelector('.quiz-body');
+      if (body) {
+        body.className = 'quiz-body';
+        body.innerHTML = `<p class="quiz-err">😕 ${String(err.message || err)}</p>`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'quiz-btn primary';
+        retry.textContent = 'Nochmal versuchen';
+        retry.onclick = () => startQuizGeneration(countChoice);
+        body.append(retry);
+      }
+      return;
+    }
+
+    runQuiz(questions);
+  };
+
+  // Step 1: let the child choose how many questions they want
+  const choices = [
+    { id: '5', label: '5' },
+    { id: '10', label: '10' },
+    { id: '15', label: '15' },
+    { id: '20', label: '20' },
+    { id: 'all', label: 'Alle' },
+  ];
   card.innerHTML = `
     <div class="quiz-head">
-      <strong>🎯 Kiki-Quiz</strong>
+      <strong>🎯 Kiki-Quiz starten</strong>
       <button type="button" class="quiz-close" aria-label="Schließen">✕</button>
     </div>
-    <div class="quiz-body quiz-loading">
-      <div class="quiz-spinner">🦊</div>
-      <p>Kiki baut gerade ein interaktives Quiz aus den Fragen …</p>
+    <div class="quiz-body quiz-setup">
+      <p>Wie viele Fragen möchtest du beantworten?</p>
+      <div class="quiz-count-row">
+        ${choices.map((c) => `<button type="button" class="quiz-count-btn${c.id === selectedCount ? ' active' : ''}" data-count="${c.id}">${c.label}</button>`).join('')}
+      </div>
+      <div class="quiz-actions">
+        <button type="button" class="quiz-btn primary" id="quizStartBtn">▶ Quiz starten</button>
+        <button type="button" class="quiz-btn" id="quizCancelBtn">Abbrechen</button>
+      </div>
     </div>
   `;
   card.querySelector('.quiz-close').onclick = close;
+  card.querySelector('#quizCancelBtn').onclick = close;
+  card.querySelectorAll('.quiz-count-btn').forEach((btn) => {
+    btn.onclick = () => {
+      selectedCount = btn.dataset.count;
+      card.querySelectorAll('.quiz-count-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    };
+  });
+  card.querySelector('#quizStartBtn').onclick = () => startQuizGeneration(selectedCount);
 
-  if (!childId) {
-    card.querySelector('.quiz-body').innerHTML =
-      '<p>Bitte zuerst ein Profil wählen, damit Kiki das Quiz erstellen kann.</p>';
-    return;
-  }
-
-  let questions = [];
-  try {
-    const prompt = [
-      'Erstelle aus dem folgenden Arbeitsblatt / Text ein interaktives Quiz für Kinder.',
-      'Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Array (kein Text davor oder danach, keine Erklärungen außerhalb des JSON!).',
-      'Jeder Eintrag hat genau dieses Format:',
-      'Multiple-Choice: {"type":"mc","q":"Frage?","options":["A","B","C","D"],"answer":0,"explain":"Kurze freundliche Erklärung"}',
-      'Lückentext/Eingabe (optional, z. B. für kurze Wörter oder Zahlen): {"type":"input","q":"Ergänze: ...","answer":"richtige Antwort","explain":"Kurze Erklärung"}',
-      'Regeln: 5 bis 10 Fragen, exakt aus dem Inhalt unten, `answer` bei mc ist der 0-basierte Index (0..3).',
-      '',
-      '--- TEXT ---',
-      String(sourceText || '').slice(0, 6000),
-    ].join('\n');
-
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        childId,
-        message: prompt,
-        displayMessage: 'Quiz aus Arbeitsblatt erstellen',
-        rawPrompt: true,
-        maxTokens: 2048,
-      }),
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || 'Quiz konnte nicht geladen werden.');
-    }
-    const raw = await readSseAnswer(res);
-    questions = parseQuizJson(raw);
-    if (!questions.length) throw new Error('Kiki hat keine Quiz-Fragen erkannt.');
-  } catch (err) {
-    const body = card.querySelector('.quiz-body');
-    if (body) {
-      body.className = 'quiz-body';
-      body.innerHTML = `<p class="quiz-err">😕 ${String(err.message || err)}</p>`;
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'quiz-btn primary';
-      retry.textContent = 'Nochmal versuchen';
-      retry.onclick = () => openQuizFromText(sourceText, { childId });
-      body.append(retry);
-    }
-    return;
-  }
-
-  let index = 0;
-  let score = 0;
-  let answered = false;
+  function runQuiz(questions) {
+    let index = 0;
+    let score = 0;
+    let answered = false;
 
   function renderResults() {
     const pct = Math.round((score / questions.length) * 100);
@@ -315,4 +375,5 @@ export async function openQuizFromText(sourceText, { childId } = {}) {
   }
 
   renderQuestion();
+  }
 }
