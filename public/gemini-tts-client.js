@@ -18,6 +18,15 @@ const MAX_IDB_CLIPS = 80;
 let activeAudio = null;
 let activeUrl = null;
 let activeController = null;
+// Reuse one Audio element unlocked during the user tap so iOS/iPadOS Safari allows playback after async fetch
+let sharedAudio = null;
+function getUnlockedAudio() {
+  if (!sharedAudio && typeof Audio !== 'undefined') {
+    sharedAudio = new Audio();
+    sharedAudio.setAttribute('playsinline', '');
+  }
+  return sharedAudio;
+}
 
 function openTtsDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -134,6 +143,9 @@ export function stopGeminiSpeech() {
   }
   if (activeAudio) {
     try {
+      activeAudio.onerror = null;
+      activeAudio.onended = null;
+      activeAudio.ontimeupdate = null;
       activeAudio.pause();
       activeAudio.currentTime = 0;
     } catch {}
@@ -156,6 +168,17 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
     onError?.(new Error('Bitte zuerst ein Profil wählen.'));
     return;
   }
+
+  const audio = getUnlockedAudio() || new Audio();
+  // Prime audio element synchronously inside the user gesture before any await
+  try {
+    audio.onerror = null;
+    audio.onended = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  } catch {}
+  activeAudio = audio;
 
   const cacheKey = `${voice}::${clean}`;
   let blob = memoryCache.get(cacheKey);
@@ -203,7 +226,7 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
     if (controller.signal.aborted) return;
     const url = URL.createObjectURL(blob);
     activeUrl = url;
-    const audio = new Audio(url);
+    audio.src = url;
     activeAudio = audio;
     audio.ontimeupdate = () => {
       if (activeAudio !== audio || !audio.duration) return;
@@ -220,8 +243,14 @@ export async function speakWithGemini(text, { childId, voice = 'Leda', onStatus,
       onEnd?.();
     };
     audio.onerror = () => {
-      if (activeAudio === audio) stopGeminiSpeech();
-      onError?.(new Error('Audio-Wiedergabe fehlgeschlagen.'));
+      if (activeAudio !== audio) return;
+      const code = audio.error?.code;
+      stopGeminiSpeech();
+      if (fromSaved) {
+        memoryCache.delete(cacheKey);
+        try { idbOpen().then((db) => db?.transaction?.(IDB_STORE, 'readwrite').objectStore(IDB_STORE).delete(cacheKey)); } catch {}
+      }
+      onError?.(new Error(`Audio-Wiedergabe fehlgeschlagen${code ? ` (Code ${code})` : ''}.`));
     };
     onStatus?.(fromSaved ? `🔊 Gespeichertes Audio (${voice}) …` : `🔊 Spricht (${voice}) …`);
     onPlaying?.();
