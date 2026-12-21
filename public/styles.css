@@ -1481,7 +1481,11 @@ h2 { font-size: 1.2rem; }
 .canvas-zoom-label {
   font-size: 0.78rem;
   font-weight: 600;
-  min-width: 48px;
+  width: auto;
+  min-width: 54px;
+  padding: 0 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 .canvas-stroke-select {

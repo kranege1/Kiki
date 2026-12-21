@@ -1869,7 +1869,7 @@ if (canvasStrokeScale) {
 function updateZoomUI() {
   if (canvasZoomReset) {
     if (Math.abs(viewZoomX - 1) > 0.01 || Math.abs(viewZoomY - 1) > 0.01) {
-      canvasZoomReset.textContent = `${Math.round(viewZoom * viewZoomX * 100)}×${Math.round(viewZoom * viewZoomY * 100)}%`;
+      canvasZoomReset.textContent = `X:${Math.round(viewZoom * viewZoomX * 100)}% Y:${Math.round(viewZoom * viewZoomY * 100)}%`;
     } else {
       canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
     }
