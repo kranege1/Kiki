@@ -7,8 +7,10 @@ import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
 
-const W = 640;
-const H = 440;
+const BASE_W = 640;
+const BASE_H = 440;
+let W = BASE_W;
+let H = BASE_H;
 
 let audioCtx = null;
 function playBeep() {
@@ -392,10 +394,16 @@ function renderAxes(vw) {
 }
 
 function setupCanvas() {
+  const stage = document.getElementById('canvasStage');
+  const rect = stage ? stage.getBoundingClientRect() : null;
+  const nextW = rect && rect.width >= 120 ? Math.round(rect.width) : BASE_W;
+  const nextH = rect && rect.height >= 120 ? Math.round(rect.height) : BASE_H;
+  W = nextW;
+  H = nextH;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = W * dpr;
   canvas.height = H * dpr;
-  canvas.style.aspectRatio = `${W} / ${H}`;
+  canvas.style.aspectRatio = '';
   canvas.style.setProperty('--canvas-ar', String(W / H));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -626,7 +634,7 @@ function render() {
 function resetScene() {
   bgColor = '#fffdf9';
   renderer3D.reset();
-  world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
+  world = { xmin: -BASE_W / 2, xmax: BASE_W / 2, ymin: -BASE_H / 2, ymax: BASE_H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
   segments = [];
   circles = [];
@@ -1606,11 +1614,28 @@ window.addEventListener('resize', () => {
 
 setupLayout({
   onResize: () => {
-    setupCanvas();
-    render();
+    requestAnimationFrame(() => {
+      setupCanvas();
+      render();
+    });
   },
   onEditorFullscreen: refreshEditor,
 });
+
+if (typeof ResizeObserver !== 'undefined') {
+  const stage = document.getElementById('canvasStage');
+  if (stage) {
+    let roRaf = null;
+    new ResizeObserver(() => {
+      if (roRaf) return;
+      roRaf = requestAnimationFrame(() => {
+        roRaf = null;
+        setupCanvas();
+        render();
+      });
+    }).observe(stage);
+  }
+}
 
 const canvasZoomOut = document.getElementById('canvasZoomOut');
 const canvasZoomIn = document.getElementById('canvasZoomIn');
