@@ -600,8 +600,8 @@ function render() {
       y = found;
     }
     placedTextBoxes.push({ x, y, w, h });
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.85)';
-    ctx.fillRect(x - 3, y - h / 2, w + 6, h);
+    ctx.fillStyle = 'rgba(255, 253, 249, 0.78)';
+    ctx.fillRect(x - 2, y - 8, w + 4, 16);
     ctx.fillStyle = t.color;
     ctx.fillText(t.text, x, y);
   }
