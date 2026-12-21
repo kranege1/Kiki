@@ -149,10 +149,15 @@ export function inline(s) {
     return id;
   };
 
+  const mathBlock = (m) => {
+    const raw = String(m).trim();
+    const attr = raw.replace(/"/g, '&quot;');
+    return `<span class="math-block" data-latex="${attr}">${renderLatexMath(raw)}<button type="button" class="math-edit-btn" data-edit-latex="${attr}" title="Im Formel-Editor öffnen &amp; berechnen" aria-label="Im Formel-Editor öffnen">½</button></span>`;
+  };
   let out = String(s)
     .replace(/`([^`]+)`/g, (_, code) => hold(`<code>${code}</code>`))
-    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
-    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(`<span class="math-block">${renderLatexMath(m)}</span>`))
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(mathBlock(m)))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(mathBlock(m)))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => hold(`<span class="math-inline">${renderLatexMath(m)}</span>`))
     .replace(/(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$])\$(?!\d)/g, (_, pre, m) =>
       `${pre}${hold(`<span class="math-inline">${renderLatexMath(m)}</span>`)}`
@@ -259,7 +264,9 @@ export function renderText(text) {
         j++;
       }
       if (j < lines.length) {
-        html += `<div class="math-block">${renderLatexMath(mathLines.join('\n'))}</div>`;
+        const raw = mathLines.join('\n').trim();
+        const attr = raw.replace(/"/g, '&quot;');
+        html += `<div class="math-block" data-latex="${attr}">${renderLatexMath(raw)}<button type="button" class="math-edit-btn" data-edit-latex="${attr}" title="Im Formel-Editor öffnen &amp; berechnen" aria-label="Im Formel-Editor öffnen">½</button></div>`;
         i = j;
         continue;
       }
@@ -267,8 +274,9 @@ export function renderText(text) {
 
     if (/^\$\$[\s\S]+\$\$$/.test(trimmed) || /^\\\[[\s\S]+\\\]$/.test(trimmed)) {
       flush();
-      const inner = trimmed.slice(2, -2);
-      html += `<div class="math-block">${renderLatexMath(inner)}</div>`;
+      const inner = trimmed.slice(2, -2).trim();
+      const attr = inner.replace(/"/g, '&quot;');
+      html += `<div class="math-block" data-latex="${attr}">${renderLatexMath(inner)}<button type="button" class="math-edit-btn" data-edit-latex="${attr}" title="Im Formel-Editor öffnen &amp; berechnen" aria-label="Im Formel-Editor öffnen">½</button></div>`;
       continue;
     }
 

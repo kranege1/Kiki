@@ -743,16 +743,44 @@ h2 { font-size: 1.2rem; }
 
 /* Math formulas & stacked fractions */
 .math-block {
+  position: relative;
   display: block;
   text-align: center;
   margin: 10px 0;
-  padding: 10px 14px;
+  padding: 12px 44px 12px 14px;
   border-radius: 12px;
   background: var(--bg-2);
   border: 1px solid var(--line);
   font-size: 1.15em;
   line-height: 1.6;
   overflow-x: auto;
+}
+.math-edit-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-2, var(--ink));
+  border-radius: 8px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 0.15s, border-color 0.15s, color 0.15s;
+}
+.math-edit-btn:hover {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.msg.user .math-edit-btn {
+  background: rgba(0, 0, 0, 0.22);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
 }
 .math-inline {
   display: inline-flex;

@@ -1736,6 +1736,35 @@ function bindMathPanel() {
     selected = null;
     renderCanvas();
   };
+
+  // Click on any math-block's "½" button in chat to open it directly in the Formel-Editor
+  const messagesEl = $('#messages');
+  if (messagesEl) {
+    messagesEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.math-edit-btn');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const latex = (btn.dataset.editLatex || '').trim();
+      if (!latex) return;
+      panel.hidden = false;
+      manualLatex = true;
+      if (latexEl) {
+        latexEl.value = latex;
+        latexEl.focus();
+      }
+      if (previewBox) {
+        previewBox.hidden = false;
+        previewBox.innerHTML = renderLatexMath(escapeHtml(latex));
+      }
+      if (casResultEl) {
+        casResultEl.hidden = true;
+        casResultEl.innerHTML = '';
+        casResultEl.classList.remove('is-error');
+      }
+      panel.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+    });
+  }
 }
 
 bind();
