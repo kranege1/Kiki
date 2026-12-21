@@ -265,26 +265,15 @@ h2 { font-size: 1.2rem; }
 .msg .meta .cards-import-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-}
-.msg .meta .tts-play-btn {
+  justify-content: center;
   padding: 2px 3px;
 }
 .action-icon {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   object-fit: cover;
   display: block;
-}
-.marker-badge {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  object-fit: cover;
-  display: inline-block;
-  margin-left: 2px;
-  box-shadow: 0 0 6px rgba(90, 224, 255, 0.55);
 }
 .msg .meta .tts-play-btn.has-selection,
 .msg .meta .pdf-export-btn.has-selection,
@@ -294,7 +283,9 @@ h2 { font-size: 1.2rem; }
   border: 1px solid rgba(90, 224, 255, 0.45);
   font-weight: 700;
 }
-.msg .meta .tts-play-btn.has-selection .action-icon {
+.msg .meta .tts-play-btn.has-selection .action-icon,
+.msg .meta .pdf-export-btn.has-selection .action-icon,
+.msg .meta .cards-import-btn.has-selection .action-icon {
   box-shadow: 0 0 8px rgba(90, 224, 255, 0.65);
 }
 @keyframes tts-btn-glow {

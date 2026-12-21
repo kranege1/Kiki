@@ -370,7 +370,10 @@ async function send(text, displayText, { skipTopicCheck = false } = {}) {
 let selRaf = null;
 const SPEAKER_ICON = '<img class="action-icon" src="/icons/speaker.png" alt="" />';
 const SPEAKER_MARKER_ICON = '<img class="action-icon" src="/icons/speaker-marker.png" alt="" />';
-const MARKER_BADGE_ICON = '<img class="marker-badge" src="/icons/marker-badge.png" alt="Markierung" />';
+const CARDS_ICON = '<img class="action-icon" src="/icons/cards.png" alt="" />';
+const CARDS_MARKER_ICON = '<img class="action-icon" src="/icons/cards-marker.png" alt="" />';
+const PDF_ICON = '<img class="action-icon" src="/icons/pdf.png" alt="" />';
+const PDF_MARKER_ICON = '<img class="action-icon" src="/icons/pdf-marker.png" alt="" />';
 
 function updateSpeakerSelectionLabels() {
   const selObj = window.getSelection?.();
@@ -388,14 +391,16 @@ function updateSpeakerSelectionLabels() {
     const pBtn = b.querySelector('.pdf-export-btn');
     if (pBtn) {
       pBtn.classList.toggle('has-selection', active);
-      pBtn.innerHTML = active ? `📄 PDF${MARKER_BADGE_ICON}` : '📄 PDF';
+      pBtn.innerHTML = active ? PDF_MARKER_ICON : PDF_ICON;
       pBtn.title = active ? 'Nur markierten Text als PDF speichern' : 'Als PDF speichern / drucken';
+      pBtn.setAttribute('aria-label', pBtn.title);
     }
     const cBtn = b.querySelector('.cards-import-btn');
     if (cBtn) {
       cBtn.classList.toggle('has-selection', active);
-      cBtn.innerHTML = active ? `🗂️${MARKER_BADGE_ICON}` : '🗂️';
+      cBtn.innerHTML = active ? CARDS_MARKER_ICON : CARDS_ICON;
       cBtn.title = active ? 'Markierung als Vokabeln/Lernkarten übernehmen' : 'In Vokabeln oder Lernkarten übernehmen';
+      cBtn.setAttribute('aria-label', cBtn.title);
     }
   });
 }
@@ -458,8 +463,10 @@ function attachMeta(bubble, text) {
   const copy = el('button', '', '⧉');
   copy.title = 'Kopieren';
   copy.onclick = () => navigator.clipboard?.writeText(text).then(() => setHint('Kopiert.'));
-  const cardsBtn = el('button', 'cards-import-btn', '🗂️');
+  const cardsBtn = el('button', 'cards-import-btn');
+  cardsBtn.innerHTML = CARDS_ICON;
   cardsBtn.title = 'In Vokabeln oder Lernkarten übernehmen';
+  cardsBtn.setAttribute('aria-label', 'In Vokabeln oder Lernkarten übernehmen');
   cardsBtn.addEventListener('mousedown', (e) => e.preventDefault());
   cardsBtn.onclick = () => {
     const selObj = window.getSelection?.();
@@ -467,8 +474,10 @@ function attachMeta(bubble, text) {
     const useSel = Boolean(sel && selObj?.anchorNode && bubble.contains(selObj.anchorNode));
     openCardsImportModal(useSel ? sel : text, { childId: state.child?.id });
   };
-  const pdfBtn = el('button', 'pdf-export-btn', '📄 PDF');
+  const pdfBtn = el('button', 'pdf-export-btn');
+  pdfBtn.innerHTML = PDF_ICON;
   pdfBtn.title = 'Als PDF speichern / drucken';
+  pdfBtn.setAttribute('aria-label', 'Als PDF speichern / drucken');
   pdfBtn.addEventListener('mousedown', (e) => e.preventDefault());
   pdfBtn.onclick = () => {
     const selObj = window.getSelection?.();
