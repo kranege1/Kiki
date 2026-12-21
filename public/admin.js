@@ -543,7 +543,6 @@ async function loadChildren() {
             </select>
           </label>
           <label class="field"><span>Minuten pro Tag</span><input type="number" data-f="dailyMinutes" min="5" max="240" value="${d.dailyMinutes}" /></label>
-          <label class="field"><span>Fragen pro Tag</span><input type="number" data-f="dailyMessageLimit" min="5" max="500" value="${d.dailyMessageLimit}" /></label>
           <label class="field"><span>Passwort / PIN</span>
             <input type="text" data-f="password" maxlength="40" value="${esc(d.password || '')}" placeholder="leer = kein Passwort" autocomplete="off" />
             <small class="muted" style="font-size:.72rem">Wird im Klartext gespeichert, damit du es nachlesen kannst.</small>
@@ -586,7 +585,6 @@ document.addEventListener('click', async (e) => {
           ageBand: value('ageBand'),
           readingLevel: value('readingLevel'),
           dailyMinutes: Number(value('dailyMinutes')),
-          dailyMessageLimit: Number(value('dailyMessageLimit')),
           ttsEnabled: checked('ttsEnabled'),
           active: checked('active'),
           password: value('password') || '',

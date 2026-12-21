@@ -240,9 +240,6 @@ async function handleChat(req) {
   if (budget.minutes >= effectiveDailyMinutes(child, budget)) {
     return json({ error: 'Für heute ist Schluss. Bis morgen!', code: 'time-limit' }, 429);
   }
-  if (budget.messages >= child.dailyMessageLimit) {
-    return json({ error: 'Du hast heute schon viele Fragen gestellt. Morgen geht es weiter!', code: 'message-limit' }, 429);
-  }
 
   const moderation = moderateInput(message);
   const needsScripted = moderation.action !== 'allow';
@@ -563,9 +560,6 @@ function authorizeFlashcardCaller(req, db, body) {
   const u = usageFor(db, child.id);
   if (u.minutes >= effectiveDailyMinutes(child, u)) {
     return { error: json({ error: 'Deine Lernzeit für heute ist um.', code: 'time_limit' }, 429) };
-  }
-  if (u.messages >= child.dailyMessageLimit) {
-    return { error: json({ error: 'Du hast heute schon alle Fragen verbraucht.', code: 'message_limit' }, 429) };
   }
   return { ok: true, isAdmin: false, child };
 }

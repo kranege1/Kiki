@@ -1027,26 +1027,9 @@ function bindHeaderStopwatch() {
 function renderUsage(usage) {
   bindHeaderStopwatch();
   updateHeaderStopwatch(usage);
-  const bar = $('#budget');
-  if (!bar) return;
-  if (!usage) {
-    bar.hidden = true;
-    return;
-  }
+  if (!usage) return;
   state.usage = usage;
-  const out = usage.messagesLeft <= 0 || usage.minutesLeft <= 0;
-  state.outOfBudget = out;
-  bar.hidden = false;
-  bar.classList.toggle('low', !out && (usage.messagesLeft <= 3 || usage.minutesLeft <= 5));
-  bar.classList.toggle('out', out);
-
-  if (out) {
-    bar.textContent = 'Für heute ist Schluss. Bis morgen!';
-  } else {
-    const questions = usage.messagesLeft === 1 ? 'noch 1 Frage' : `noch ${usage.messagesLeft} Fragen`;
-    const minutes = usage.minutesLeft === 1 ? '1 Minute' : `${usage.minutesLeft} Minuten`;
-    bar.innerHTML = `<span>💬 ${questions}</span><span class="dotsep">·</span><span>⏱ ${minutes}</span>`;
-  }
+  state.outOfBudget = usage.minutesLeft <= 0;
   updateComposerState();
 }
 
