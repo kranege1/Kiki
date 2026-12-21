@@ -59,6 +59,7 @@ const TURTLE_WORDS = new Set([
 
 let currentRunStartedAt = 0;
 let currentAngleMode = 'DEG';
+let currentMouseGetter = null;
 
 function toRad(angle) {
   return currentAngleMode === 'RAD' ? angle : (angle * Math.PI) / 180;
@@ -101,7 +102,7 @@ const BUILTIN_NAMES = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
 ]);
 
 function coerce(value, type, line) {
@@ -173,7 +174,7 @@ function tokenize(line) {
       const raw = line.slice(i, j);
       const upper = raw.toUpperCase();
       // Keywords & built-ins stay case-insensitive; variables & user names are case-sensitive (R !== r)
-      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER';
+      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN';
       out.push({ t: 'ident', v: isReserved ? upper : raw });
       i = j;
       continue;
@@ -388,6 +389,9 @@ class Parser {
       if (KEYWORDS.has(name)) this.fail(`„${name}" passt hier nicht.`);
       if (name === 'TIMER') return this.callFunction('TIMER', []);
       if (name === 'PI') return Math.PI;
+      if (name === 'MOUSEX') return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
+      if (name === 'MOUSEY') return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
+      if (name === 'MOUSEBTN') return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
       if (BUILTIN_NAMES.has(name)) {
         this.fail(`„${name}" braucht Klammern, z. B. ${name}(10).`);
       }
@@ -476,6 +480,12 @@ class Parser {
         return ' '.repeat(Math.max(0, Math.min(2000, Math.round(n(0)))));
       case 'TIMER':
         return this.timer ? this.timer() : (Date.now() - currentRunStartedAt) / 1000;
+      case 'MOUSEX':
+        return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
+      case 'MOUSEY':
+        return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
+      case 'MOUSEBTN':
+        return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
       case 'PI':
         return Math.PI;
       case 'MIN':
@@ -791,7 +801,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'PI' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }
@@ -978,6 +988,9 @@ export function runBasic(source, options = {}) {
 
   currentRunStartedAt = Date.now();
   currentAngleMode = 'DEG';
+  currentMouseGetter = typeof options.getMouse === 'function'
+    ? options.getMouse
+    : (typeof turtle.getMouse === 'function' ? turtle.getMouse : null);
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, subs, defStart } = compile(parsed.entries);
 

@@ -179,6 +179,8 @@ PRINT 5 &gt; 3 AND 2 &lt; 4</pre><button class="btn small ghost" data-try>▶ Au
       <tr><td><code>REPLACE(t, a, b)</code></td><td>drei Texte</td><td>a durch b ersetzen</td><td><code>REPLACE("Hallo", "a", "o")</code> → Hollo</td></tr>
       <tr><td><code>SPACE(n)</code></td><td>Zahl</td><td>n Leerzeichen</td><td><code>SPACE(3)</code></td></tr>
       <tr><td><code>TIMER</code></td><td>–</td><td>Sekunden seit Start</td><td><code>PRINT TIMER</code></td></tr>
+      <tr><td><code>MOUSEX</code> / <code>MOUSEY</code></td><td>–</td><td>aktuelle Mausposition (ohne Klammern)</td><td><code>CIRCLE MOUSEX, MOUSEY, 1</code></td></tr>
+      <tr><td><code>MOUSEBTN</code></td><td>–</td><td><code>1</code> wenn gedrückt, sonst <code>0</code></td><td><code>IF MOUSEBTN THEN ...</code></td></tr>
       <tr><td><code>SGN(x)</code></td><td>Zahl</td><td>−1, 0 oder 1</td><td><code>SGN(-5)</code> → −1</td></tr>
       <tr><td><code>TAN(w)</code></td><td>Winkel</td><td>Tangens (Grad oder RAD je nach Modus)</td><td><code>TAN(45)</code> → 1</td></tr>
       <tr><td><code>ATN(x)</code></td><td>Zahl</td><td>Arkustangens (Grad oder RAD)</td><td><code>ATN(1)</code> → 45</td></tr>

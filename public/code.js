@@ -96,7 +96,7 @@ const BUILTINS = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
 ]);
 
 const DESCRIPTIONS = {
@@ -196,6 +196,9 @@ const DESCRIPTIONS = {
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
   TIMER: 'Sekunden seit Programmstart (ohne Klammern)',
+  MOUSEX: 'aktuelle X-Position der Maus (ohne Klammern)',
+  MOUSEY: 'aktuelle Y-Position der Maus (ohne Klammern)',
+  MOUSEBTN: '1 wenn Maustaste/Finger gedrückt ist, sonst 0',
   UCASE: 'Text in Großbuchstaben',
   LCASE: 'Text in Kleinbuchstaben',
   LEFT: 'erste Zeichen eines Textes',
@@ -424,6 +427,7 @@ let viewZoomX = 1;
 let viewZoomY = 1;
 let activePlot = null;
 let hoverX = null;
+let mouseState = { x: 0, y: 0, btn: 0 };
 let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
@@ -970,6 +974,9 @@ const handlers = {
   },
   beep() {
     playBeep();
+  },
+  getMouse() {
+    return mouseState;
   },
   clear() {
     segments = [];
@@ -1938,6 +1945,9 @@ canvas.addEventListener(
 let panDrag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const mpt = clientToWorld(e.clientX, e.clientY);
+  if (mpt) mouseState = { x: mpt.x, y: mpt.y, btn: 1 };
+  else mouseState = { ...mouseState, btn: 1 };
   const cam = renderer3D.getCamera();
   panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: cam.yaw, startPitch: cam.pitch };
   canvas.classList.add('is-dragging');
@@ -1960,6 +1970,7 @@ canvas.addEventListener('pointermove', (e) => {
   render();
 });
 const endPanDrag = (e) => {
+  mouseState = { ...mouseState, btn: 0 };
   if (!panDrag) return;
   panDrag = null;
   canvas.classList.remove('is-dragging');
@@ -2051,6 +2062,7 @@ if (canvasCoords) {
       return;
     }
     const fmt = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
+    mouseState = { ...mouseState, x: pt.x, y: pt.y };
     canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
     canvasCoords.hidden = false;
     if (activePlot) {
