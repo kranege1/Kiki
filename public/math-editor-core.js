@@ -192,3 +192,187 @@ export function listToExpr(list) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+function readBracedGroup(str, start) {
+  if (str[start] !== '{') return null;
+  let depth = 0;
+  for (let i = start; i < str.length; i += 1) {
+    if (str[i] === '{') depth += 1;
+    else if (str[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return { content: str.slice(start + 1, i), end: i + 1 };
+    }
+  }
+  return null;
+}
+
+function readBracketGroup(str, start, open = '[', close = ']') {
+  if (str[start] !== open) return null;
+  let depth = 0;
+  for (let i = start; i < str.length; i += 1) {
+    if (str[i] === open) depth += 1;
+    else if (str[i] === close) {
+      depth -= 1;
+      if (depth === 0) return { content: str.slice(start + 1, i), end: i + 1 };
+    }
+  }
+  return null;
+}
+
+/**
+ * Parse a LaTeX formula string back into the editable equation-editor node tree.
+ */
+export function latexToList(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return [boxNode()];
+
+  const nodes = [];
+  let i = 0;
+
+  const skipSpaces = () => {
+    while (i < s.length && (s[i] === ' ' || s[i] === '\t' || s[i] === '\n')) i += 1;
+  };
+
+  while (i < s.length) {
+    skipSpaces();
+    if (i >= s.length) break;
+    const ch = s[i];
+
+    // Commands starting with backslash
+    if (ch === '\\') {
+      let j = i + 1;
+      while (j < s.length && /[a-zA-Z]/.test(s[j])) j += 1;
+      const cmd = s.slice(i + 1, j);
+      i = j;
+
+      if (cmd === 'left' || cmd === 'right' || cmd === ',' || cmd === ';' || cmd === '!') {
+        continue;
+      }
+      if (cmd === 'frac') {
+        skipSpaces();
+        const num = readBracedGroup(s, i);
+        if (num) {
+          i = num.end;
+          skipSpaces();
+          const den = readBracedGroup(s, i);
+          if (den) {
+            i = den.end;
+            nodes.push({ type: 'frac', num: latexToList(num.content), den: latexToList(den.content) });
+            continue;
+          }
+        }
+        nodes.push(opNode('\\frac', '/'));
+        continue;
+      }
+      if (cmd === 'sqrt') {
+        skipSpaces();
+        let deg = null;
+        if (s[i] === '[') {
+          const degGrp = readBracketGroup(s, i, '[', ']');
+          if (degGrp) {
+            deg = degGrp.content;
+            i = degGrp.end;
+            skipSpaces();
+          }
+        }
+        const body = readBracedGroup(s, i);
+        if (body) {
+          i = body.end;
+          if (deg !== null) nodes.push({ type: 'nroot', deg: latexToList(deg), body: latexToList(body.content) });
+          else nodes.push({ type: 'sqrt', body: latexToList(body.content) });
+          continue;
+        }
+      }
+      if (cmd === 'sin' || cmd === 'cos' || cmd === 'tan' || cmd === 'ln') {
+        skipSpaces();
+        const paren = readBracketGroup(s, i, '(', ')');
+        if (paren) {
+          i = paren.end;
+          nodes.push({ type: cmd, body: latexToList(paren.content) });
+          continue;
+        }
+        nodes.push(opNode(`\\${cmd}`, cmd));
+        continue;
+      }
+      const OP_LABELS = {
+        cdot: '·',
+        times: '×',
+        div: '÷',
+        leq: '≤',
+        geq: '≥',
+        neq: '≠',
+        pm: '±',
+        approx: '≈',
+        pi: 'π',
+        infty: '∞',
+        alpha: 'α',
+        beta: 'β',
+        gamma: 'γ',
+        Delta: 'Δ',
+        rightarrow: '→',
+      };
+      nodes.push(opNode(`\\${cmd}`, OP_LABELS[cmd] || cmd));
+      continue;
+    }
+
+    // Power: ^ followed by {group} or single char
+    if (ch === '^') {
+      i += 1;
+      skipSpaces();
+      let expRaw = '';
+      if (s[i] === '{') {
+        const grp = readBracedGroup(s, i);
+        if (grp) {
+          expRaw = grp.content;
+          i = grp.end;
+        }
+      } else if (i < s.length) {
+        expRaw = s[i];
+        i += 1;
+      }
+      const prev = nodes.pop();
+      let baseList;
+      if (!prev) {
+        baseList = [boxNode('x')];
+      } else if (prev.type === 'box' && prev.value.length > 1) {
+        // Split trailing single char as base: e.g. "2x" -> "2" + pow("x", exp)
+        nodes.push(boxNode(prev.value.slice(0, -1)));
+        baseList = [boxNode(prev.value.slice(-1))];
+      } else {
+        baseList = [prev];
+      }
+      nodes.push({ type: 'pow', base: baseList, exp: latexToList(expRaw) });
+      continue;
+    }
+
+    // Grouped braces { ... }
+    if (ch === '{') {
+      const grp = readBracedGroup(s, i);
+      if (grp) {
+        nodes.push(...latexToList(grp.content));
+        i = grp.end;
+        continue;
+      }
+    }
+
+    // Single-character operators
+    if ('+-=<>()[]!'.includes(ch)) {
+      nodes.push(opNode(ch, ch === '-' ? '−' : ch));
+      i += 1;
+      continue;
+    }
+
+    // Run of letters/digits/dots
+    let j = i;
+    while (j < s.length && !'\\^{}+-=<>()[]! \t\n'.includes(s[j])) j += 1;
+    if (j > i) {
+      nodes.push(boxNode(s.slice(i, j)));
+      i = j;
+    } else {
+      nodes.push(opNode(ch, ch));
+      i += 1;
+    }
+  }
+
+  return nodes.length ? nodes : [boxNode()];
+}

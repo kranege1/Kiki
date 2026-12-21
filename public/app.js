@@ -9,6 +9,7 @@ import {
   deleteNodeAt,
   listToLatex,
   listToExpr,
+  latexToList,
 } from '/math-editor-core.js';
 import { loadNerdamer, latexToExpr, runCas, buildCasPrompt } from '/cas-helper.js';
 import { detectTopicShift } from '/topic-shift.js';
@@ -1747,11 +1748,14 @@ function bindMathPanel() {
       const latex = (btn.dataset.editLatex || '').trim();
       if (!latex) return;
       panel.hidden = false;
-      manualLatex = true;
-      if (latexEl) {
-        latexEl.value = latex;
-        latexEl.focus();
-      }
+      const parsed = latexToList(latex);
+      root = parsed.length ? parsed : [boxNode()];
+      cursor = { list: root, index: root.length };
+      selected = null;
+      pendingFocusBox = null;
+      manualLatex = false;
+      renderCanvas();
+      if (latexEl) latexEl.value = latex;
       if (previewBox) {
         previewBox.hidden = false;
         previewBox.innerHTML = renderLatexMath(escapeHtml(latex));
