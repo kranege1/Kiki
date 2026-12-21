@@ -60,6 +60,18 @@ export function mountChat3dPreview(pre, code) {
 
   const bar = document.createElement('div');
   bar.className = 'chat-3d-bar';
+  const zoomOutBtn = document.createElement('button');
+  zoomOutBtn.type = 'button';
+  zoomOutBtn.textContent = '−';
+  zoomOutBtn.title = 'Herauszoomen';
+  const zoomInBtn = document.createElement('button');
+  zoomInBtn.type = 'button';
+  zoomInBtn.textContent = '+';
+  zoomInBtn.title = 'Heranzoomen';
+  const fitBtn = document.createElement('button');
+  fitBtn.type = 'button';
+  fitBtn.textContent = '⊡ Fit';
+  fitBtn.title = 'Objekt optimal einpassen';
   const solidBtn = document.createElement('button');
   solidBtn.type = 'button';
   solidBtn.textContent = 'Massiv';
@@ -79,16 +91,17 @@ export function mountChat3dPreview(pre, code) {
     try { localStorage.setItem('ks_basic_program', code); } catch {}
     location.href = '/programmieren';
   };
-  bar.append(solidBtn, perspBtn, resetBtn, openBtn);
+  bar.append(zoomOutBtn, zoomInBtn, fitBtn, solidBtn, perspBtn, resetBtn, openBtn);
 
   card.append(canvasWrap, bar);
 
   const texts = [];
   const state = { color: '#2c2a28', width: 2.2, dashed: false, filled: false };
+  let viewZoom = 1;
   const renderer = createRenderer3D({
     getCtx: () => ctx,
     getSize: () => ({ W, H }),
-    getView: () => ({ viewZoom: 1, viewPanX: 0, viewPanY: 0 }),
+    getView: () => ({ viewZoom, viewPanX: 0, viewPanY: 0 }),
     getStrokeScale: () => 1,
     niceStep,
     formatTick,
@@ -169,6 +182,9 @@ export function mountChat3dPreview(pre, code) {
 
   if (!renderer.isActive()) return false;
 
+  // Automatically zoom/frame the 3D scene around the actual bodies & TEXT3D labels
+  renderer.fitToContent(1.38);
+
   const paint = () => {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#fffdf9';
@@ -212,6 +228,29 @@ export function mountChat3dPreview(pre, code) {
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
+  zoomOutBtn.onclick = () => {
+    viewZoom = Math.max(0.4, viewZoom * 0.8);
+    paint();
+  };
+  zoomInBtn.onclick = () => {
+    viewZoom = Math.min(4, viewZoom * 1.25);
+    paint();
+  };
+  fitBtn.onclick = () => {
+    viewZoom = 1;
+    renderer.fitToContent(1.38);
+    paint();
+  };
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      viewZoom = Math.max(0.4, Math.min(4, viewZoom * (e.deltaY < 0 ? 1.15 : 0.87)));
+      paint();
+    },
+    { passive: false }
+  );
   solidBtn.onclick = () => {
     solidBtn.setAttribute('aria-pressed', renderer.toggleSolid() ? 'true' : 'false');
     paint();
@@ -221,7 +260,9 @@ export function mountChat3dPreview(pre, code) {
     paint();
   };
   resetBtn.onclick = () => {
+    viewZoom = 1;
     renderer.resetCamera();
+    renderer.fitToContent(1.38);
     paint();
   };
 

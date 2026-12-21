@@ -342,6 +342,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
 
     // Collect global per-face/per-edge draw operations for accurate sorting
     const ops = [];
+    const placedLabels = [];
 
     for (const it of items3d) {
       if (it.kind === 'line') {
@@ -387,14 +388,47 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
           layer: 3,
           depth: p.depth,
           draw: () => {
-            ctx.font = '600 14px -apple-system, "Segoe UI", sans-serif';
+            const { W, H } = getSize();
+            ctx.font = '700 13.5px -apple-system, "Segoe UI", sans-serif';
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             const w = ctx.measureText(it.text).width;
-            ctx.fillStyle = 'rgba(255,253,249,0.85)';
-            ctx.fillRect(p.sx - 3, p.sy - 9, w + 6, 18);
+            const h = 18;
+            let lx = Math.max(6, Math.min(W - w - 8, p.sx));
+            let ly = Math.max(12, Math.min(H - 12, p.sy));
+            const overlaps = (tx, ty) =>
+              placedLabels.some((b) => tx < b.x + b.w + 6 && tx + w + 6 > b.x && ty - h / 2 < b.y + h / 2 + 2 && ty + h / 2 + 2 > b.y - h / 2);
+            if (overlaps(lx, ly)) {
+              const offsets = [
+                [0, -20], [18, 0], [0, 20], [-22, 0],
+                [18, -20], [18, 20], [-22, -20], [-22, 20],
+                [36, 0], [0, -38], [0, 38], [-38, 0],
+              ];
+              for (const [ox, oy] of offsets) {
+                const nx = Math.max(6, Math.min(W - w - 8, p.sx + ox));
+                const ny = Math.max(12, Math.min(H - 12, p.sy + oy));
+                if (!overlaps(nx, ny)) {
+                  lx = nx;
+                  ly = ny;
+                  break;
+                }
+              }
+            }
+            placedLabels.push({ x: lx, y: ly, w, h });
+            if (Math.hypot(lx - p.sx, ly - p.sy) > 8) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(90, 83, 76, 0.45)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(p.sx, p.sy);
+              ctx.lineTo(lx + (lx < p.sx ? w : 0), ly);
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.fillStyle = 'rgba(255,253,249,0.9)';
+            ctx.fillRect(lx - 3, ly - 9, w + 6, h);
             ctx.fillStyle = it.color;
-            ctx.fillText(it.text, p.sx, p.sy);
+            ctx.fillText(it.text, lx, ly);
           },
         });
       } else if (it.kind === 'box') {
@@ -731,6 +765,63 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
     resetCamera: () => {
       camYaw = 38;
       camPitch = 24;
+    },
+    fitToContent: (padding = 1.35) => {
+      if (!items3d.length) return false;
+      let minX = Infinity, maxX = -Infinity;
+      let minY = Infinity, maxY = -Infinity;
+      let minZ = Infinity, maxZ = -Infinity;
+      const include = (x, y, z) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      };
+      for (const it of items3d) {
+        if (it.kind === 'box') {
+          include(it.x, it.y, it.z);
+          include(it.x + it.dx, it.y + it.dy, it.z + it.dz);
+        } else if (it.kind === 'cone' || it.kind === 'cylinder') {
+          const rr = Math.abs(it.r || 0);
+          include(it.x - rr, it.y - rr, it.z);
+          include(it.x + rr, it.y + rr, it.z + (it.h || 0));
+        } else if (it.kind === 'sphere') {
+          const rr = Math.abs(it.r || 0);
+          include(it.x - rr, it.y - rr, it.z - rr);
+          include(it.x + rr, it.y + rr, it.z + rr);
+        } else if (it.kind === 'pyramid') {
+          const hs = Math.abs(it.b || 0) / 2;
+          include(it.x - hs, it.y - hs, it.z);
+          include(it.x + hs, it.y + hs, it.z + (it.h || 0));
+        } else if (it.kind === 'torus') {
+          const ext = Math.abs(it.R || 0) + Math.abs(it.r || 0);
+          const rr = Math.abs(it.r || 0);
+          include(it.x - ext, it.y - ext, it.z - rr);
+          include(it.x + ext, it.y + ext, it.z + rr);
+        } else if (it.kind === 'line' || it.kind === 'arrow') {
+          include(it.x1, it.y1, it.z1);
+          include(it.x2, it.y2, it.z2);
+        } else if (it.kind === 'point' || it.kind === 'text') {
+          include(it.x, it.y, it.z);
+        }
+      }
+      if (!Number.isFinite(minX)) return false;
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const cz = (minZ + maxZ) / 2;
+      const halfSpan = Math.max(1, maxX - minX, maxY - minY, maxZ - minZ) * 0.5 * padding;
+      world3d = {
+        xmin: Math.floor((cx - halfSpan) * 10) / 10,
+        xmax: Math.ceil((cx + halfSpan) * 10) / 10,
+        ymin: Math.floor((cy - halfSpan) * 10) / 10,
+        ymax: Math.ceil((cy + halfSpan) * 10) / 10,
+        zmin: Math.floor((cz - halfSpan) * 10) / 10,
+        zmax: Math.ceil((cz + halfSpan) * 10) / 10,
+      };
+      return true;
     },
     render: render3D,
   };
