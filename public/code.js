@@ -185,6 +185,11 @@ const DESCRIPTIONS = {
   CYLINDER3D: '3D-Zylinder: CYLINDER3D x, y, z, r, h',
   SPHERE3D: '3D-Kugel: SPHERE3D x, y, z, r',
   PYRAMID3D: '3D-Pyramide: PYRAMID3D x, y, z, breite, hoehe',
+  TORUS3D: '3D-Torus (Donut): TORUS3D x, y, z, R, r',
+  ARROW3D: '3D-Pfeil: ARROW3D x1, y1, z1, x2, y2, z2',
+  CAMERA: '3D-Kamera einstellen: CAMERA yaw, pitch',
+  WHILE: 'Schleife solange Bedingung wahr ist (mit WEND)',
+  WEND: 'beendet WHILE-Schleife',
   BEEP: 'kurzer Ton',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
@@ -209,8 +214,6 @@ const DESCRIPTIONS = {
   EXP: 'e hoch x',
   LOG: 'natürlicher Logarithmus',
   FIX: 'Nachkommastellen abschneiden',
-  UBOUND: 'höchster Index eines Feldes, z. B. UBOUND(a)',
-  LBOUND: 'kleinster Index eines Feldes (0)',
   UBOUND: 'höchster Index eines Feldes, z. B. UBOUND(a)',
   LBOUND: 'kleinster Index eines Feldes (0)',
   AND: 'beides muss stimmen',
@@ -954,6 +957,10 @@ function formatBasicLine(raw) {
       }
       if (up === 'ENDIF') {
         out += 'END IF';
+      } else if (up === 'ENDSUB') {
+        out += 'END SUB';
+      } else if (up === 'ENDFUNCTION') {
+        out += 'END FUNCTION';
       } else if (CONTROL.has(up) || COMMANDS.has(up) || BUILTINS.has(up)) {
         out += up;
       } else {
@@ -966,6 +973,12 @@ function formatBasicLine(raw) {
     i++;
   }
   return out;
+}
+
+function replaceRangeUndoSafe(start, end, text) {
+  editor.setSelectionRange(start, end);
+  const ok = document.activeElement === editor && document.execCommand?.('insertText', false, text);
+  if (!ok) editor.setRangeText(text, start, end, 'end');
 }
 
 function formatEditorCurrentLine() {
@@ -981,9 +994,25 @@ function formatEditorCurrentLine() {
   if (formatted === line) return;
   const before = val.slice(lineStart, pos);
   const formattedBefore = formatBasicLine(before);
-  editor.value = val.slice(0, lineStart) + formatted + val.slice(lineEnd);
+  replaceRangeUndoSafe(lineStart, lineEnd, formatted);
   const nextPos = Math.min(lineStart + formatted.length, lineStart + formattedBefore.length);
   editor.setSelectionRange(nextPos, nextPos);
+}
+
+function insertIndentedNewline() {
+  const pos = editor.selectionStart;
+  const val = editor.value;
+  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+  const lineBefore = val.slice(lineStart, pos);
+  const indentMatch = lineBefore.match(/^[ \t]*/);
+  let indent = indentMatch ? indentMatch[0] : '';
+  const trimmed = lineBefore.trim();
+  const opensBlock =
+    /^(FOR|WHILE|SUB|FUNCTION|ELSE|ELSEIF)\b/i.test(trimmed) ||
+    (/^IF\b/i.test(trimmed) && /\bTHEN\s*$/i.test(trimmed));
+  if (opensBlock) indent += '  ';
+  replaceRangeUndoSafe(pos, editor.selectionEnd, '\n' + indent);
+  refreshEditor();
 }
 
 function formatEditorAll() {
@@ -992,10 +1021,10 @@ function formatEditorAll() {
   if (formatted === val) return;
   const pos = editor.selectionStart;
   const endPos = editor.selectionEnd;
-  const delta = formatted.slice(0, pos).length - val.slice(0, pos).length;
-  editor.value = formatted;
-  if (document.activeElement === editor) {
-    editor.setSelectionRange(Math.max(0, Math.min(formatted.length, pos + delta)), Math.max(0, Math.min(formatted.length, endPos + delta)));
+  const wasFocused = document.activeElement === editor;
+  replaceRangeUndoSafe(0, val.length, formatted);
+  if (wasFocused) {
+    editor.setSelectionRange(Math.min(formatted.length, pos), Math.min(formatted.length, endPos));
   }
   refreshEditor();
 }
@@ -1643,7 +1672,9 @@ editor.addEventListener('keydown', (e) => {
     }
     if (e.key === 'Enter') {
       // Enter always starts a new line – never accepts a suggestion.
+      e.preventDefault();
       formatEditorCurrentLine();
+      insertIndentedNewline();
       hideSuggestions();
       return;
     }
@@ -1667,7 +1698,10 @@ editor.addEventListener('keydown', (e) => {
   }
 
   if (e.key === 'Enter') {
+    e.preventDefault();
     formatEditorCurrentLine();
+    insertIndentedNewline();
+    return;
   }
   if (e.key === 'Tab') {
     e.preventDefault();
