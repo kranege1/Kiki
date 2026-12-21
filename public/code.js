@@ -1066,6 +1066,7 @@ function updateGutter() {
 
 function syncScroll() {
   highlight.scrollTop = editor.scrollTop;
+  highlight.scrollLeft = editor.scrollLeft;
   gutter.scrollTop = editor.scrollTop;
   debuggerCtl?.renderDebugLayer();
 }
