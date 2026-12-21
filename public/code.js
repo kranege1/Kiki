@@ -6,7 +6,7 @@ import { setupLibrary } from '/code-library.js';
 import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
-import { detectPlottedFunction, formatCoordValue } from '/code-plot.js';
+import { detectPlottedFunctions, formatCoordValue } from '/code-plot.js';
 
 const BASE_W = 640;
 const BASE_H = 440;
@@ -425,7 +425,7 @@ function setupCanvas() {
 let viewZoom = 1;
 let viewZoomX = 1;
 let viewZoomY = 1;
-let activePlot = null;
+let activePlots = [];
 let hoverX = null;
 let mouseState = { x: 0, y: 0, btn: 0 };
 let strokeScale = 1;
@@ -444,7 +444,7 @@ const renderer3D = createRenderer3D({
 function updateLegendOverlay(legendTexts) {
   const el = document.getElementById('canvasLegend');
   if (!el) return;
-  const hasHoverVal = activePlot && hoverX !== null && Number.isFinite(hoverX);
+  const hasHoverVal = activePlots.length > 0 && hoverX !== null && Number.isFinite(hoverX);
   if (!legendTexts.length && !hasHoverVal) {
     el.hidden = true;
     el.innerHTML = '';
@@ -458,14 +458,17 @@ function updateLegendOverlay(legendTexts) {
     el.append(row);
   }
   if (hasHoverVal) {
-    const yVal = activePlot.evalFn(hoverX);
-    const valRow = document.createElement('div');
-    valRow.style.color = activePlot.color || '#2e74c7';
-    valRow.style.fontWeight = '700';
-    valRow.style.marginTop = legendTexts.length ? '3px' : '0';
-    valRow.style.fontVariantNumeric = 'tabular-nums';
-    valRow.textContent = `f(${formatCoordValue(hoverX)}) = ${formatCoordValue(yVal)}`;
-    el.append(valRow);
+    activePlots.forEach((plot, idx) => {
+      const yVal = plot.evalFn(hoverX);
+      const valRow = document.createElement('div');
+      valRow.style.color = plot.color || '#2e74c7';
+      valRow.style.fontWeight = '700';
+      valRow.style.marginTop = idx === 0 && legendTexts.length ? '3px' : '1px';
+      valRow.style.fontVariantNumeric = 'tabular-nums';
+      const label = activePlots.length > 1 ? plot.yVar : 'f';
+      valRow.textContent = `${label}(${formatCoordValue(hoverX)}) = ${formatCoordValue(yVal)}`;
+      el.append(valRow);
+    });
   }
   el.hidden = false;
 }
@@ -509,40 +512,42 @@ function render() {
   }
 
   ctx.lineCap = 'round';
-  // Live-resample detected function from left edge to right edge on every zoom/pan
-  if (activePlot && vw.showAxes) {
+  // Live-resample detected functions from left edge to right edge on every zoom/pan
+  if (activePlots.length > 0 && vw.showAxes) {
     const steps = Math.max(240, Math.min(720, Math.round(W)));
     const dx = (vw.xmax - vw.xmin) / steps;
     const maxJump = (vw.ymax - vw.ymin) * 1.5;
-    ctx.save();
-    ctx.strokeStyle = activePlot.color || '#2e74c7';
-    ctx.lineWidth = Math.max(1.2, 2.5 * strokeScale);
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    let started = false;
-    let prevY = 0;
-    for (let i = 0; i <= steps; i += 1) {
-      const x = vw.xmin + i * dx;
-      const y = activePlot.evalFn(x);
-      if (!Number.isFinite(y) || Math.abs(y) > 1e6) {
-        started = false;
-        continue;
+    for (const plot of activePlots) {
+      ctx.save();
+      ctx.strokeStyle = plot.color || '#2e74c7';
+      ctx.lineWidth = Math.max(1.2, 2.5 * strokeScale);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      let started = false;
+      let prevY = 0;
+      for (let i = 0; i <= steps; i += 1) {
+        const x = vw.xmin + i * dx;
+        const y = plot.evalFn(x);
+        if (!Number.isFinite(y) || Math.abs(y) > 1e6) {
+          started = false;
+          continue;
+        }
+        if (started && Math.abs(y - prevY) > maxJump) {
+          started = false;
+        }
+        const cx = toCanvasX(x, vw);
+        const cy = toCanvasY(y, vw);
+        if (!started) {
+          ctx.moveTo(cx, cy);
+          started = true;
+        } else {
+          ctx.lineTo(cx, cy);
+        }
+        prevY = y;
       }
-      if (started && Math.abs(y - prevY) > maxJump) {
-        started = false;
-      }
-      const cx = toCanvasX(x, vw);
-      const cy = toCanvasY(y, vw);
-      if (!started) {
-        ctx.moveTo(cx, cy);
-        started = true;
-      } else {
-        ctx.lineTo(cx, cy);
-      }
-      prevY = y;
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.stroke();
-    ctx.restore();
   }
   for (const s of segments) {
     const cx1 = toCanvasX(s.x1, vw);
@@ -681,23 +686,24 @@ function render() {
 
   updateLegendOverlay(legendTexts);
 
-  // Live hover marker dot & dashed guide on plotted function
-  if (activePlot && vw.showAxes && hoverX !== null && Number.isFinite(hoverX)) {
-    const hy = activePlot.evalFn(hoverX);
-    if (Number.isFinite(hy)) {
-      const hxPx = toCanvasX(hoverX, vw);
+  // Live hover marker dots & dashed guide on plotted functions
+  if (activePlots.length > 0 && vw.showAxes && hoverX !== null && Number.isFinite(hoverX)) {
+    const hxPx = toCanvasX(hoverX, vw);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(46, 116, 199, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(hxPx, 0);
+    ctx.lineTo(hxPx, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const plot of activePlots) {
+      const hy = plot.evalFn(hoverX);
+      if (!Number.isFinite(hy)) continue;
       const hyPx = toCanvasY(hy, vw);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(46, 116, 199, 0.35)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(hxPx, 0);
-      ctx.lineTo(hxPx, H);
-      ctx.stroke();
-      ctx.setLineDash([]);
       if (hyPx >= -8 && hyPx <= H + 8) {
-        ctx.fillStyle = activePlot.color || '#2e74c7';
+        ctx.fillStyle = plot.color || '#2e74c7';
         ctx.beginPath();
         ctx.arc(hxPx, hyPx, 5, 0, Math.PI * 2);
         ctx.fill();
@@ -705,8 +711,8 @@ function render() {
         ctx.lineWidth = 1.8;
         ctx.stroke();
       }
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   if (turtle.visible) {
@@ -733,7 +739,7 @@ function resetScene() {
   circles = [];
   shapes = [];
   texts = [];
-  activePlot = null;
+  activePlots = [];
   hoverX = null;
   render();
 }
@@ -1593,7 +1599,7 @@ async function runProgram() {
   hideSuggestions();
   formatEditorAll();
   runValidation();
-  activePlot = detectPlottedFunction(editor.value, COLORS);
+  activePlots = detectPlottedFunctions(editor.value, COLORS, 3);
   hoverX = null;
   if (errorLines.size) {
     setStatus('Bitte zuerst die Fehler beheben.', true);
@@ -2065,7 +2071,7 @@ if (canvasCoords) {
     mouseState = { ...mouseState, x: pt.x, y: pt.y };
     canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
     canvasCoords.hidden = false;
-    if (activePlot) {
+    if (activePlots.length > 0) {
       hoverX = pt.x;
       render();
     }

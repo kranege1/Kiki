@@ -162,8 +162,6 @@ function usagePayload(db, child) {
     minutesLeft: Math.max(0, limit - u.minutes),
     bonusAvailable: !(Number(u.bonusMinutes) > 0),
     messages: u.messages,
-    messagesLimit: child.dailyMessageLimit,
-    messagesLeft: Math.max(0, child.dailyMessageLimit - u.messages),
   };
 }
 
@@ -1448,7 +1446,6 @@ async function handle(req) {
           ageBand: '8-10',
           readingLevel: 'normal',
           dailyMinutes: 45,
-          dailyMessageLimit: 80,
           ttsEnabled: true,
           active: true,
           createdAt: new Date().toISOString(),
@@ -1903,7 +1900,6 @@ async function handle(req) {
       ageBand: String(body.ageBand || '8-10').slice(0, 10),
       readingLevel: body.readingLevel === 'early' ? 'early' : 'normal',
       dailyMinutes: clampInt(body.dailyMinutes, 5, 240, 45),
-      dailyMessageLimit: clampInt(body.dailyMessageLimit, 5, 500, 80),
       ttsEnabled: body.ttsEnabled !== false,
       password: String(body.password || '').slice(0, 40),
       active: true,
@@ -1927,7 +1923,6 @@ async function handle(req) {
       if (typeof body.ageBand === 'string') c.ageBand = body.ageBand.slice(0, 10);
       if (body.readingLevel === 'early' || body.readingLevel === 'normal') c.readingLevel = body.readingLevel;
       if (body.dailyMinutes !== undefined) c.dailyMinutes = clampInt(body.dailyMinutes, 5, 240, c.dailyMinutes);
-      if (body.dailyMessageLimit !== undefined) c.dailyMessageLimit = clampInt(body.dailyMessageLimit, 5, 500, c.dailyMessageLimit);
       if (typeof body.ttsEnabled === 'boolean') c.ttsEnabled = body.ttsEnabled;
       if (typeof body.password === 'string') c.password = body.password.slice(0, 40);
       if (typeof body.active === 'boolean') c.active = body.active;

@@ -294,6 +294,94 @@ export function latexToList(raw) {
         nodes.push(opNode(`\\${cmd}`, cmd));
         continue;
       }
+      if (cmd === 'log') {
+        skipSpaces();
+        let baseRaw = '10';
+        if (s[i] === '_') {
+          i += 1;
+          skipSpaces();
+          if (s[i] === '{') {
+            const b = readBracedGroup(s, i);
+            if (b) {
+              baseRaw = b.content;
+              i = b.end;
+            }
+          } else if (i < s.length) {
+            baseRaw = s[i];
+            i += 1;
+          }
+          skipSpaces();
+        }
+        const paren = readBracketGroup(s, i, '(', ')');
+        if (paren) {
+          i = paren.end;
+          nodes.push({ type: 'log', base: latexToList(baseRaw), body: latexToList(paren.content) });
+          continue;
+        }
+        nodes.push(opNode('\\log', 'log'));
+        continue;
+      }
+      if (cmd === 'sum' || cmd === 'prod' || cmd === 'int') {
+        skipSpaces();
+        let loRaw = '';
+        let hiRaw = '';
+        if (s[i] === '_') {
+          i += 1;
+          skipSpaces();
+          if (s[i] === '{') {
+            const lo = readBracedGroup(s, i);
+            if (lo) {
+              loRaw = lo.content;
+              i = lo.end;
+            }
+          } else if (i < s.length) {
+            loRaw = s[i];
+            i += 1;
+          }
+          skipSpaces();
+        }
+        if (s[i] === '^') {
+          i += 1;
+          skipSpaces();
+          if (s[i] === '{') {
+            const hi = readBracedGroup(s, i);
+            if (hi) {
+              hiRaw = hi.content;
+              i = hi.end;
+            }
+          } else if (i < s.length) {
+            hiRaw = s[i];
+            i += 1;
+          }
+          skipSpaces();
+        }
+        // Read remaining expression until next top-level separator or end
+        let rest = s.slice(i);
+        if (cmd === 'int') rest = rest.replace(/\\,?\s*d[a-zA-Z]\s*$/, '').trim();
+        i = s.length;
+        nodes.push({ type: cmd, lo: latexToList(loRaw), hi: latexToList(hiRaw), body: latexToList(rest) });
+        continue;
+      }
+      if (cmd === 'lim') {
+        skipSpaces();
+        let toRaw = 'x\\to\\infty';
+        if (s[i] === '_') {
+          i += 1;
+          skipSpaces();
+          if (s[i] === '{') {
+            const t = readBracedGroup(s, i);
+            if (t) {
+              toRaw = t.content;
+              i = t.end;
+            }
+          }
+          skipSpaces();
+        }
+        const rest = s.slice(i);
+        i = s.length;
+        nodes.push({ type: 'lim', to: latexToList(toRaw), body: latexToList(rest) });
+        continue;
+      }
       const OP_LABELS = {
         cdot: '·',
         times: '×',

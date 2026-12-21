@@ -168,15 +168,16 @@ export function compileMathExpr(expr, varName = 'x', angleMode = 'DEG') {
 }
 
 /**
- * Detects a plotted function `y = expr(x)` inside a `FOR x = ... TO ...` loop.
+ * Detects up to 3 plotted functions `y = expr(x)` inside `FOR x = ... TO ...` loops.
  */
-export function detectPlottedFunction(source, colors = {}) {
+export function detectPlottedFunctions(source, colors = {}, maxCount = 3) {
   const lines = String(source || '').split('\n');
   let angleMode = 'DEG';
   let currentColor = '#2e74c7';
   let loopVar = null;
-  let candidate = null;
+  let candidates = [];
   let hasDraw = false;
+  const results = [];
 
   for (const raw of lines) {
     const noComment = raw.replace(/'.*$/, '').trim();
@@ -201,29 +202,33 @@ export function detectPlottedFunction(source, colors = {}) {
     const forMatch = noComment.match(/^FOR\s+([A-Za-z_]\w*)\s*=/i);
     if (forMatch && !loopVar) {
       loopVar = forMatch[1];
-      candidate = null;
+      candidates = [];
       hasDraw = false;
       continue;
     }
 
     if (loopVar) {
       if (/^NEXT\b/i.test(noComment)) {
-        if (candidate && hasDraw) {
-          const evalFn = compileMathExpr(candidate.expr, loopVar, angleMode);
-          if (evalFn) {
-            return {
-              varName: loopVar,
-              yVar: candidate.yVar,
-              expr: candidate.expr,
-              angleMode,
-              color: candidate.color,
-              evalFn,
-            };
+        if (candidates.length && hasDraw) {
+          for (const c of candidates) {
+            if (results.length >= maxCount) break;
+            const evalFn = compileMathExpr(c.expr, loopVar, angleMode);
+            if (evalFn) {
+              results.push({
+                varName: loopVar,
+                yVar: c.yVar,
+                expr: c.expr,
+                angleMode,
+                color: c.color,
+                evalFn,
+              });
+            }
           }
         }
         loopVar = null;
-        candidate = null;
+        candidates = [];
         hasDraw = false;
+        if (results.length >= maxCount) break;
         continue;
       }
 
@@ -232,17 +237,24 @@ export function detectPlottedFunction(source, colors = {}) {
       }
 
       const assignMatch = noComment.match(/^(?:LET\s+)?([A-Za-z_]\w*)\s*=\s*(.+)$/i);
-      if (assignMatch && assignMatch[1] !== loopVar && !candidate) {
+      if (assignMatch && assignMatch[1] !== loopVar) {
         const yVar = assignMatch[1];
         const expr = assignMatch[2].trim();
-        if (new RegExp(`\\b${loopVar}\\b`).test(expr)) {
-          candidate = { yVar, expr, color: currentColor };
+        if (new RegExp(`\\b${loopVar}\\b`).test(expr) && !candidates.some((c) => c.yVar === yVar)) {
+          candidates.push({ yVar, expr, color: currentColor });
         }
       }
     }
   }
 
-  return null;
+  return results;
+}
+
+/**
+ * Backwards-compatible helper returning the first detected plotted function.
+ */
+export function detectPlottedFunction(source, colors = {}) {
+  return detectPlottedFunctions(source, colors, 1)[0] || null;
 }
 
 export function formatCoordValue(v) {

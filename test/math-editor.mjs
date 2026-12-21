@@ -7,6 +7,7 @@ import {
   insertNodeAtCursor,
   deleteNodeAt,
   listToLatex,
+  latexToList,
 } from '../public/math-editor-core.js';
 import { renderMarkdown } from '../public/markdown.js';
 
@@ -75,6 +76,13 @@ check(rendered.includes('class="math-block"') && rendered.includes('class="math-
 const sin1 = createTemplateNode('sin');
 sin1.node.body[0].value = 'x';
 check(listToLatex([sin1.node]) === '\\sin(x)', 'sin(x) template serialized');
+
+// 4.6. latexToList roundtrips (frac, pow, sqrt, log, sum, int, lim)
+check(listToLatex(latexToList('\\frac{x^2}{a^2} + \\frac{y^2}{b^3} = 1')) === '\\frac{x^{2}}{a^{2}} + \\frac{y^{2}}{b^{3}} = 1', 'latexToList frac/pow roundtrip');
+check(listToLatex(latexToList('\\log_{2}(8)')) === '\\log_{2}(8)', 'latexToList log roundtrip');
+check(listToLatex(latexToList('\\sum_{i=1}^{n} i^2')) === '\\sum_{i = 1}^{n} i^{2}', 'latexToList sum roundtrip');
+check(listToLatex(latexToList('\\int_{0}^{1} x^2\\,dx')) === '\\int_{0}^{1} x^{2}\\,dx', 'latexToList int roundtrip');
+check(listToLatex(latexToList('\\lim_{x\\to 0} \\sin(x)')) === '\\lim_{x \\to 0} \\sin(x)', 'latexToList lim roundtrip');
 const delNested = deleteNodeAt(root, { list: frac1.node.den, index: 2 }, cursor);
 check(frac1.node.den.length === 2 && !delNested.selected, 'selected nested fraction deleted');
 

@@ -111,8 +111,8 @@ try {
   const usage = await (await req(`/api/usage?childId=${child.id}`)).json();
   check(
     'usage endpoint reports remaining budget',
-    usage.messages === 1 && usage.messagesLeft === usage.messagesLimit - 1 && usage.minutesLeft === usage.minutesLimit,
-    `${usage.messagesLeft} Fragen / ${usage.minutesLeft} Min`
+    usage.messages === 1 && usage.minutesLeft === usage.minutesLimit,
+    `${usage.messages} gesendet / ${usage.minutesLeft} Min übrig`
   );
 
   const beat1 = await (await req('/api/heartbeat', { method: 'POST', body: JSON.stringify({ childId: child.id }) })).json();

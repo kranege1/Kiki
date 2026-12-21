@@ -31,4 +31,21 @@ assert.equal(Math.round(degFn(90) * 1000), 1000);
 const powFn = compileMathExpr('2^3', 'x', 'DEG');
 assert.equal(powFn(0), 8);
 
-console.log('plot: 10 assertions passed');
+// Multi-function plot detection check
+import { detectPlottedFunctions } from '../public/code-plot.js';
+const multiSrc = `
+DRAWAXIS -5, 5, -5, 5
+FOR x = -5 TO 5 STEP 0.1
+  COLOR "rot"
+  y1 = SIN(x)
+  COLOR "blau"
+  y2 = COS(x)
+  SETXY x, y1
+NEXT x
+`;
+const plots = detectPlottedFunctions(multiSrc, { rot: '#d33', blau: '#27c' }, 3);
+assert.equal(plots.length, 2);
+assert.equal(plots[0].yVar, 'y1');
+assert.equal(plots[1].yVar, 'y2');
+
+console.log('plot: 13 assertions passed');
