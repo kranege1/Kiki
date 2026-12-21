@@ -433,7 +433,14 @@ function renderGroups() {
     const head = el('div', 'fc-group-head');
     const title = el('div', 'fc-group-title');
     title.append(el('span', 'fc-group-emoji', g.emoji || (g.kind === 'quiz' ? '🧠' : '📚')), el('span', '', g.name));
-    head.append(title);
+    const btnEdit = el('button', 'fc-btn small ghost', '✏️');
+    btnEdit.title = 'Gruppe umbenennen / bearbeiten';
+    btnEdit.setAttribute('aria-label', 'Gruppe umbenennen oder bearbeiten');
+    btnEdit.onclick = (e) => {
+      e.stopPropagation();
+      openGroupModal(g);
+    };
+    head.append(title, btnEdit);
 
     const badges = el('div', 'fc-badges');
     const langMeta = getVocabLang(g.lang);
