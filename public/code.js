@@ -6,6 +6,7 @@ import { setupLibrary } from '/code-library.js';
 import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
+import { detectPlottedFunction, formatCoordValue } from '/code-plot.js';
 
 const BASE_W = 640;
 const BASE_H = 440;
@@ -250,10 +251,10 @@ function getViewWorld() {
   const cy = (world.ymin + world.ymax) / 2 + viewPanY;
   const rawW = Math.max(1e-6, (world.xmax - world.xmin) / viewZoom);
   const rawH = Math.max(1e-6, (world.ymax - world.ymin) / viewZoom);
-  // Keep 1:1 equal scaling on X and Y so angles, circles and triangles are never distorted
+  // Keep 1:1 equal scaling on X and Y unless the user scales X or Y separately
   const pxPerUnit = Math.min(W / rawW, H / rawH);
-  const halfW = W / (2 * pxPerUnit);
-  const halfH = H / (2 * pxPerUnit);
+  const halfW = W / (2 * pxPerUnit * viewZoomX);
+  const halfH = H / (2 * pxPerUnit * viewZoomY);
   return {
     xmin: cx - halfW,
     xmax: cx + halfW,
@@ -419,6 +420,10 @@ function setupCanvas() {
 }
 
 let viewZoom = 1;
+let viewZoomX = 1;
+let viewZoomY = 1;
+let activePlot = null;
+let hoverX = null;
 let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
@@ -435,7 +440,8 @@ const renderer3D = createRenderer3D({
 function updateLegendOverlay(legendTexts) {
   const el = document.getElementById('canvasLegend');
   if (!el) return;
-  if (!legendTexts.length) {
+  const hasHoverVal = activePlot && hoverX !== null && Number.isFinite(hoverX);
+  if (!legendTexts.length && !hasHoverVal) {
     el.hidden = true;
     el.innerHTML = '';
     return;
@@ -446,6 +452,16 @@ function updateLegendOverlay(legendTexts) {
     row.style.color = t.color || '#2c2a28';
     row.textContent = t.text;
     el.append(row);
+  }
+  if (hasHoverVal) {
+    const yVal = activePlot.evalFn(hoverX);
+    const valRow = document.createElement('div');
+    valRow.style.color = activePlot.color || '#2e74c7';
+    valRow.style.fontWeight = '700';
+    valRow.style.marginTop = legendTexts.length ? '3px' : '0';
+    valRow.style.fontVariantNumeric = 'tabular-nums';
+    valRow.textContent = `f(${formatCoordValue(hoverX)}) = ${formatCoordValue(yVal)}`;
+    el.append(valRow);
   }
   el.hidden = false;
 }
@@ -489,6 +505,41 @@ function render() {
   }
 
   ctx.lineCap = 'round';
+  // Live-resample detected function from left edge to right edge on every zoom/pan
+  if (activePlot && vw.showAxes) {
+    const steps = Math.max(240, Math.min(720, Math.round(W)));
+    const dx = (vw.xmax - vw.xmin) / steps;
+    const maxJump = (vw.ymax - vw.ymin) * 1.5;
+    ctx.save();
+    ctx.strokeStyle = activePlot.color || '#2e74c7';
+    ctx.lineWidth = Math.max(1.2, 2.5 * strokeScale);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    let started = false;
+    let prevY = 0;
+    for (let i = 0; i <= steps; i += 1) {
+      const x = vw.xmin + i * dx;
+      const y = activePlot.evalFn(x);
+      if (!Number.isFinite(y) || Math.abs(y) > 1e6) {
+        started = false;
+        continue;
+      }
+      if (started && Math.abs(y - prevY) > maxJump) {
+        started = false;
+      }
+      const cx = toCanvasX(x, vw);
+      const cy = toCanvasY(y, vw);
+      if (!started) {
+        ctx.moveTo(cx, cy);
+        started = true;
+      } else {
+        ctx.lineTo(cx, cy);
+      }
+      prevY = y;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   for (const s of segments) {
     const cx1 = toCanvasX(s.x1, vw);
     const cy1 = toCanvasY(s.y1, vw);
@@ -626,6 +677,34 @@ function render() {
 
   updateLegendOverlay(legendTexts);
 
+  // Live hover marker dot & dashed guide on plotted function
+  if (activePlot && vw.showAxes && hoverX !== null && Number.isFinite(hoverX)) {
+    const hy = activePlot.evalFn(hoverX);
+    if (Number.isFinite(hy)) {
+      const hxPx = toCanvasX(hoverX, vw);
+      const hyPx = toCanvasY(hy, vw);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(46, 116, 199, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(hxPx, 0);
+      ctx.lineTo(hxPx, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (hyPx >= -8 && hyPx <= H + 8) {
+        ctx.fillStyle = activePlot.color || '#2e74c7';
+        ctx.beginPath();
+        ctx.arc(hxPx, hyPx, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   if (turtle.visible) {
     ctx.save();
     ctx.translate(toCanvasX(turtle.wx, vw), toCanvasY(turtle.wy, vw));
@@ -650,6 +729,8 @@ function resetScene() {
   circles = [];
   shapes = [];
   texts = [];
+  activePlot = null;
+  hoverX = null;
   render();
 }
 
@@ -1505,6 +1586,8 @@ async function runProgram() {
   hideSuggestions();
   formatEditorAll();
   runValidation();
+  activePlot = detectPlottedFunction(editor.value, COLORS);
+  hoverX = null;
   if (errorLines.size) {
     setStatus('Bitte zuerst die Fehler beheben.', true);
     return;
@@ -1784,9 +1867,23 @@ if (canvasStrokeScale) {
 }
 
 function updateZoomUI() {
-  if (canvasZoomReset) canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
+  if (canvasZoomReset) {
+    if (Math.abs(viewZoomX - 1) > 0.01 || Math.abs(viewZoomY - 1) > 0.01) {
+      canvasZoomReset.textContent = `${Math.round(viewZoom * viewZoomX * 100)}×${Math.round(viewZoom * viewZoomY * 100)}%`;
+    } else {
+      canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
+    }
+  }
   if (canvasZoomOut) canvasZoomOut.disabled = viewZoom <= ZOOM_STEPS[0];
   if (canvasZoomIn) canvasZoomIn.disabled = viewZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+}
+
+function stepAxisZoom(axis, dir) {
+  const factor = dir > 0 ? 1.25 : 0.8;
+  if (axis === 'x') viewZoomX = Math.max(0.1, Math.min(10, viewZoomX * factor));
+  else if (axis === 'y') viewZoomY = Math.max(0.1, Math.min(10, viewZoomY * factor));
+  updateZoomUI();
+  render();
 }
 
 function stepZoom(dir) {
@@ -1798,11 +1895,22 @@ function stepZoom(dir) {
   render();
 }
 
+const canvasZoomXOut = document.getElementById('canvasZoomXOut');
+const canvasZoomXIn = document.getElementById('canvasZoomXIn');
+const canvasZoomYOut = document.getElementById('canvasZoomYOut');
+const canvasZoomYIn = document.getElementById('canvasZoomYIn');
+if (canvasZoomXOut) canvasZoomXOut.addEventListener('click', () => stepAxisZoom('x', -1));
+if (canvasZoomXIn) canvasZoomXIn.addEventListener('click', () => stepAxisZoom('x', 1));
+if (canvasZoomYOut) canvasZoomYOut.addEventListener('click', () => stepAxisZoom('y', -1));
+if (canvasZoomYIn) canvasZoomYIn.addEventListener('click', () => stepAxisZoom('y', 1));
+
 if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
   canvasZoomOut.addEventListener('click', () => stepZoom(-1));
   canvasZoomIn.addEventListener('click', () => stepZoom(1));
   canvasZoomReset.addEventListener('click', () => {
     viewZoom = 1;
+    viewZoomX = 1;
+    viewZoomY = 1;
     viewPanX = 0;
     viewPanY = 0;
     renderer3D.resetCamera();
@@ -1812,14 +1920,16 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
   updateZoomUI();
 }
 
-// Shift + scrollwheel (or trackpad pinch via ctrlKey) to zoom on the canvas
+// Scrollwheel zoom: Shift = both axes, Alt = X-axis only, Ctrl/Meta = Y-axis only
 canvas.addEventListener(
   'wheel',
   (e) => {
-    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) return;
+    if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
-    stepZoom(dir);
+    if (e.altKey) stepAxisZoom('x', dir);
+    else if (e.ctrlKey || e.metaKey) stepAxisZoom('y', dir);
+    else stepZoom(dir);
   },
   { passive: false }
 );
@@ -1934,14 +2044,26 @@ if (canvasCoords) {
     const pt = clientToWorld(e.clientX, e.clientY);
     if (!pt) {
       canvasCoords.hidden = true;
+      if (hoverX !== null) {
+        hoverX = null;
+        render();
+      }
       return;
     }
     const fmt = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
     canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
     canvasCoords.hidden = false;
+    if (activePlot) {
+      hoverX = pt.x;
+      render();
+    }
   });
   canvas.addEventListener('pointerleave', () => {
     canvasCoords.hidden = true;
+    if (hoverX !== null) {
+      hoverX = null;
+      render();
+    }
   });
 }
 
