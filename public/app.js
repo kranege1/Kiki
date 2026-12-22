@@ -12,7 +12,6 @@ import {
   latexToList,
 } from '/math-editor-core.js';
 import { loadNerdamer, latexToExpr, runCas, buildCasPrompt } from '/cas-helper.js';
-import { detectTopicShift } from '/topic-shift.js';
 import { openQuizFromText } from '/quiz-modal.js';
 import { openCardsImportModal } from '/cards-import-modal.js';
 import { downloadPdfFromMarkdown } from '/pdf-export.js';
@@ -224,23 +223,7 @@ function setHint(text, warn = false) {
 }
 
 /* ------------------------------- sending ------------------------------ */
-function showTopicSuggest(message, displayText) {
-  const box = $('#topicSuggest');
-  if (!box) return false;
-  box.hidden = false;
-  $('#topicNewChatBtn').onclick = () => {
-    box.hidden = true;
-    newChat();
-    send(message, displayText, { skipTopicCheck: true });
-  };
-  $('#topicStayBtn').onclick = () => {
-    box.hidden = true;
-    send(message, displayText, { skipTopicCheck: true });
-  };
-  return true;
-}
-
-async function send(text, displayText, { skipTopicCheck = false } = {}) {
+async function send(text, displayText) {
   if (state.busy) return;
   const message = String(text ?? $('#input').value).trim();
   if (!message && state.images.length === 0) return;
@@ -248,12 +231,6 @@ async function send(text, displayText, { skipTopicCheck = false } = {}) {
     openProfiles();
     return;
   }
-  if (!skipTopicCheck && state.conversationId && state.images.length === 0 && detectTopicShift(state.userHistory, message)) {
-    showTopicSuggest(message, displayText);
-    return;
-  }
-  const suggestBox = $('#topicSuggest');
-  if (suggestBox) suggestBox.hidden = true;
   if (state.killSwitch) {
     setHint('Der Assistent macht gerade Pause. Frag bitte deine Eltern.', true);
     return;
@@ -1137,8 +1114,6 @@ function newChat() {
   state.conversationId = null;
   state.userHistory = [];
   if (state.child) saveActiveConv(state.child.id, '__new__');
-  const suggestBox = $('#topicSuggest');
-  if (suggestBox) suggestBox.hidden = true;
   clearMessages();
   $('#emptyState').hidden = false;
   closeSheets();
@@ -1273,6 +1248,17 @@ function bind() {
   $('#chatsBtn').onclick = openChats;
   $('#profileBtn').onclick = () => (state.children.length > 1 ? openProfiles() : openChats());
   $('#newChatBtn').onclick = newChat;
+  if ($('#sendNewChatBtn')) {
+    $('#sendNewChatBtn').onclick = () => {
+      if (state.busy) return;
+      const draft = $('#input').value.trim();
+      const hasImages = state.images.length > 0;
+      newChat();
+      if (draft || hasImages) {
+        send();
+      }
+    };
+  }
   $('#profileSheet').addEventListener('click', (e) => {
     if (e.target.id === 'profileSheet') closeSheets();
   });

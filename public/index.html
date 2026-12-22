@@ -157,19 +157,19 @@
       </div>
       <div class="math-cas-result math-block" id="mathCasResult" hidden></div>
     </div>
-    <div class="topic-suggest" id="topicSuggest" hidden>
-      <span>💡 Das klingt nach einem neuen Thema! Neuen Chat starten?</span>
-      <div class="topic-suggest-actions">
-        <button type="button" class="btn small" id="topicNewChatBtn">✨ Neuen Chat starten</button>
-        <button type="button" class="btn small ghost" id="topicStayBtn">Hier bleiben</button>
-      </div>
-    </div>
     <form class="composer" id="composer">
       <button type="button" class="round" id="cameraBtn" title="Foto schicken" aria-label="Foto schicken">＋</button>
       <button type="button" class="round ghost" id="mathBtn" title="Formel-Editor" aria-label="Formel-Editor">½</button>
       <textarea id="input" rows="1" placeholder="Schreib oder frag mich…" autocomplete="off"></textarea>
       <button type="button" class="round ghost" id="micBtn" title="Sprechen" aria-label="Sprechen">🎤</button>
-      <button type="submit" class="send" id="sendBtn" title="Senden" aria-label="Senden">➜</button>
+      <div class="send-stack">
+        <button type="button" class="send-new-btn" id="sendNewChatBtn" title="Neuen Chat starten (und Text direkt dorthin senden)" aria-label="Neuen Chat starten">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+        <button type="submit" class="send" id="sendBtn" title="Senden" aria-label="Senden">➜</button>
+      </div>
     </form>
     <div class="hint" id="hint"></div>
   </div>
