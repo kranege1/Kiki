@@ -65,6 +65,8 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   BGCOLOR "schwarz" (Hintergrundfarbe der Zeichenfläche)
   ARROW x1, y1, x2, y2 (Pfeil zeichnen)
   PAUSE 50      (kurz warten in Millisekunden, für Animationen)
+  Maus (ohne Klammern): MOUSEX | MOUSEY | MOUSEBTN (1 wenn gedrückt, sonst 0)
+  Unterprogramme: SUB Name ... END SUB und CALL Name (KEIN GOSUB!)
   3D-Grafik (mit Maus drehbar): DRAWAXIS3D [bereich] | LINE3D x1,y1,z1,x2,y2,z2 | ARROW3D x1,y1,z1,x2,y2,z2 | POINT3D x,y,z | TEXT3D "t",x,y,z | BOX3D x,y,z,dx,dy,dz | CONE3D x,y,z,r,h | CYLINDER3D x,y,z,r,h | SPHERE3D x,y,z,r | PYRAMID3D x,y,z,b,h | TORUS3D x,y,z,R,r | CAMERA yaw,pitch
   BEEP          (kurzer Ton)
   COLOR "rot"   (Farben: rot, orange, gelb, gruen, blau, lila, braun, schwarz, weiss)
@@ -73,7 +75,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   CIRCLE x, y, r (Kreis an der Position x, y)
 - Eingabe: INPUT "Frage"; name   (öffnet einen Eingabedialog; sparsam einsetzen)
 - Befehle dürfen auch mit Klammern geschrieben werden: FD(50), COLOR("rot"), CIRCLE(0, 0, 50).
-- Verboten: erfundene Befehle, RND ohne Klammern.`;
+- VERBOTEN (gibt es in diesem Dialekt NICHT): SCREEN, GOSUB, Sprung-Labels (wie MAIN_LOOP:), MOUSE x, y, btn, DO/LOOP, SLEEP, INKEY$, RND ohne Klammern.`;
 
 export function buildEditPrompt(code, instruction, { fresh = false } = {}) {
   const parts = [

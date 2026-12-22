@@ -810,6 +810,20 @@ export function validateBasic(source) {
     const rest = unwrapArgs(tokens.slice(1));
     const commaCount = commas(rest);
 
+    if (word === 'SCREEN') {
+      add(index, 'SCREEN gibt es hier nicht – die Zeichenfläche ist immer aktiv (nutze optional DRAWAXIS xmin, xmax, ymin, ymax).');
+    } else if (word === 'GOSUB') {
+      add(index, 'GOSUB gibt es hier nicht – nutze SUB Name … END SUB und CALL Name.');
+    } else if (word === 'MOUSE') {
+      add(index, 'MOUSE gibt es hier nicht – nutze MOUSEX, MOUSEY und MOUSEBTN (ohne Klammern).');
+    } else if (word === 'SLEEP') {
+      add(index, 'SLEEP gibt es hier nicht – nutze PAUSE ms (z. B. PAUSE 50).');
+    } else if (word === 'DO' || word === 'LOOP') {
+      add(index, `${word} gibt es hier nicht – nutze WHILE … WEND oder FOR … NEXT.`);
+    } else if (tokens.length >= 2 && tokens[0].t === 'ident' && tokens[1].t === 'op' && tokens[1].v === ':' && !KEYWORDS.has(tokens[0].v.toUpperCase())) {
+      add(index, `Sprung-Labels wie „${tokens[0].v}:“ gibt es hier nicht – nutze WHILE 1 … PAUSE 30 … WEND oder SUB … END SUB.`);
+    }
+
     if (['FD', 'FORWARD', 'BK', 'BACK'].includes(word)) {
       if (!rest.length) add(index, `${word} braucht eine Zahl, z. B. ${word} 50.`);
       else if (commaCount > 0) add(index, `${word} nimmt nur eine Zahl, z. B. ${word} 50.`);
