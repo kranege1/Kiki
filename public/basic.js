@@ -69,6 +69,13 @@ function fromRad(rad) {
   return currentAngleMode === 'RAD' ? rad : (rad * 180) / Math.PI;
 }
 
+const NAMED_CONSTANTS = {
+  VBNONE: 0,
+  VBAXISNONE: 0,
+  VBAXISCENTER: 1,
+  VBAXISFRAME: 2,
+};
+
 const isNum = (v) => typeof v === 'number';
 const truth = (v) => (isNum(v) ? v !== 0 : String(v).length > 0);
 
@@ -174,7 +181,7 @@ function tokenize(line) {
       const raw = line.slice(i, j);
       const upper = raw.toUpperCase();
       // Keywords & built-ins stay case-insensitive; variables & user names are case-sensitive (R !== r)
-      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN';
+      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN' || Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, upper);
       out.push({ t: 'ident', v: isReserved ? upper : raw });
       i = j;
       continue;
@@ -392,6 +399,7 @@ class Parser {
       if (name === 'MOUSEX') return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
       if (name === 'MOUSEY') return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
       if (name === 'MOUSEBTN') return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
+      if (Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, name)) return NAMED_CONSTANTS[name];
       if (BUILTIN_NAMES.has(name)) {
         this.fail(`„${name}" braucht Klammern, z. B. ${name}(10).`);
       }
@@ -887,8 +895,8 @@ export function validateBasic(source) {
       if (tokens.length > 1) add(index, `${word} braucht keine Angaben.`);
     }
     if (word === 'DRAWAXIS') {
-      if (rest.length && commaCount !== 1 && commaCount !== 3) {
-        add(index, 'DRAWAXIS nimmt 0, 2 (xmax, ymax) oder 4 Angaben (xmin, xmax, ymin, ymax).');
+      if (rest.length && ![0, 1, 2, 3, 4].includes(commaCount)) {
+        add(index, 'DRAWAXIS nimmt 0, 1 (Stil), 2 (xmax, ymax), 3 (xmax, ymax, Stil), 4 (xmin, xmax, ymin, ymax) oder 5 Angaben (xmin, xmax, ymin, ymax, Stil).');
       }
     }
     if (word === 'LEGEND' && !rest.length) {
@@ -1532,6 +1540,7 @@ export function runBasic(source, options = {}) {
       let xmax = 10;
       let ymin = -10;
       let ymax = 10;
+      let axisStyle = 1; // vbAxisCenter
       if (argTokens.length > 0) {
         const p = new Parser(argTokens, line);
         p.getVar = (name) => getVar(frame, name);
@@ -1541,22 +1550,27 @@ export function runBasic(source, options = {}) {
           p.next();
           vals.push(asNum(p.expression(), line));
         }
-        if (!p.atEnd() || (vals.length !== 2 && vals.length !== 4)) {
-          p.fail('DRAWAXIS nimmt 0, 2 (xmax, ymax) oder 4 Angaben (xmin, xmax, ymin, ymax).');
+        if (!p.atEnd() || ![1, 2, 3, 4, 5].includes(vals.length)) {
+          p.fail('DRAWAXIS nimmt 0, 1 (Stil), 2 (xmax, ymax), 3 (xmax, ymax, Stil), 4 (xmin, xmax, ymin, ymax) oder 5 Angaben.');
         }
-        if (vals.length === 2) {
+        if (vals.length === 1) {
+          axisStyle = vals[0];
+        } else if (vals.length === 2 || vals.length === 3) {
           xmax = Math.abs(vals[0]);
           xmin = -xmax;
           ymax = Math.abs(vals[1]);
           ymin = -ymax;
+          if (vals.length === 3) axisStyle = vals[2];
         } else {
           [xmin, xmax, ymin, ymax] = vals;
+          if (vals.length === 5) axisStyle = vals[4];
         }
       }
       if (xmin >= xmax || ymin >= ymax) {
         throw new BasicError('DRAWAXIS: xmin muss kleiner als xmax und ymin kleiner als ymax sein.', line);
       }
-      if (turtle.drawAxis) turtle.drawAxis(xmin, xmax, ymin, ymax);
+      const mode = axisStyle === 0 ? 'none' : axisStyle === 2 ? 'frame' : 'center';
+      if (turtle.drawAxis) turtle.drawAxis(xmin, xmax, ymin, ymax, mode);
       return {};
     }
 

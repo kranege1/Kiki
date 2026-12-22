@@ -97,6 +97,7 @@ const BUILTINS = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
+  'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME',
 ]);
 
 const DESCRIPTIONS = {
@@ -166,7 +167,10 @@ const DESCRIPTIONS = {
   HIDETURTLE: 'Schildkröte ausblenden',
   ST: 'Schildkröte einblenden',
   SHOWTURTLE: 'Schildkröte einblenden',
-  DRAWAXIS: 'Koordinaten-Achsen mit Skalierung: DRAWAXIS xmin, xmax, ymin, ymax',
+  DRAWAXIS: 'Koordinaten-Achsen: DRAWAXIS xmin, xmax, ymin, ymax [, vbAxisCenter|vbAxisFrame|vbNone]',
+  VBNONE: 'Konstante (0): Achsen ausblenden',
+  VBAXISCENTER: 'Konstante (1): Achsen in der Mitte (Standard)',
+  VBAXISFRAME: 'Konstante (2): Achsen als Rahmen am Rand',
   LEGEND: 'Legenden-Zeile oben links: LEGEND "r = Radius"',
   DASHED: 'ab jetzt gestrichelte Linien zeichnen',
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
@@ -240,7 +244,7 @@ const BUILTIN_SIGS = {
 /* ------------------------------ canvas ------------------------------ */
 
 let turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
-let world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false };
+let world = { xmin: -W / 2, xmax: W / 2, ymin: -H / 2, ymax: H / 2, showAxes: false, axisMode: 'center' };
 let segments = [];
 let circles = [];
 let shapes = [];
@@ -264,23 +268,39 @@ function getViewWorld() {
     ymin: cy - halfH,
     ymax: cy + halfH,
     showAxes: world.showAxes,
+    axisMode: world.axisMode || 'center',
   };
 }
 
+function getPlotRect(vw = getViewWorld()) {
+  if (vw.showAxes && vw.axisMode === 'frame') {
+    const left = 48;
+    const top = 14;
+    const right = Math.max(left + 40, W - 16);
+    const bottom = Math.max(top + 40, H - 28);
+    return { left, top, right, bottom, w: right - left, h: bottom - top };
+  }
+  return { left: 0, top: 0, right: W, bottom: H, w: W, h: H };
+}
+
 function toCanvasX(x, vw = getViewWorld()) {
-  return ((x - vw.xmin) / (vw.xmax - vw.xmin)) * W;
+  const r = getPlotRect(vw);
+  return r.left + ((x - vw.xmin) / (vw.xmax - vw.xmin)) * r.w;
 }
 
 function toCanvasY(y, vw = getViewWorld()) {
-  return ((vw.ymax - y) / (vw.ymax - vw.ymin)) * H;
+  const r = getPlotRect(vw);
+  return r.top + ((vw.ymax - y) / (vw.ymax - vw.ymin)) * r.h;
 }
 
 function scaleX(dx, vw = getViewWorld()) {
-  return (dx / (vw.xmax - vw.xmin)) * W;
+  const r = getPlotRect(vw);
+  return (dx / (vw.xmax - vw.xmin)) * r.w;
 }
 
 function scaleY(dy, vw = getViewWorld()) {
-  return (dy / (vw.ymax - vw.ymin)) * H;
+  const r = getPlotRect(vw);
+  return (dy / (vw.ymax - vw.ymin)) * r.h;
 }
 
 function niceStep(span, targetTicks) {
@@ -301,13 +321,76 @@ function formatTick(v) {
 }
 
 function renderAxes(vw) {
+  if (vw.axisMode === 'none') return;
   const stepX = niceStep(vw.xmax - vw.xmin, 8);
   const stepY = niceStep(vw.ymax - vw.ymin, 6);
+  const r = getPlotRect(vw);
+  const firstX = Math.ceil(vw.xmin / stepX) * stepX;
+  const firstY = Math.ceil(vw.ymin / stepY) * stepY;
+
+  if (vw.axisMode === 'frame') {
+    // MATLAB-style outer frame box with inward ticks and edge labels
+    ctx.fillStyle = '#fffdf9';
+    ctx.fillRect(r.left, r.top, r.w, r.h);
+
+    ctx.strokeStyle = 'rgba(120, 100, 80, 0.1)';
+    ctx.lineWidth = 1;
+    for (let x = firstX; x <= vw.xmax + stepX * 1e-6; x += stepX) {
+      const cx = Math.round(toCanvasX(x, vw)) + 0.5;
+      if (cx <= r.left + 1 || cx >= r.right - 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx, r.top);
+      ctx.lineTo(cx, r.bottom);
+      ctx.stroke();
+    }
+    for (let y = firstY; y <= vw.ymax + stepY * 1e-6; y += stepY) {
+      const cy = Math.round(toCanvasY(y, vw)) + 0.5;
+      if (cy <= r.top + 1 || cy >= r.bottom - 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(r.left, cy);
+      ctx.lineTo(r.right, cy);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#3a3530';
+    ctx.fillStyle = '#3a3530';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.w - 1, r.h - 1);
+
+    ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let x = firstX; x <= vw.xmax + stepX * 1e-6; x += stepX) {
+      const cx = toCanvasX(x, vw);
+      if (cx < r.left - 1 || cx > r.right + 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx, r.bottom);
+      ctx.lineTo(cx, r.bottom - 5);
+      ctx.moveTo(cx, r.top);
+      ctx.lineTo(cx, r.top + 5);
+      ctx.stroke();
+      ctx.fillText(formatTick(x), cx, r.bottom + 6);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let y = firstY; y <= vw.ymax + stepY * 1e-6; y += stepY) {
+      const cy = toCanvasY(y, vw);
+      if (cy < r.top - 1 || cy > r.bottom + 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(r.left, cy);
+      ctx.lineTo(r.left + 5, cy);
+      ctx.moveTo(r.right, cy);
+      ctx.lineTo(r.right - 5, cy);
+      ctx.stroke();
+      ctx.fillText(formatTick(y), r.left - 7, cy);
+    }
+    return;
+  }
 
   // Grid lines aligned to ticks
   ctx.strokeStyle = 'rgba(120, 100, 80, 0.12)';
   ctx.lineWidth = 1;
-  const firstX = Math.ceil(vw.xmin / stepX) * stepX;
   for (let x = firstX; x <= vw.xmax + stepX * 1e-6; x += stepX) {
     const cx = Math.round(toCanvasX(x, vw)) + 0.5;
     ctx.beginPath();
@@ -315,7 +398,6 @@ function renderAxes(vw) {
     ctx.lineTo(cx, H);
     ctx.stroke();
   }
-  const firstY = Math.ceil(vw.ymin / stepY) * stepY;
   for (let y = firstY; y <= vw.ymax + stepY * 1e-6; y += stepY) {
     const cy = Math.round(toCanvasY(y, vw)) + 0.5;
     ctx.beginPath();
@@ -919,9 +1001,9 @@ const handlers = {
     });
     render();
   },
-  drawAxis(xmin, xmax, ymin, ymax) {
+  drawAxis(xmin, xmax, ymin, ymax, axisMode = 'center') {
     renderer3D.reset();
-    world = { xmin, xmax, ymin, ymax, showAxes: true };
+    world = { xmin, xmax, ymin, ymax, showAxes: true, axisMode };
     turtle.wx = 0;
     turtle.wy = 0;
     render();
@@ -2041,10 +2123,14 @@ function clientToWorld(clientX, clientY) {
     drawH = rect.width / canvasAr;
     offsetY = (rect.height - drawH) / 2;
   }
-  const rx = (clientX - rect.left - offsetX) / drawW;
-  const ry = (clientY - rect.top - offsetY) / drawH;
-  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return null;
+  const px = ((clientX - rect.left - offsetX) / drawW) * W;
+  const py = ((clientY - rect.top - offsetY) / drawH) * H;
+  if (px < 0 || px > W || py < 0 || py > H) return null;
   const vw = getViewWorld();
+  const pr = getPlotRect(vw);
+  const rx = (px - pr.left) / pr.w;
+  const ry = (py - pr.top) / pr.h;
+  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return null;
   return {
     x: vw.xmin + rx * (vw.xmax - vw.xmin),
     y: vw.ymax - ry * (vw.ymax - vw.ymin),

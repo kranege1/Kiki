@@ -59,7 +59,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   ARC x, y, r, start, end   (Kreisbogen zeichnen; Grad oder RAD je nach Modus)
   DEG / RAD     (Winkelmodus ab hier umschalten; Standard: DEG. Als Funktion: DEG(rad), RAD(grad), ATN2(y, x))
   HT / ST       (Schildkröte ausblenden / einblenden)
-  DRAWAXIS xmin, xmax, ymin, ymax   (Koordinatenbereich + Achsen mit Skalierung)
+  DRAWAXIS xmin, xmax, ymin, ymax [, vbAxisCenter|vbAxisFrame|vbNone]   (Koordinatenbereich + Achsenstil: Mitte, Rahmen am Rand, oder ausgeblendet)
   LEGEND "Text" (Legenden-Zeile fest oben links auf der Fläche)
   DASHED / SOLID (gestrichelte Linien ein / aus)
   BGCOLOR "schwarz" (Hintergrundfarbe der Zeichenfläche)
