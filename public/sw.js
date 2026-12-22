@@ -1,5 +1,5 @@
 /* Kiki service worker: caches the shell, never caches API responses. */
-const CACHE = 'kiki-v25';
+const CACHE = 'kiki-v26';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/chat-diagram.js', '/quiz-modal.js', '/cards-import-modal.js', '/pdf-export.js', '/gemini-tts-client.js', '/math-editor-core.js', '/cas-helper.js', '/vendor/nerdamer.all.min.js', '/markdown.js', '/topic-shift.js', '/manifest.webmanifest', '/how-to.html', '/help.html', '/programmieren.html', '/basic.js', '/code.js', '/code-plot.js', '/code-assist.js', '/code-examples.js', '/code-layout.js', '/code-library.js', '/code-renderer-3d.js', '/code-debugger.js', '/code-ai.js', '/sprache.html', '/sprache.js', '/lernkarten.html', '/lernkarten.js', '/lernkarten.css', '/flashcards-core.js', '/lesetrainer.html', '/lesetrainer.js', '/lesetrainer.css', '/readalong-core.js', '/icons/icon-192.png', '/icons/lesetrainer-192.png', '/icons/speaker.png', '/icons/speaker-marker.png', '/icons/cards.png', '/icons/cards-marker.png', '/icons/pdf.png', '/icons/pdf-marker.png'];
 
 self.addEventListener('install', (event) => {

@@ -1427,6 +1427,7 @@ h2 { font-size: 1.2rem; }
   white-space: pre;
   overflow: hidden;
   user-select: none;
+  padding-bottom: 48px;
 }
 .editor-area { position: relative; flex: 1; min-width: 0; height: 100%; }
 .highlight,
@@ -1446,6 +1447,9 @@ h2 { font-size: 1.2rem; }
   overflow: hidden;
   pointer-events: none;
   color: var(--ink);
+  /* Extra trailing padding guarantees scroll range always matches textarea even with scrollbars */
+  padding-bottom: 48px;
+  padding-right: 48px;
 }
 .code-editor textarea {
   position: relative;
