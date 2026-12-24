@@ -215,7 +215,12 @@ assert.deepEqual(
 );
 
 // strict builtins and turtle argument counts
-assert.throws(() => run('PRINT RND * 200'), /Klammern/);
+assert.throws(() => run('PRINT SIN * 200'), /Klammern/);
+{
+  const out = run('PRINT RND * 400');
+  const val = Number(out.lines[0]);
+  assert.ok(Number.isFinite(val) && val >= 0 && val < 400, `RND * 400 in [0, 400), got ${val}`);
+}
 assert.throws(() => run('FD 10, 20'), /nur eine Zahl/);
 
 // position + positioned circles

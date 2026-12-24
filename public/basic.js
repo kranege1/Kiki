@@ -395,6 +395,7 @@ class Parser {
       }
       if (KEYWORDS.has(name)) this.fail(`„${name}" passt hier nicht.`);
       if (name === 'TIMER') return this.callFunction('TIMER', []);
+      if (name === 'RND') return this.callFunction('RND', []);
       if (name === 'PI') return Math.PI;
       if (name === 'MOUSEX') return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
       if (name === 'MOUSEY') return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
@@ -809,7 +810,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }

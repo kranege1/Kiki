@@ -7,7 +7,8 @@ assert.deepEqual(validateBasic('PRINT 1\nFOR i = 1 TO 3\n  PRINT i\nNEXT i'), []
 
 assert.ok(messages('PRINT (1 + 2').some((m) => /schließende Klammer/.test(m)), 'missing closing paren');
 assert.ok(messages('PRINT 1 + 2)').some((m) => /zu viel/.test(m)), 'extra closing paren');
-assert.ok(messages('PRINT RND * 5').some((m) => /Klammern/.test(m)), 'builtin without parens');
+assert.ok(messages('PRINT SIN * 5').some((m) => /Klammern/.test(m)), 'builtin without parens');
+assert.ok(messages('PRINT RND * 400').length === 0, 'RND without parens allowed');
 assert.ok(messages('CIRCLE 1, 2').some((m) => /Radius oder/.test(m)), 'circle with two args');
 assert.ok(messages('SETXY 10').some((m) => /x und y/.test(m)), 'setxy with one arg');
 assert.ok(messages('FD').some((m) => /braucht eine Zahl/.test(m)), 'fd without arg');

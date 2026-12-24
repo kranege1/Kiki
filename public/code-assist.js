@@ -44,7 +44,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   Text:  LEN(t), UCASE(t), LCASE(t), TRIM(t), LEFT(t, n), RIGHT(t, n), MID(t, start[, len]),
          INSTR(t, suche), REPLACE(t, alt, neu), SPACE(n), VAL(t), STR(zahl), CHR(zahl), ASC(t)
   Farbe: RGB(r, g, b)   Zeit: TIMER (Sekunden seit Start, ohne Klammern)
-  RND(n) liefert eine ganze Zahl von 0 bis n-1, z. B. RND(100) -> 0..99.
+  RND(n) liefert eine ganze Zahl von 0 bis n-1, z. B. RND(100) -> 0..99. RND ohne Klammern liefert 0..1 (z. B. RND * 400).
 - Grafik:
   HOME, FD n, BK n, RT grad, LT grad, PU, PD, CLS
   SETXY x, y    (Position: 0,0 = Mitte, x nach rechts, y nach oben)
@@ -75,7 +75,7 @@ export const SYNTAX_REFERENCE = `Dialekt (exakt einhalten, keine anderen Befehle
   CIRCLE x, y, r (Kreis an der Position x, y)
 - Eingabe: INPUT "Frage"; name   (öffnet einen Eingabedialog; sparsam einsetzen)
 - Befehle dürfen auch mit Klammern geschrieben werden: FD(50), COLOR("rot"), CIRCLE(0, 0, 50).
-- VERBOTEN (gibt es in diesem Dialekt NICHT): SCREEN, GOSUB, Sprung-Labels (wie MAIN_LOOP:), MOUSE x, y, btn, DO/LOOP, SLEEP, INKEY$, RND ohne Klammern.`;
+- VERBOTEN (gibt es in diesem Dialekt NICHT): SCREEN, GOSUB, Sprung-Labels (wie MAIN_LOOP:), MOUSE x, y, btn, DO/LOOP, SLEEP, INKEY$.`;
 
 export function buildEditPrompt(code, instruction, { fresh = false } = {}) {
   const parts = [
