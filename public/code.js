@@ -88,7 +88,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'WHILE', 'WEND',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -98,6 +98,8 @@ const BUILTINS = new Set([
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
   'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME',
+  'TRUE', 'FALSE', 'VBRED', 'VBBLUE', 'VBGREEN', 'VBYELLOW', 'VBORANGE', 'VBBLACK', 'VBWHITE', 'VBCYAN', 'VBMAGENTA', 'VBCRLF', 'VBNEWLINE', 'VBTAB',
+  'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
 
 const DESCRIPTIONS = {
@@ -1137,6 +1139,8 @@ function formatBasicLine(raw) {
         out += 'END SUB';
       } else if (up === 'ENDFUNCTION') {
         out += 'END FUNCTION';
+      } else if (up === 'ENDSELECT') {
+        out += 'END SELECT';
       } else if (CONTROL.has(up) || COMMANDS.has(up) || BUILTINS.has(up)) {
         out += up;
       } else {
@@ -1184,7 +1188,7 @@ function insertIndentedNewline() {
   let indent = indentMatch ? indentMatch[0] : '';
   const trimmed = lineBefore.trim();
   const opensBlock =
-    /^(FOR|WHILE|SUB|FUNCTION|ELSE|ELSEIF)\b/i.test(trimmed) ||
+    /^(FOR|WHILE|DO|SELECT|CASE|SUB|FUNCTION|ELSE|ELSEIF)\b/i.test(trimmed) ||
     (/^IF\b/i.test(trimmed) && /\bTHEN\s*$/i.test(trimmed));
   if (opensBlock) indent += '  ';
   replaceRangeUndoSafe(pos, editor.selectionEnd, '\n' + indent);

@@ -45,7 +45,7 @@ const KEYWORDS = new Set([
   'COLOR', 'PEN', 'CIRCLE', 'SETXY', 'AND', 'OR', 'NOT', 'MOD', 'STOP',
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
-  'WHILE', 'WEND', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
+  'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
@@ -74,6 +74,20 @@ const NAMED_CONSTANTS = {
   VBAXISNONE: 0,
   VBAXISCENTER: 1,
   VBAXISFRAME: 2,
+  TRUE: 1,
+  FALSE: 0,
+  VBRED: '#e53935',
+  VBBLUE: '#1e88e5',
+  VBGREEN: '#43a047',
+  VBYELLOW: '#fdd835',
+  VBORANGE: '#fb8c00',
+  VBBLACK: '#1e1c1a',
+  VBWHITE: '#ffffff',
+  VBCYAN: '#00acc1',
+  VBMAGENTA: '#d81b60',
+  VBCRLF: '\n',
+  VBNEWLINE: '\n',
+  VBTAB: '\t',
 };
 
 const isNum = (v) => typeof v === 'number';
@@ -110,6 +124,7 @@ const BUILTIN_NAMES = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
+  'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
 
 function coerce(value, type, line) {
@@ -192,7 +207,7 @@ function tokenize(line) {
       i += 2;
       continue;
     }
-    if ('+-*/^()=<>;,:?&'.includes(c)) {
+    if ('+-*/\\^()=<>;,:?&'.includes(c)) {
       out.push({ t: 'op', v: c });
       i++;
       continue;
@@ -312,7 +327,7 @@ class Parser {
   }
   mul() {
     let v = this.power();
-    while (this.isOp('*') || this.isOp('/') || this.isWord('MOD')) {
+    while (this.isOp('*') || this.isOp('/') || this.isOp('\\') || this.isWord('MOD')) {
       if (this.isWord('MOD')) {
         this.i++;
         const r = asNum(this.power(), this.line);
@@ -323,7 +338,10 @@ class Parser {
       const op = this.next().v;
       const r = asNum(this.power(), this.line);
       if (op === '*') v = asNum(v, this.line) * r;
-      else {
+      else if (op === '\\') {
+        if (r === 0) this.fail('Man kann nicht durch 0 teilen.');
+        v = Math.trunc(asNum(v, this.line) / r);
+      } else {
         if (r === 0) this.fail('Man kann nicht durch 0 teilen.');
         v = asNum(v, this.line) / r;
       }
@@ -501,6 +519,17 @@ class Parser {
         return Math.min(n(0), n(1));
       case 'MAX':
         return Math.max(n(0), n(1));
+      case 'CINT':
+      case 'CLNG':
+        return Math.round(n(0));
+      case 'CDBL':
+        return n(0);
+      case 'CSTR':
+        return isNum(args[0]) ? formatNumber(args[0]) : String(args[0] ?? '');
+      case 'CBOOL':
+        return truth(args[0]) ? 1 : 0;
+      case 'IIF':
+        return truth(args[0]) ? (args[1] ?? '') : (args[2] ?? '');
       default:
         if (this.callUser) return this.callUser(name, args);
         this.fail(`Die Funktion „${name}" kenne ich nicht.`);
@@ -647,6 +676,9 @@ function compile(entries) {
   const forEnd = new Map();
   const whileEnd = new Map();
   const whileStart = new Map();
+  const doEnd = new Map();
+  const doStart = new Map();
+  const selectInfo = new Map();
   const subs = new Map();
   const defStart = new Map();
 
@@ -655,6 +687,8 @@ function compile(entries) {
   const chains = new Map();
   const forStack = [];
   const whileStack = [];
+  const doStack = [];
+  const selectStack = [];
 
   for (let i = 0; i < entries.length; i++) {
     const tokens = entries[i].tokens;
@@ -686,6 +720,26 @@ function compile(entries) {
       if (start === undefined) throw new BasicError('WEND ohne WHILE.', entries[i].number);
       whileEnd.set(start, i);
       whileStart.set(i, start);
+    } else if (word === 'DO') {
+      doStack.push(i);
+    } else if (word === 'LOOP') {
+      const start = doStack.pop();
+      if (start === undefined) throw new BasicError('LOOP ohne DO.', entries[i].number);
+      doEnd.set(start, i);
+      doStart.set(i, start);
+    } else if (word === 'SELECT' && tokens[1]?.v === 'CASE') {
+      selectStack.push(i);
+      selectInfo.set(i, { cases: [], elseIndex: null, endIndex: null });
+    } else if (word === 'CASE') {
+      const owner = selectStack[selectStack.length - 1];
+      if (owner === undefined) throw new BasicError('CASE ohne SELECT CASE.', entries[i].number);
+      const info = selectInfo.get(owner);
+      if (tokens[1]?.v === 'ELSE') info.elseIndex = i;
+      else info.cases.push(i);
+    } else if (word === 'END' && tokens[1]?.v === 'SELECT') {
+      const owner = selectStack.pop();
+      if (owner === undefined) throw new BasicError('END SELECT ohne SELECT CASE.', entries[i].number);
+      selectInfo.get(owner).endIndex = i;
     } else if (word === 'FOR') {
       forStack.push(i);
     } else if (word === 'NEXT') {
@@ -697,6 +751,8 @@ function compile(entries) {
   if (ifStack.length) throw new BasicError('Hier fehlt ein END IF.');
   if (forStack.length) throw new BasicError('Hier fehlt ein NEXT.');
   if (whileStack.length) throw new BasicError('Hier fehlt ein WEND.');
+  if (doStack.length) throw new BasicError('Hier fehlt ein LOOP.');
+  if (selectStack.length) throw new BasicError('Hier fehlt ein END SELECT.');
 
   for (const [, list] of chains) {
     const end = list[list.length - 1];
@@ -721,6 +777,10 @@ function compile(entries) {
     if (tokens[j]?.v === '(') {
       j++;
       while (j < tokens.length && tokens[j].v !== ')') {
+        if (tokens[j].t === 'ident' && (tokens[j].v === 'BYVAL' || tokens[j].v === 'BYREF')) {
+          j++;
+          continue;
+        }
         if (tokens[j].t === 'ident') {
           const paramName = tokens[j].v;
           let paramType = null;
@@ -760,7 +820,7 @@ function compile(entries) {
     i = end;
   }
 
-  return { entries, labels, ifInfo, forEnd, whileEnd, whileStart, subs, defStart };
+  return { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart };
 }
 
 
@@ -827,8 +887,6 @@ export function validateBasic(source) {
       add(index, 'MOUSE gibt es hier nicht – nutze MOUSEX, MOUSEY und MOUSEBTN (ohne Klammern).');
     } else if (word === 'SLEEP') {
       add(index, 'SLEEP gibt es hier nicht – nutze PAUSE ms (z. B. PAUSE 50).');
-    } else if (word === 'DO' || word === 'LOOP') {
-      add(index, `${word} gibt es hier nicht – nutze WHILE … WEND oder FOR … NEXT.`);
     } else if (tokens.length >= 2 && tokens[0].t === 'ident' && tokens[1].t === 'op' && tokens[1].v === ':' && !KEYWORDS.has(tokens[0].v.toUpperCase())) {
       add(index, `Sprung-Labels wie „${tokens[0].v}:“ gibt es hier nicht – nutze WHILE 1 … PAUSE 30 … WEND oder SUB … END SUB.`);
     }
@@ -966,6 +1024,18 @@ export function validateBasic(source) {
     } else if (word === 'WEND') {
       const top = stack.pop();
       if (!top || top.kind !== 'WHILE') add(index, 'WEND ohne WHILE.');
+    } else if (word === 'DO') {
+      stack.push({ kind: 'DO', line: index });
+    } else if (word === 'LOOP') {
+      const top = stack.pop();
+      if (!top || top.kind !== 'DO') add(index, 'LOOP ohne DO.');
+    } else if (word === 'SELECT' && second === 'CASE') {
+      stack.push({ kind: 'SELECT', line: index });
+    } else if (word === 'CASE') {
+      if (!stack.some((entry) => entry.kind === 'SELECT')) add(index, 'CASE ohne SELECT CASE.');
+    } else if (word === 'END' && second === 'SELECT') {
+      const top = stack.pop();
+      if (!top || top.kind !== 'SELECT') add(index, 'END SELECT ohne SELECT CASE.');
     } else if (word === 'FOR') {
       stack.push({ kind: 'FOR', line: index });
     } else if (word === 'NEXT') {
@@ -1015,7 +1085,7 @@ export function runBasic(source, options = {}) {
     ? options.getMouse
     : (typeof turtle.getMouse === 'function' ? turtle.getMouse : null);
   const parsed = parseProgram(withImplicitLineNumbers(source));
-  const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, subs, defStart } = compile(parsed.entries);
+  const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart } = compile(parsed.entries);
 
   const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0 };
 
@@ -1703,6 +1773,24 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
+    if (word === 'RANDOMIZE') {
+      return {};
+    }
+
+    if (word === 'SWAP') {
+      const a = tokens[1];
+      const comma = tokens[2];
+      const b = tokens[3];
+      if (a?.t !== 'ident' || comma?.v !== ',' || b?.t !== 'ident') {
+        throw new BasicError('SWAP braucht zwei Variablen, z. B. SWAP a, b.', line);
+      }
+      const va = getVar(frame, a.v);
+      const vb = getVar(frame, b.v);
+      setVar(frame, a.v, vb, line);
+      setVar(frame, b.v, va, line);
+      return {};
+    }
+
     if (word === 'CLS') {
       if (turtle.clear) turtle.clear();
       onClear();
@@ -1838,12 +1926,18 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
+    if (word === 'EXIT' && (tokens[1]?.v === 'DO' || tokens[1]?.v === 'FOR' || tokens[1]?.v === 'WHILE')) {
+      return { exitLoop: tokens[1].v };
+    }
+
     throw new BasicError('Diese Zeile verstehe ich nicht.', line);
   }
 
   function* runRangeGen(startPc, endPc, frame) {
     const loops = [];
     const whiles = [];
+    const dos = [];
+    const selects = [];
     let pc = startPc;
 
     while (pc < endPc) {
@@ -1900,6 +1994,98 @@ export function runBasic(source, options = {}) {
 
       if (word === 'WEND') {
         pc = whileStart.get(pc) ?? pc + 1;
+        continue;
+      }
+
+      if (word === 'DO') {
+        const kw = tokens[1]?.v;
+        if (kw === 'WHILE' || kw === 'UNTIL') {
+          const cond = truth(evaluateAll(tokens.slice(2), line, frame, `Nach DO ${kw} fehlt eine Bedingung.`));
+          const pass = kw === 'WHILE' ? cond : !cond;
+          if (!pass) {
+            if (dos[dos.length - 1]?.start === pc) dos.pop();
+            pc = (doEnd.get(pc) ?? pc) + 1;
+            continue;
+          }
+        }
+        if (dos[dos.length - 1]?.start !== pc) {
+          dos.push({ start: pc, end: doEnd.get(pc) ?? pc });
+        }
+        pc++;
+        continue;
+      }
+
+      if (word === 'LOOP') {
+        const start = doStart.get(pc);
+        const kw = tokens[1]?.v;
+        if (kw === 'WHILE' || kw === 'UNTIL') {
+          const cond = truth(evaluateAll(tokens.slice(2), line, frame, `Nach LOOP ${kw} fehlt eine Bedingung.`));
+          const keepGoing = kw === 'WHILE' ? cond : !cond;
+          if (keepGoing) {
+            pc = start ?? pc + 1;
+          } else {
+            if (dos[dos.length - 1]?.start === start) dos.pop();
+            pc++;
+          }
+        } else {
+          pc = start ?? pc + 1;
+        }
+        continue;
+      }
+
+      if (word === 'SELECT' && tokens[1]?.v === 'CASE') {
+        const val = evaluateAll(tokens.slice(2), line, frame, 'Nach SELECT CASE fehlt ein Ausdruck.');
+        const info = selectInfo.get(pc);
+        if (!info) {
+          pc++;
+          continue;
+        }
+        let target = info.elseIndex ?? info.endIndex;
+        for (const caseIdx of info.cases) {
+          const caseTokens = entries[caseIdx].tokens.slice(1);
+          const p = new Parser(caseTokens, entries[caseIdx].number);
+          p.getVar = (name) => getVar(frame, name);
+          p.callUser = (name, args) => callUser(name, args, frame, entries[caseIdx].number);
+          let matched = false;
+          while (!p.atEnd()) {
+            const cVal = p.expression();
+            if (cVal === val || String(cVal) === String(val)) {
+              matched = true;
+              break;
+            }
+            if (p.isOp(',')) p.next();
+            else break;
+          }
+          if (matched) {
+            target = caseIdx;
+            break;
+          }
+        }
+        if (target === info.endIndex) {
+          pc = info.endIndex + 1;
+        } else {
+          selects.push({ end: info.endIndex });
+          pc = target + 1;
+        }
+        continue;
+      }
+
+      if (word === 'CASE') {
+        const sel = selects.pop();
+        pc = (sel ? sel.end : pc) + 1;
+        continue;
+      }
+
+      if (word === 'END' && tokens[1]?.v === 'SELECT') {
+        if (selects.length) selects.pop();
+        pc++;
+        continue;
+      }
+
+      if (word === 'EXIT' && tokens[1]?.v === 'DO') {
+        const loop = dos.pop();
+        if (!loop) throw new BasicError('EXIT DO ohne DO.', line);
+        pc = loop.end + 1;
         continue;
       }
 
@@ -1990,6 +2176,24 @@ export function runBasic(source, options = {}) {
       const signal = execSimple(tokens, line, frame);
       if (signal.halt) return signal;
       if (signal.exit) return signal;
+      if (signal.exitLoop === 'DO') {
+        const loop = dos.pop();
+        if (!loop) throw new BasicError('EXIT DO ohne DO.', line);
+        pc = loop.end + 1;
+        continue;
+      }
+      if (signal.exitLoop === 'WHILE') {
+        const loop = whiles.pop();
+        if (!loop) throw new BasicError('EXIT WHILE ohne WHILE.', line);
+        pc = loop.end + 1;
+        continue;
+      }
+      if (signal.exitLoop === 'FOR') {
+        const loop = loops.pop();
+        if (!loop) throw new BasicError('EXIT FOR ohne FOR.', line);
+        pc = loop.nextIndex + 1;
+        continue;
+      }
       if (signal.jumpTo !== undefined) {
         pc = signal.jumpTo;
         continue;
