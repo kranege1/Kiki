@@ -43,6 +43,7 @@ function playBeep() {
 
 const canvas = document.getElementById('turtle');
 const ctx = canvas.getContext('2d');
+const canvasAspectBtn = document.getElementById('canvasAspectBtn');
 const editor = document.getElementById('code');
 const output = document.getElementById('out');
 const statusEl = document.getElementById('status');
@@ -252,22 +253,38 @@ let texts = [];
 let viewPanX = 0;
 let viewPanY = 0;
 
+let axisEqualOverride = null; // null = auto (fit in vbAxisFrame, 1:1 otherwise)
+
+function isEqualAspect() {
+  if (axisEqualOverride !== null) return axisEqualOverride;
+  return !(world.showAxes && world.axisMode === 'frame');
+}
+
 function getViewWorld() {
   const cx = (world.xmin + world.xmax) / 2 + viewPanX;
   const cy = (world.ymin + world.ymax) / 2 + viewPanY;
   const rawW = Math.max(1e-6, (world.xmax - world.xmin) / viewZoom);
   const rawH = Math.max(1e-6, (world.ymax - world.ymin) / viewZoom);
-  // Keep 1:1 equal scaling on X and Y unless the user scales X or Y separately
-  const pxPerUnit = Math.min(W / rawW, H / rawH);
-  const halfW = W / (2 * pxPerUnit * viewZoomX);
-  const halfH = H / (2 * pxPerUnit * viewZoomY);
+  const axisMode = world.axisMode || 'center';
+  let halfW;
+  let halfH;
+  if (isEqualAspect()) {
+    // Keep 1:1 equal scaling on X and Y (geometry, angles, circles)
+    const pxPerUnit = Math.min(W / rawW, H / rawH);
+    halfW = W / (2 * pxPerUnit * viewZoomX);
+    halfH = H / (2 * pxPerUnit * viewZoomY);
+  } else {
+    // Fit requested [xmin..xmax] x [ymin..ymax] directly into the plot frame (chart style)
+    halfW = rawW / (2 * viewZoomX);
+    halfH = rawH / (2 * viewZoomY);
+  }
   return {
     xmin: cx - halfW,
     xmax: cx + halfW,
     ymin: cy - halfH,
     ymax: cy + halfH,
     showAxes: world.showAxes,
-    axisMode: world.axisMode || 'center',
+    axisMode,
   };
 }
 
@@ -809,10 +826,12 @@ function render() {
     ctx.fill();
     ctx.restore();
   }
+  updateAspectUI();
 }
 
 function resetScene() {
   bgColor = '#fffdf9';
+  axisEqualOverride = null;
   renderer3D.reset();
   world = { xmin: -BASE_W / 2, xmax: BASE_W / 2, ymin: -BASE_H / 2, ymax: BASE_H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
@@ -2119,6 +2138,22 @@ if (canvasZoomXIn) canvasZoomXIn.addEventListener('click', () => stepAxisZoom('x
 if (canvasZoomYOut) canvasZoomYOut.addEventListener('click', () => stepAxisZoom('y', -1));
 if (canvasZoomYIn) canvasZoomYIn.addEventListener('click', () => stepAxisZoom('y', 1));
 
+function updateAspectUI() {
+  if (!canvasAspectBtn) return;
+  const equal = isEqualAspect();
+  canvasAspectBtn.setAttribute('aria-pressed', equal ? 'true' : 'false');
+  canvasAspectBtn.title = equal
+    ? '1:1 Seitenverhältnis aktiv (Winkel & Kreise exakt) – klicken zum Einpassen'
+    : 'Rahmen automatisch füllen aktiv – klicken für 1:1 Seitenverhältnis';
+}
+if (canvasAspectBtn) {
+  canvasAspectBtn.addEventListener('click', () => {
+    axisEqualOverride = !isEqualAspect();
+    updateAspectUI();
+    render();
+  });
+}
+
 if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
   canvasZoomOut.addEventListener('click', () => stepZoom(-1));
   canvasZoomIn.addEventListener('click', () => stepZoom(1));
@@ -2128,11 +2163,14 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
     viewZoomY = 1;
     viewPanX = 0;
     viewPanY = 0;
+    axisEqualOverride = null;
     renderer3D.resetCamera();
     updateZoomUI();
+    updateAspectUI();
     render();
   });
   updateZoomUI();
+  updateAspectUI();
 }
 
 // Scrollwheel zoom: Shift = both axes, Alt = X-axis only, Ctrl/Meta = Y-axis only
