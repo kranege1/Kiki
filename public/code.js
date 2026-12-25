@@ -1090,6 +1090,7 @@ const handlers = {
   clear() {
     segments = [];
     circles = [];
+    shapes = [];
     texts = [];
     render();
   },

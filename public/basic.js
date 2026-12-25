@@ -1233,8 +1233,19 @@ export function runBasic(source, options = {}) {
 
   function colorValue(args, line, frame) {
     const first = args[0];
-    // COLOR rot  /  COLOR "rot"  – unquoted names stay names
-    if (args.length === 1 && first && (first.t === 'str' || first.t === 'ident') && first.v !== 'RGB') {
+    // Resolve VB color constants (vbRed, vbGreen, …) and string variables before unquoted color names
+    if (args.length === 1 && first && first.t === 'ident' && first.v !== 'RGB') {
+      const upper = String(first.v).toUpperCase();
+      if (upper in NAMED_CONSTANTS && typeof NAMED_CONSTANTS[upper] === 'string') {
+        return NAMED_CONSTANTS[upper].toLowerCase();
+      }
+      if (frame?.locals?.has(first.v)) return String(frame.locals.get(first.v)).toLowerCase();
+      if (frame?.globals?.has(first.v)) return String(frame.globals.get(first.v)).toLowerCase();
+      if (frame?.locals?.has(upper)) return String(frame.locals.get(upper)).toLowerCase();
+      if (frame?.globals?.has(upper)) return String(frame.globals.get(upper)).toLowerCase();
+      return String(first.v).toLowerCase();
+    }
+    if (args.length === 1 && first && first.t === 'str') {
       return String(first.v).toLowerCase();
     }
     return String(evaluateAll(args, line, frame, 'COLOR braucht eine Farbe, z. B. COLOR "rot" oder COLOR RGB(0, 0, 255).')).toLowerCase();
