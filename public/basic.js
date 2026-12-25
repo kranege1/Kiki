@@ -1073,6 +1073,7 @@ export function runBasic(source, options = {}) {
   const {
     onPrint = () => {},
     onClear = () => {},
+    onWarning = null,
     turtle = {},
     maxSteps = 200000,
     maxOutput = 20000,
@@ -1087,7 +1088,7 @@ export function runBasic(source, options = {}) {
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart } = compile(parsed.entries);
 
-  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0 };
+  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0, warnedLongLoop: false };
 
   const print = (text, newline = true) => {
     state.outputCount++;
@@ -1942,10 +1943,22 @@ export function runBasic(source, options = {}) {
 
     while (pc < endPc) {
       if (++state.steps > maxSteps) {
-        throw new BasicError(
-          'Das Programm läuft zu lange. Vielleicht eine Endlosschleife?',
-          entries[pc]?.number ?? null
-        );
+        const lineNum = entries[pc]?.number ?? null;
+        if (typeof onWarning === 'function') {
+          if (!state.warnedLongLoop) {
+            state.warnedLongLoop = true;
+            onWarning({
+              line: lineNum,
+              steps: state.steps,
+              message: 'Das Programm läuft schon sehr lange – vielleicht eine Endlosschleife? (Läuft weiter, abbrechen mit ⏹ Stop.)',
+            });
+          }
+        } else {
+          throw new BasicError(
+            'Das Programm läuft zu lange. Vielleicht eine Endlosschleife?',
+            lineNum
+          );
+        }
       }
 
       const entry = entries[pc];

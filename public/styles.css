@@ -1857,6 +1857,7 @@ h2 { font-size: 1.2rem; }
 }
 .status { min-height: 1.3em; margin: 8px 0 0; font-size: 0.88rem; color: var(--muted); }
 .status.err { color: var(--danger); }
+.status.warn { color: #9b6c00; font-weight: 600; }
 .ai-panel {
   margin-top: 22px;
   background: var(--surface);

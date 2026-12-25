@@ -1786,9 +1786,10 @@ function appendOutput(text, newline) {
   output.scrollTop = output.scrollHeight;
 }
 
-function setStatus(text, error = false) {
+function setStatus(text, error = false, warn = false) {
   statusEl.textContent = text || '';
   statusEl.classList.toggle('err', error);
+  statusEl.classList.toggle('warn', warn && !error);
 }
 
 let asyncRunToken = 0;
@@ -1870,30 +1871,17 @@ async function runProgram() {
   resetScene();
   const started = performance.now();
   lastFps = null;
-  const hasPause = /\b(PAUSE|WAIT)\b/i.test(editor.value);
+  let longLoopWarn = null;
   setRunState('running', 'Läuft…');
   try {
-    if (!hasPause) {
-      runBasic(editor.value, {
-        onPrint: appendOutput,
-        onClear: () => {
-          output.textContent = '';
-        },
-        turtle: handlers,
-        ask: (message) => window.prompt(message, ''),
-        maxSteps: 200000,
-        maxOutput: 20000,
-      });
-      const elapsed = performance.now() - started;
-      setStatus(`Fertig in ${Math.round(elapsed)} ms`);
-      setRunState('done', 'Fertig', { elapsedMs: elapsed });
-      return;
-    }
-
     const res = runBasic(editor.value, {
       onPrint: appendOutput,
       onClear: () => {
         output.textContent = '';
+      },
+      onWarning: ({ line, message }) => {
+        longLoopWarn = `Zeile ${line ?? '?'}: ${message}`;
+        setStatus(longLoopWarn, false, true);
       },
       turtle: handlers,
       ask: (message) => window.prompt(message, ''),
@@ -1902,22 +1890,23 @@ async function runProgram() {
       debug: true,
     });
     const session = res.debug;
-    setStatus('Läuft…');
     let winStart = performance.now();
     let busyMs = 0;
     while (myToken === asyncRunToken) {
-      let burst = 0;
       let snap = session.snapshot();
       const burstStart = performance.now();
-      while (!snap.done && !snap.error && !snap.pauseMs && burst < 400) {
+      while (!snap.done && !snap.error && !snap.pauseMs && performance.now() - burstStart < 12) {
         snap = session.step();
-        burst += 1;
       }
       busyMs += performance.now() - burstStart;
       if (snap.error) throw snap.error;
       if (snap.done) {
         const elapsed = performance.now() - started;
-        setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+        if (longLoopWarn) {
+          setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
+        } else {
+          setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+        }
         setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         break;
       }
@@ -1928,6 +1917,7 @@ async function runProgram() {
         winStart = now;
         busyMs = 0;
       }
+      if (!longLoopWarn) setStatus('Läuft…');
       await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
     }
     if (myToken !== asyncRunToken) session.stop();
@@ -2125,6 +2115,13 @@ document.getElementById('clearOut').addEventListener('click', () => {
     setRunState('idle', 'Bereit');
   }
 });
+if (dbgStop) {
+  dbgStop.addEventListener('click', () => {
+    asyncRunToken += 1;
+    setRunState('idle', 'Bereit');
+    setStatus('Gestoppt.');
+  });
+}
 for (const button of document.querySelectorAll('[data-example]')) {
   button.addEventListener('click', () => loadExample(button.dataset.example));
 }

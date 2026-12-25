@@ -183,6 +183,7 @@ export function setupDebugger({
       const result = runBasic(editor.value, {
         onPrint: appendOutput,
         onClear: () => { output.textContent = ''; },
+        onWarning: ({ line, message }) => setStatus(`Zeile ${line ?? '?'}: ${message}`, false, true),
         turtle: handlers,
         ask: (message) => window.prompt(message, ''),
         maxSteps: 200000,
