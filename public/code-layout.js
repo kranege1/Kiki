@@ -157,5 +157,5 @@ export function setupLayout({ onResize, onEditorFullscreen }) {
     splitH.addEventListener('pointercancel', stopH);
   }
 
-  return { setCanvasFullscreen };
+  return { setCanvasFullscreen: (active) => applyRightState('canvas', active ? 'full' : 'normal') };
 }
