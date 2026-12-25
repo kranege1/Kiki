@@ -129,11 +129,26 @@ export function setupAI({
     aiSend.disabled = true;
     setAiStatus('Kiki antwortet …');
     try {
+      const source = String(editor.value || '').trim();
+      const statusText = String(document.getElementById('status')?.textContent || '').trim();
+      const outText = String(document.getElementById('out')?.textContent || '').trim().slice(-800);
+      const contextParts = [];
+      if (source) {
+        contextParts.push(
+          '--- AKTUELLER CODE IM EDITOR (nur Kontext, antworte nur mit Text außer das Kind bittet um Code) ---',
+          source.slice(0, 4000),
+          '--- CODE ENDE ---'
+        );
+      }
+      if (statusText) contextParts.push(`Letzte Status-/Fehlermeldung: ${statusText}`);
+      if (outText) contextParts.push(`Letzte Ausgabe:\n${outText}`);
+
       const message = [
         'Du beantwortest eine Frage zum Kiki-BASIC-Dialekt.',
         'Hier ist die genaue Sprachreferenz – antworte nur mit Befehlen, die darin vorkommen:',
         '',
         SYNTAX_REFERENCE,
+        ...(contextParts.length ? ['', ...contextParts] : []),
         '',
         `Frage: ${question}`,
       ].join('\n');
