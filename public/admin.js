@@ -817,11 +817,7 @@ async function loadSettings() {
   if ($('#setWatchEnabled')) $('#setWatchEnabled').checked = Boolean(s.watchEnabled);
   if ($('#setWatchToken')) $('#setWatchToken').value = s.watchToken || '';
   if ($('#watchApiUrl')) $('#watchApiUrl').textContent = `${location.origin}/api/watch/ask`;
-  if ($('#watchShortUrl')) {
-    $('#watchShortUrl').value = s.watchToken
-      ? `${location.origin}/api/watch/q/${s.watchToken}?q=`
-      : '';
-  }
+  updateWatchShortcutFields(s.watchToken || '');
   if ($('#setWatchChild')) {
     if (!state.children?.length) {
       try {
@@ -842,6 +838,26 @@ async function loadSettings() {
   $('#pwNote').textContent = envPassword
     ? 'Das Passwort ist in Netlify als ADMIN_PASSWORD hinterlegt. Änderungen sind nur dort möglich.'
     : '';
+}
+
+function buildWatchShortcutPrompt(shortUrl) {
+  const target = shortUrl || `${location.origin}/api/watch/q/DEIN_TOKEN?q=`;
+  return [
+    'Erstelle einen Apple-Kurzbefehl mit dem Namen „Frag Kiki“ und aktiviere „Auf Apple Watch anzeigen“.',
+    'Führe genau diese Aktionen in dieser Reihenfolge aus:',
+    '1. Text diktieren (Sprache: Deutsch, Stoppen: Nach Pause).',
+    '2. URL codieren (Modus: Codieren, Eingabe: Diktierter Text).',
+    `3. Text: ${target} (ohne Zeilenumbruch).`,
+    '4. Inhalte von URL abrufen (Methode: GET, URL: Text direkt gefolgt von URL-codierter Text, keine Header, kein JSON-Body).',
+    '5. Ergebnis anzeigen (Inhalt: Inhalte von URL).',
+    '6. Text vorlesen (Text: Inhalte von URL, Sprache: Deutsch, Warten bis beendet: Ein).',
+  ].join('\n');
+}
+
+function updateWatchShortcutFields(token) {
+  const shortUrl = token ? `${location.origin}/api/watch/q/${token}?q=` : '';
+  if ($('#watchShortUrl')) $('#watchShortUrl').value = shortUrl;
+  if ($('#watchShortcutPrompt')) $('#watchShortcutPrompt').value = buildWatchShortcutPrompt(shortUrl);
 }
 
 function collectSettingsPayload() {
@@ -920,6 +936,18 @@ $('#watchCopyUrl')?.addEventListener('click', async () => {
   }
 });
 
+$('#watchCopyPrompt')?.addEventListener('click', async () => {
+  const text = $('#watchShortcutPrompt')?.value || '';
+  if (!text) return toast('Kein Prompt vorhanden.');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Prompt für Kurzbefehle kopiert.');
+  } catch {
+    $('#watchShortcutPrompt').select();
+    toast('Prompt markiert – bitte manuell kopieren.');
+  }
+});
+
 $('#watchGenToken')?.addEventListener('click', async () => {
   const statusEl = $('#watchStatus');
   try {
@@ -928,9 +956,7 @@ $('#watchGenToken')?.addEventListener('click', async () => {
       $('#setWatchToken').value = res.watchToken;
       $('#setWatchToken').type = 'text';
     }
-    if ($('#watchShortUrl')) {
-      $('#watchShortUrl').value = `${location.origin}/api/watch/q/${res.watchToken}?q=`;
-    }
+    updateWatchShortcutFields(res.watchToken);
     if (statusEl) statusEl.textContent = '✅ Neues Token gespeichert – jetzt noch Zugang aktivieren & speichern.';
     toast('Neues Watch-Token erzeugt.');
   } catch (e) {
