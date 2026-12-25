@@ -4,6 +4,55 @@ import { buildEditPrompt, splitAnswer, diffLines, hasLineNumbers, stripLineNumbe
 const AI_HISTORY_KEY = 'ks_ai_history';
 const AI_HISTORY_MAX = 12;
 
+function computeLineDiff(oldText, newText) {
+  const a = String(oldText || '').split('\n');
+  const b = String(newText || '').split('\n');
+  const m = a.length;
+  const n = b.length;
+  // Fast guard for huge files
+  if (m * n > 90000) {
+    return b.map((line, i) => ({ type: a[i] === line ? 'same' : 'add', line }));
+  }
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    for (let j = n - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      out.push({ type: 'same', line: a[i] });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ type: 'del', line: a[i] });
+      i += 1;
+    } else {
+      out.push({ type: 'add', line: b[j] });
+      j += 1;
+    }
+  }
+  while (i < m) out.push({ type: 'del', line: a[i++] });
+  while (j < n) out.push({ type: 'add', line: b[j++] });
+  return out;
+}
+
+function renderDiffInto(container, oldText, newText) {
+  const ops = computeLineDiff(oldText, newText);
+  container.innerHTML = '';
+  container.classList.add('ai-diff-view');
+  for (const op of ops) {
+    const row = document.createElement('div');
+    row.className = `ai-diff-line ai-diff-${op.type}`;
+    const prefix = op.type === 'add' ? '+ ' : op.type === 'del' ? '− ' : '  ';
+    row.textContent = prefix + op.line;
+    container.append(row);
+  }
+}
+
 export function setupAI({
   editor,
   aiPrompt,
@@ -164,7 +213,12 @@ export function setupAI({
         return;
       }
       const answer = await readAnswer(response);
-      showAnswer(answer);
+      // If Kiki replied with a code block even in "Fragen" mode, open it directly as a red/green diff proposal
+      if (splitAnswer(answer).code) {
+        showProposal(answer, editor.value);
+      } else {
+        showAnswer(answer);
+      }
     } catch {
       setAiStatus('Verbindung fehlgeschlagen. Bitte nochmal versuchen.', true);
     } finally {
@@ -287,7 +341,7 @@ export function setupAI({
     editor.readOnly = true;
     if (proposalBanner) proposalBanner.hidden = false;
     aiExplain.textContent = explanation || 'Kiki hat den Code angepasst.';
-    aiCode.textContent = cleaned;
+    renderDiffInto(aiCode, source, cleaned);
     aiPreview.hidden = false;
 
     hideSuggestions();

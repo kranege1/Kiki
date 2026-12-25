@@ -1883,6 +1883,41 @@ h2 { font-size: 1.2rem; }
   background: rgba(76, 140, 122, 0.16);
   box-shadow: inset 3px 0 0 var(--accent-2);
 }
+.ai-diff-view {
+  white-space: pre;
+  overflow-x: auto;
+  padding: 6px 0 !important;
+}
+.ai-diff-line {
+  padding: 1px 10px;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.48;
+}
+.ai-diff-same {
+  opacity: 0.68;
+}
+.ai-diff-add {
+  background: rgba(46, 160, 67, 0.18);
+  color: #166534;
+  box-shadow: inset 3px 0 0 #2ea043;
+}
+.ai-diff-del {
+  background: rgba(218, 54, 51, 0.16);
+  color: #991b1b;
+  box-shadow: inset 3px 0 0 #da3633;
+  text-decoration: line-through;
+}
+@media (prefers-color-scheme: dark) {
+  .ai-diff-add {
+    background: rgba(46, 160, 67, 0.24);
+    color: #86efac;
+  }
+  .ai-diff-del {
+    background: rgba(218, 54, 51, 0.24);
+    color: #fca5a5;
+  }
+}
 .save-panel {
   margin-top: 22px;
   background: var(--surface);
