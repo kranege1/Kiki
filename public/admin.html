@@ -299,6 +299,52 @@
         </p>
       </div>
 
+      <div class="panel" style="margin-top:20px">
+        <h2>⌚ Apple Watch &amp; Kurzbefehle</h2>
+        <p class="muted" style="font-size:.85rem;margin-top:0">
+          Schicke Fragen per Mikrofon von der Apple Watch direkt an Kiki und erhalte extrem kurze, vorlesbare Antworten (max. 2 Sätze, ohne Markdown). Alle Fragen erscheinen im Fragen-Log mit <strong>⌚ Watch</strong>.
+        </p>
+        <div class="row" style="margin-bottom:12px">
+          <label class="switch"><input type="checkbox" id="setWatchEnabled" /> Apple-Watch-Zugang aktivieren</label>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>Standard-Kindprofil</span>
+            <select id="setWatchChild"></select>
+          </label>
+          <label class="field"><span>Geräte-Token</span>
+            <div class="row" style="gap:6px;flex-wrap:nowrap">
+              <input type="password" id="setWatchToken" readonly placeholder="Noch kein Token erzeugt" style="flex:1;min-width:0;font-family:var(--mono);font-size:.82rem" />
+              <button type="button" class="btn small ghost" id="watchToggleToken" title="Token anzeigen/verbergen">👁</button>
+              <button type="button" class="btn small ghost" id="watchCopyToken" title="Token kopieren">📋</button>
+            </div>
+          </label>
+        </div>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+          <button type="button" class="btn small ghost" id="watchGenToken">🔄 Neues Token erzeugen</button>
+          <button type="button" class="btn small ghost" id="watchTestBtn">🧪 Testfrage senden</button>
+          <span class="muted" id="watchStatus" style="font-size:.82rem"></span>
+        </div>
+        <details style="margin-top:14px">
+          <summary style="cursor:pointer;font-weight:600;font-size:.88rem">Anleitung für Apple Kurzbefehle (in 2 Minuten auf der Watch)</summary>
+          <ol class="muted" style="font-size:.82rem;line-height:1.55;margin:10px 0 6px;padding-left:20px">
+            <li>Auf dem iPhone die App <strong>Kurzbefehle</strong> öffnen → <strong>+</strong> (neuer Kurzbefehl, Name z. B. <em>„Frag Kiki“</em>).</li>
+            <li>Aktion <strong>„Text diktieren“</strong> hinzufügen (Sprache: Deutsch).</li>
+            <li>Aktion <strong>„Inhalte von URL abrufen“</strong> hinzufügen:
+              <br />URL: <code id="watchApiUrl"></code>
+              <br />Methode: <strong>POST</strong>
+              <br />Header: <code>Authorization</code> = <code>Bearer &lt;dein Token&gt;</code>
+              <br />Anfragetext: <strong>JSON</strong> → Schlüssel <code>question</code> = <em>Diktierter Text</em>
+            </li>
+            <li>Aktion <strong>„Wörterbuchwert abrufen“</strong> → Schlüssel: <code>answer</code>.</li>
+            <li>Aktionen <strong>„Ergebnis anzeigen“</strong> und optional <strong>„Text vorlesen“</strong> hinzufügen.</li>
+            <li>In den Kurzbefehl-Einstellungen (ⓘ) <strong>„Auf Apple Watch anzeigen“</strong> aktivieren – fertig! (Funktioniert auch per <em>„Hey Siri, Frag Kiki“</em>.)</li>
+          </ol>
+          <div class="row" style="gap:8px;margin-top:8px">
+            <button type="button" class="btn small ghost" id="watchCopyUrl">URL kopieren</button>
+          </div>
+        </details>
+      </div>
+
       <div class="row" style="margin-top:16px">
         <button class="btn" id="saveSettings">Einstellungen speichern</button>
         <button class="btn ghost" id="exportBtn">Alles exportieren (JSON)</button>
@@ -318,6 +364,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="/admin.js" type="module"></script>
+<script src="/admin.js?v=42" type="module"></script>
 </body>
 </html>

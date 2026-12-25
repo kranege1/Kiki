@@ -814,6 +814,22 @@ async function loadSettings() {
   $('#setRetention').value = s.retentionDays;
   $('#setFx').value = s.fxRate;
   if ($('#setGoogleSearch')) $('#setGoogleSearch').checked = Boolean(s.googleSearchEnabled);
+  if ($('#setWatchEnabled')) $('#setWatchEnabled').checked = Boolean(s.watchEnabled);
+  if ($('#setWatchToken')) $('#setWatchToken').value = s.watchToken || '';
+  if ($('#watchApiUrl')) $('#watchApiUrl').textContent = `${location.origin}/api/watch/ask`;
+  if ($('#setWatchChild')) {
+    if (!state.children?.length) {
+      try {
+        const c = await api('/admin/children');
+        state.children = c.children || [];
+      } catch {}
+    }
+    const kids = state.children || [];
+    $('#setWatchChild').innerHTML =
+      kids
+        .map((c) => `<option value="${esc(c.id)}" ${c.id === s.watchChildId ? 'selected' : ''}>${esc(c.name)}</option>`)
+        .join('') || '<option value="">Kein Kindprofil</option>';
+  }
   const envPassword = Boolean(s.adminPasswordFromEnv);
   $('#changePw').disabled = envPassword;
   $('#pwCurrent').disabled = envPassword;
@@ -863,8 +879,79 @@ function collectSettingsPayload() {
     retentionDays: Number($('#setRetention').value),
     fxRate: Number($('#setFx').value),
     googleSearchEnabled: Boolean($('#setGoogleSearch')?.checked),
+    watchEnabled: Boolean($('#setWatchEnabled')?.checked),
+    watchChildId: $('#setWatchChild')?.value || '',
   };
 }
+
+$('#watchToggleToken')?.addEventListener('click', () => {
+  const inp = $('#setWatchToken');
+  if (!inp) return;
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+});
+
+$('#watchCopyToken')?.addEventListener('click', async () => {
+  const tok = $('#setWatchToken')?.value || '';
+  if (!tok) return toast('Erst ein Token erzeugen.');
+  try {
+    await navigator.clipboard.writeText(tok);
+    toast('Watch-Token kopiert.');
+  } catch {
+    $('#setWatchToken').type = 'text';
+    $('#setWatchToken').select();
+    toast('Token markiert – bitte manuell kopieren.');
+  }
+});
+
+$('#watchCopyUrl')?.addEventListener('click', async () => {
+  const url = `${location.origin}/api/watch/ask`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('API-URL kopiert.');
+  } catch {
+    toast(url);
+  }
+});
+
+$('#watchGenToken')?.addEventListener('click', async () => {
+  const statusEl = $('#watchStatus');
+  try {
+    const res = await api('/admin/watch-token', { method: 'POST' });
+    if ($('#setWatchToken')) {
+      $('#setWatchToken').value = res.watchToken;
+      $('#setWatchToken').type = 'text';
+    }
+    if (statusEl) statusEl.textContent = '✅ Neues Token gespeichert – jetzt noch Zugang aktivieren & speichern.';
+    toast('Neues Watch-Token erzeugt.');
+  } catch (e) {
+    if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+  }
+});
+
+$('#watchTestBtn')?.addEventListener('click', async () => {
+  const statusEl = $('#watchStatus');
+  const tok = $('#setWatchToken')?.value || '';
+  if (!tok) {
+    if (statusEl) statusEl.textContent = '⚠️ Bitte erst ein Token erzeugen.';
+    return;
+  }
+  if (statusEl) statusEl.textContent = 'Teste Watch-API…';
+  try {
+    const res = await fetch('/api/watch/ask', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${tok}`,
+      },
+      body: JSON.stringify({ question: 'Warum ist der Himmel blau?' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (statusEl) statusEl.textContent = `✅ „${data.answer}“`;
+  } catch (e) {
+    if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+  }
+});
 
 $('#saveSettings').addEventListener('click', async () => {
   try {

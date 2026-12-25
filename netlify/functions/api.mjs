@@ -27,6 +27,13 @@ import {
 } from '../../lib/safety.mjs';
 import { handleReadalongRoutes } from '../../lib/routes-readalong.mjs';
 import { extractImageQuery, searchSafeImage } from '../../lib/image-search.mjs';
+import {
+  WATCH_SYSTEM_PROMPT_SUFFIX,
+  generateWatchToken,
+  extractWatchToken,
+  verifyWatchToken,
+  stripMarkdownForSpeech,
+} from '../../lib/watch.mjs';
 
 export const config = { path: '/api/*' };
 
@@ -1245,8 +1252,197 @@ async function handle(req) {
     });
   }
 
+/* -------------------------- Apple Watch API -------------------------- */
+
+function resolveWatchChild(db, requestedId = '') {
+  const active = (db.children || []).filter((c) => c.active !== false);
+  if (requestedId) {
+    const picked = active.find((c) => c.id === requestedId);
+    if (picked) return picked;
+  }
+  if (db.settings.watchChildId) {
+    const saved = active.find((c) => c.id === db.settings.watchChildId);
+    if (saved) return saved;
+  }
+  return active[0] || null;
+}
+
+async function handleWatchPing(req, url) {
+  const store = await getStore();
+  const db = await store.read();
+  if (!db.settings.watchEnabled) {
+    return json({ error: 'Apple-Watch-Zugang ist in den Einstellungen deaktiviert.', code: 'watch-disabled' }, 403);
+  }
+  const provided = extractWatchToken(req, null, url);
+  if (!verifyWatchToken(provided, db.settings.watchToken)) {
+    return json({ error: 'Ungültiges Watch-Token.', code: 'unauthorized' }, 401);
+  }
+  const child = resolveWatchChild(db, url.searchParams.get('childId') || '');
+  const info = providerInfo(db.settings);
+  return json({
+    ok: true,
+    child: child ? child.name : null,
+    childId: child ? child.id : null,
+    model: info.model,
+    provider: info.kind,
+  });
+}
+
+async function handleWatchAsk(req, url) {
+  const store = await getStore();
+  const body = await req.json().catch(() => null);
+  const db = await store.read();
+
+  if (!db.settings.watchEnabled) {
+    return json({ error: 'Apple-Watch-Zugang ist in den Einstellungen deaktiviert.', code: 'watch-disabled' }, 403);
+  }
+  const provided = extractWatchToken(req, body, url);
+  if (!verifyWatchToken(provided, db.settings.watchToken)) {
+    return json({ error: 'Ungültiges Watch-Token.', code: 'unauthorized' }, 401);
+  }
+
+  const question = String(body?.question ?? body?.message ?? body?.text ?? '').trim().slice(0, 600);
+  if (!question) return bad('Die Frage ist leer.');
+
+  const child = resolveWatchChild(db, String(body?.childId || ''));
+  if (!child) return json({ error: 'Kein aktives Kindprofil gefunden.', code: 'no-child' }, 404);
+
+  if (!rateLimit(`watch:${clientIp(req)}:${child.id}`, db.settings.rateLimitPer10Min || 20, 10 * 60 * 1000)) {
+    return json({ error: 'Zu viele Anfragen. Bitte kurz warten.', code: 'rate-limit' }, 429);
+  }
+  if (db.settings.killSwitch) {
+    return json({ error: 'Kiki macht gerade Pause. Frag bitte deine Eltern.', code: 'paused' }, 423);
+  }
+
+  const budget = usageFor(db, child.id);
+  if (budget.minutes >= effectiveDailyMinutes(child, budget)) {
+    return json({ error: 'Für heute ist Schluss. Bis morgen!', code: 'time-limit' }, 429);
+  }
+
+  const moderation = moderateInput(question);
+  const scripted = moderation.action === 'crisis'
+    ? stripMarkdownForSpeech(CRISIS_ANSWER)
+    : moderation.action === 'block'
+      ? stripMarkdownForSpeech(BLOCKED_ANSWER)
+      : null;
+
+  let chain = [];
+  if (!scripted) {
+    const kinds = [...new Set([db.settings.primary, db.settings.fallback].filter(Boolean))];
+    let lastErr = null;
+    for (const kind of kinds) {
+      try {
+        chain.push(resolveProvider({ ...db.settings, __childName: child.name }, kind));
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!chain.length) {
+      return json({ error: lastErr?.message || 'Kein Anbieter eingerichtet.', code: 'provider-not-configured' }, 503);
+    }
+  }
+
+  // Persist user turn in normal conversation log (tagged with channel: 'watch')
+  let convId = null;
+  await store.update((d) => {
+    prunedConversations(d);
+    const ch = childById(d, child.id);
+    if (!ch) throw new Error('child gone');
+    const conv = {
+      id: randomId('conv_'),
+      childId: ch.id,
+      channel: 'watch',
+      title: `⌚ Watch: ${question}`.slice(0, 48),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      messages: [
+        {
+          id: randomId('m_'),
+          role: 'user',
+          text: question,
+          ts: new Date().toISOString(),
+          flagged: moderation.action,
+        },
+      ],
+    };
+    d.conversations.push(conv);
+    convId = conv.id;
+    const u = usageFor(d, ch.id);
+    u.messages += 1;
+  });
+
+  const fullDb = await store.read();
+  const wantsText =
+    url.searchParams.get('format') === 'text' ||
+    String(req.headers.get('accept') || '').includes('text/plain');
+
+  if (scripted) {
+    await finalize(fullDb, child, convId, scripted, null, moderation.action);
+    if (wantsText) return new Response(scripted, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    return json({ ok: true, answer: scripted, child: child.name, scripted: true });
+  }
+
+  let text = '';
+  let usage = null;
+  let used = null;
+  let usedMessages = null;
+  let lastErr = null;
+  const systemPrompt = buildSystemPrompt(fullDb.settings, child) + WATCH_SYSTEM_PROMPT_SUFFIX;
+
+  for (const provider of chain) {
+    const messages = toProviderMessages(
+      buildSystemPrompt(fullDb.settings, child, provider.kind) + WATCH_SYSTEM_PROMPT_SUFFIX,
+      [],
+      question,
+      [],
+      false
+    );
+    let providerText = '';
+    let providerUsage = null;
+    try {
+      for await (const evt of provider.stream(messages, { maxTokens: 160 })) {
+        if (evt.type === 'delta') providerText += evt.text;
+        else if (evt.type === 'done') providerUsage = evt.usage;
+      }
+      text = providerText;
+      usage = providerUsage;
+      used = provider;
+      usedMessages = messages;
+      break;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[watch] ${provider.kind} fehlgeschlagen:`, err.message);
+    }
+  }
+
+  if (!used) {
+    const msg = lastErr?.message || 'Kiki konnte gerade nicht antworten.';
+    return json({ error: msg, code: 'provider-error' }, 502);
+  }
+  if (!usage) usage = estimateUsage(usedMessages || [{ role: 'system', content: systemPrompt }], text);
+
+  const clean = stripMarkdownForSpeech(sanitizeOutput(text)) || 'Entschuldigung, dazu habe ich gerade keine kurze Antwort.';
+  const flags = flagOutput(clean);
+  const cost = computeCost(fullDb.settings, usage, used.kind, used.model);
+  await finalize(fullDb, child, convId, clean, { usage, cost }, flags.length ? 'flagged' : 'ok', flags, used);
+
+  if (wantsText) {
+    return new Response(clean, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  return json({
+    ok: true,
+    answer: clean,
+    child: child.name,
+    provider: used.kind,
+    model: used.model,
+    usage,
+  });
+}
+
   /* ---------- child chat ---------- */
   if (path === '/chat' && method === 'POST') return handleChat(req);
+  if (path === '/watch/ping' && method === 'GET') return handleWatchPing(req, url);
+  if (path === '/watch/ask' && method === 'POST') return handleWatchAsk(req, url);
 
   if (path === '/heartbeat' && method === 'POST') {
     const body = await req.json().catch(() => ({}));
@@ -1902,9 +2098,22 @@ async function handle(req) {
       if (Number.isFinite(Number(body.retentionDays))) s.retentionDays = Math.min(3650, Math.max(1, Number(body.retentionDays)));
       if (Number.isFinite(Number(body.maxTokens))) s.maxTokens = Math.min(8192, Math.max(80, Number(body.maxTokens)));
       if (typeof body.googleSearchEnabled === 'boolean') s.googleSearchEnabled = body.googleSearchEnabled;
+      if (typeof body.watchEnabled === 'boolean') s.watchEnabled = body.watchEnabled;
+      if (typeof body.watchChildId === 'string') s.watchChildId = body.watchChildId.slice(0, 60);
+      if (typeof body.watchToken === 'string' && body.watchToken.trim().length >= 16) {
+        s.watchToken = body.watchToken.trim().slice(0, 128);
+      }
     });
     const fresh = await store.read();
     return json({ ok: true, settings: settingsView(fresh.settings) });
+  }
+
+  if (path === '/admin/watch-token' && method === 'POST') {
+    const token = generateWatchToken();
+    await store.update((d) => {
+      d.settings.watchToken = token;
+    });
+    return json({ ok: true, watchToken: token });
   }
 
   if (path === '/admin/child' && method === 'POST') {
@@ -2021,6 +2230,9 @@ function settingsView(s) {
     retentionDays: s.retentionDays,
     maxTokens: s.maxTokens,
     googleSearchEnabled: Boolean(s.googleSearchEnabled),
+    watchEnabled: Boolean(s.watchEnabled),
+    watchToken: s.watchToken || '',
+    watchChildId: s.watchChildId || '',
   };
 }
 
