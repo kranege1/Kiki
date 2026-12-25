@@ -7,20 +7,38 @@
 <meta name="theme-color" content="#FFF8EE" />
 <link rel="stylesheet" href="/styles.css" />
 </head>
-<body class="kid">
-<main class="code-page">
-  <header class="code-head">
-    <a class="back" href="/">← zurück zum Chat</a>
-    <h1>🧪 Programmieren mit Kiki</h1>
-    <p class="muted">Schreib ein BASIC-Programm, starte es und schau, was auf der Zeichenfläche passiert.</p>
-    <a class="btn ghost" href="/sprache" style="margin-top:8px">📖 Sprache &amp; Befehle</a>
+<body class="kid ide-body">
+<main class="code-page ide-shell">
+  <header class="ide-head">
+    <div class="ide-head-left">
+      <a class="back" href="/">← Chat</a>
+      <h1>🧪 Programmieren mit Kiki</h1>
+    </div>
+    <a class="btn small ghost" href="/sprache">📖 Sprache &amp; Befehle</a>
   </header>
 
-  <div class="code-grid" id="codeGrid">
-    <section class="code-editor">
+  <div class="ide-toolbar">
+    <button class="btn small" id="run" title="Programm normal starten (⌘/Ctrl + Enter)">▶ Starten</button>
+    <span class="ide-sep" aria-hidden="true"></span>
+    <div class="debug-bar" id="debugBar">
+      <span class="dbg-label">Debug:</span>
+      <button class="dbg" id="dbgContinue" title="Debug starten / weiter (F5)" aria-label="Debug starten oder weiter">🐞▶</button>
+      <button class="dbg" id="dbgStep" title="Einzelschritt (F8)" aria-label="Einzelschritt">⤵</button>
+      <button class="dbg" id="dbgPause" title="Pause (F6)" aria-label="Pause">⏸</button>
+      <button class="dbg" id="dbgStop" title="Stop (Shift+F5)" aria-label="Stop">⏹</button>
+      <button class="dbg" id="dbgMark" title="Haltepunkt setzen (F9)" aria-label="Haltepunkt setzen">●</button>
+      <span class="muted" id="dbgStatus"></span>
+    </div>
+    <span class="ide-sep" aria-hidden="true"></span>
+    <button class="btn small ghost" id="clearOut">Ausgabe leeren</button>
+    <p class="status ide-status" id="status"></p>
+  </div>
+
+  <div class="code-grid ide-grid" id="codeGrid">
+    <section class="code-editor ide-editor-pane">
       <label class="sr" for="code">Programm</label>
       <p class="proposal-banner" id="proposalBanner" hidden>
-        Vorschlag von Kiki – der Code ist schreibgeschützt. Unten <strong>Übernehmen</strong> oder <strong>Verwerfen</strong>.
+        Vorschlag von Kiki – der Code ist schreibgeschützt. Unten in der <strong>KI-Hilfe</strong> übernehmen oder verwerfen.
       </p>
       <div class="editor-wrap" id="editorStage">
         <div class="gutter" id="gutter" aria-hidden="true"></div>
@@ -37,38 +55,19 @@
       </div>
       <div class="suggest" id="suggest" hidden></div>
       <p class="paramhint" id="paramhint" hidden></p>
-      <div class="problems" id="problems" hidden>
+      <div class="problems ide-subpanel" id="problems" hidden>
         <h3>Fehler</h3>
         <ul id="problemList"></ul>
       </div>
-      <div class="debug-bar" id="debugBar">
-        <button class="dbg" id="dbgContinue" title="Start / Weiter (F5)">▶</button>
-        <button class="dbg" id="dbgStep" title="Einzelschritt (F8)">⤵</button>
-        <button class="dbg" id="dbgPause" title="Pause (F6)">⏸</button>
-        <button class="dbg" id="dbgStop" title="Stop (Shift+F5)">⏹</button>
-        <button class="dbg" id="dbgMark" title="Haltepunkt setzen (F9)">●</button>
-        <span class="muted" id="dbgStatus"></span>
-      </div>
-      <div class="debug-vars" id="debugVars" hidden>
+      <div class="debug-vars ide-subpanel" id="debugVars" hidden>
         <h3>Variablen</h3>
         <ul id="debugVarList"></ul>
       </div>
-      <div class="row" style="margin-top:10px">
-        <button class="btn" id="run">▶ Starten</button>
-        <button class="btn ghost" id="clearOut">Ausgabe leeren</button>
-      </div>
-      <p class="status" id="status"></p>
-      <p class="muted" style="font-size:.78rem;margin:4px 0 0">
-        Debugger: <strong>F5</strong> starten/weiter, <strong>F8</strong> Einzelschritt, <strong>F9</strong> Haltepunkt, <strong>Shift+F5</strong> stoppen. Variablen zeigt ein Klick auf eine Zeile im Rand.
-      </p>
-      <p class="muted" style="font-size:.78rem;margin:4px 0 0">
-        Tipp: <strong>Tab</strong> übernimmt Vorschlag, <strong>⌘/Ctrl+Enter</strong> startet, <strong>Shift+Scroll</strong> zoomt, <strong>Alt+Scroll</strong> X-Achse, <strong>Ctrl+Scroll</strong> Y-Achse, <strong>Ziehen</strong> verschiebt.
-      </p>
     </section>
 
     <div class="split-v" id="splitV" role="separator" aria-orientation="vertical" title="Ziehen, um Breite zu ändern"></div>
 
-    <section class="code-side" id="codeSide">
+    <section class="code-side ide-side-pane" id="codeSide">
       <div class="canvas-stage" id="canvasStage">
         <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
         <div class="canvas-legend" id="canvasLegend" hidden></div>
@@ -127,178 +126,154 @@
     </section>
   </div>
 
+  <div class="ide-drawer" id="ideDrawer" hidden>
+    <div class="ide-drawer-panel" data-dock-panel="ai" hidden>
+      <section class="ai-panel ide-panel-flat">
+        <div class="ai-mode">
+          <label><input type="radio" name="aiMode" value="edit" checked /> Aktuellen Code ändern</label>
+          <label><input type="radio" name="aiMode" value="new" /> Neues Programm schreiben</label>
+          <label><input type="radio" name="aiMode" value="ask" /> Allgemeine Frage</label>
+        </div>
+        <div class="ai-examples" id="aiExamples" hidden>
+          <button type="button" data-q="Wie messe ich, wie lange mein Programm läuft?">Laufzeit messen</button>
+          <button type="button" data-q="Was macht der Befehl MOD genau?">MOD erklären</button>
+          <button type="button" data-q="Wie frage ich mit INPUT eine Zahl ab?">Eingabe abfragen</button>
+          <button type="button" data-q="Wie speichere ich viele Werte in einem Feld?">Felder nutzen</button>
+          <button type="button" data-q="Wie zeichne ich einen gefüllten Kreis?">Kreis füllen</button>
+        </div>
+        <select class="ai-history" id="aiHistory" aria-label="Letzte Anfragen" hidden></select>
+        <div class="row ai-row">
+          <textarea id="aiPrompt" rows="1" maxlength="1200" placeholder="Was soll geändert werden?"></textarea>
+          <button class="btn" id="aiSend">Ändern</button>
+        </div>
+        <p class="muted ai-hint">Enter = neue Zeile · Strg/⌘ + Enter = senden</p>
+        <p class="status" id="aiStatus"></p>
+        <div id="aiPreview" hidden>
+          <div class="ai-split">
+            <div>
+              <h3 id="aiExplainTitle">Kikis Erklärung</h3>
+              <div class="ai-explain" id="aiExplain"></div>
+            </div>
+            <div>
+              <h3>Änderungen (Diff)</h3>
+              <pre class="ai-code" id="aiCode"></pre>
+            </div>
+          </div>
+          <p class="muted" style="font-size:.78rem;margin:8px 0 0">
+            Grün (+) = neu · Rot (−) = entfernt. „Übernehmen“ behält den Vorschlag, „Verwerfen“ stellt den alten Code wieder her.
+          </p>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" id="aiApply">Übernehmen</button>
+            <button class="btn ghost" id="aiRetry" hidden>Nochmal versuchen</button>
+            <button class="btn ghost" id="aiDiscard">Verwerfen</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="ide-drawer-panel" data-dock-panel="save" hidden>
+      <section class="save-panel ide-panel-flat">
+        <div class="row ai-row">
+          <input type="text" id="saveName" maxlength="40" placeholder="Name, z. B. Stern" />
+          <button class="btn" id="saveProgram">Speichern</button>
+        </div>
+        <ul class="saved-list" id="savedPrograms"></ul>
+      </section>
+    </div>
+
+    <div class="ide-drawer-panel" data-dock-panel="examples" hidden>
+      <section class="examples ide-panel-flat">
+        <button class="chip" data-example="sterne">Stern</button>
+        <button class="chip" data-example="haus">Haus</button>
+        <button class="chip" data-example="einmaleins">Einmaleins</button>
+        <button class="chip" data-example="quadrate">Quadrate</button>
+        <button class="chip" data-example="unterprogramm">Unterprogramm</button>
+        <button class="chip" data-example="parabel">Achsen / Parabel</button>
+        <button class="chip" data-example="dreiD">3D-Szene</button>
+      </section>
+    </div>
+
+    <div class="ide-drawer-panel" data-dock-panel="help" hidden>
+      <section class="ide-panel-flat">
+        <div class="cmd-groups">
+          <div class="cmd-group">
+            <h3>💬 Ein-, Ausgabe &amp; Variablen</h3>
+            <div class="cmd-grid">
+              <code>PRINT …</code><span>etwas ausgeben</span>
+              <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
+              <code>LET A = 5</code><span>Variable setzen</span>
+              <code>CONST X = 3.14</code><span>Konstante festlegen</span>
+              <code>DIM A AS INTEGER</code><span>Variable mit Typ</span>
+              <code>DIM a(3)</code><span>Feld mit Plätzen 0–3</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🔀 Bedingungen &amp; Schleifen</h3>
+            <div class="cmd-grid">
+              <code>IF … THEN / END IF</code><span>Bedingung</span>
+              <code>SELECT CASE / END SELECT</code><span>Mehrfachauswahl</span>
+              <code>FOR … TO … NEXT</code><span>Zählschleife</span>
+              <code>WHILE … WEND</code><span>Schleife</span>
+              <code>DO … LOOP</code><span>Schleife (+ EXIT DO)</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🧩 Unterprogramme &amp; Funktionen</h3>
+            <div class="cmd-grid">
+              <code>SUB name(a)</code><span>Unterprogramm</span>
+              <code>CALL name(1)</code><span>Unterprogramm aufrufen</span>
+              <code>FUNCTION f(n)</code><span>Funktion mit RETURN</span>
+              <code>SWAP a, b</code><span>Werte tauschen</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🐢 Schildkröte &amp; 2D-Grafik</h3>
+            <div class="cmd-grid">
+              <code>FD / BK / RT / LT</code><span>bewegen &amp; drehen</span>
+              <code>PU / PD / SETXY</code><span>Stift hoch/runter/springen</span>
+              <code>LINE / ARROW / PSET</code><span>Linie / Pfeil / Punkt</span>
+              <code>RECT / CIRCLE / ARC</code><span>Rechteck / Kreis / Bogen</span>
+              <code>ELLIPSE / TRIANGLE</code><span>Ellipse / Dreieck</span>
+              <code>DRAWAXIS …, stil</code><span>vbAxisCenter · vbAxisFrame · vbNone</span>
+              <code>COLOR / FILL / DASHED</code><span>Farbe / Füllung / Strich</span>
+              <code>TEXT / LEGEND</code><span>Beschriftung / Legende</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🧊 3D-Modus (drehbar!)</h3>
+            <div class="cmd-grid">
+              <code>DRAWAXIS3D max</code><span>3D-Achsen X/Y/Z</span>
+              <code>BOX3D / CONE3D / CYLINDER3D</code><span>Quader / Kegel / Zylinder</span>
+              <code>SPHERE3D / PYRAMID3D / TORUS3D</code><span>Kugel / Pyramide / Torus</span>
+              <code>LINE3D / ARROW3D / TEXT3D</code><span>Linie / Pfeil / Text</span>
+              <code>CAMERA yaw, pitch</code><span>Blickwinkel</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🔢 Mathe, Winkel &amp; Maus</h3>
+            <div class="cmd-grid">
+              <code>DEG / RAD / ATN2</code><span>Grad / Bogenmaß / Winkel</span>
+              <code>RND / RND(n) / RANDOMIZE</code><span>Zufallszahl</span>
+              <code>MOUSEX / MOUSEY / MOUSEBTN</code><span>Mausposition &amp; Klick</span>
+              <code>PAUSE 50</code><span>warten (Animation)</span>
+              <code>TRUE / FALSE / vbRed…</code><span>VB6-Konstanten</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <nav class="ide-dock" id="ideDock" aria-label="Werkzeuge">
+    <button type="button" class="ide-dock-btn" data-dock="ai">✨ KI-Hilfe</button>
+    <button type="button" class="ide-dock-btn" data-dock="save">💾 Meine Programme</button>
+    <button type="button" class="ide-dock-btn" data-dock="examples">💡 Beispiele</button>
+    <button type="button" class="ide-dock-btn" data-dock="help">📘 Kurz-Hilfe</button>
+    <span class="ide-dock-hint muted">⌘/Ctrl+Enter Start · F5 Debug · F8 Schritt · F9 Haltepunkt · Alt/Ctrl+Scroll X/Y</span>
+    <button type="button" class="ide-dock-close" id="ideDrawerClose" hidden title="Bereich schließen" aria-label="Bereich schließen">✕</button>
+  </nav>
+
   <div class="var-tip" id="varTip" hidden></div>
-
-  <section class="ai-panel">
-    <h2>KI-Hilfe</h2>
-    <p class="muted" style="margin-top:0">
-      Beschreibe, was Kiki bauen soll – z. B. „zeichne ein Haus" oder „ab Zeile 90 die FOR-Schleife rückwärts zählen lassen".
-      Zählt als eine Frage im Tagesbudget.
-    </p>
-    <div class="ai-mode">
-      <label><input type="radio" name="aiMode" value="edit" checked /> Aktuellen Code ändern</label>
-      <label><input type="radio" name="aiMode" value="new" /> Neues Programm schreiben</label>
-      <label><input type="radio" name="aiMode" value="ask" /> Allgemeine Frage</label>
-    </div>
-    <div class="ai-examples" id="aiExamples" hidden>
-      <button type="button" data-q="Wie messe ich, wie lange mein Programm läuft?">Laufzeit messen</button>
-      <button type="button" data-q="Was macht der Befehl MOD genau?">MOD erklären</button>
-      <button type="button" data-q="Wie frage ich mit INPUT eine Zahl ab?">Eingabe abfragen</button>
-      <button type="button" data-q="Wie speichere ich viele Werte in einem Feld?">Felder nutzen</button>
-      <button type="button" data-q="Wie zeichne ich einen gefüllten Kreis?">Kreis füllen</button>
-    </div>
-    <select class="ai-history" id="aiHistory" aria-label="Letzte Anfragen" hidden></select>
-    <div class="row ai-row">
-      <textarea id="aiPrompt" rows="1" maxlength="1200" placeholder="Was soll geändert werden?"></textarea>
-      <button class="btn" id="aiSend">Ändern</button>
-    </div>
-    <p class="muted ai-hint">Enter = neue Zeile · Strg/⌘ + Enter = senden</p>
-    <p class="status" id="aiStatus"></p>
-    <div id="aiPreview" hidden>
-      <div class="ai-split">
-        <div>
-          <h3 id="aiExplainTitle">Kikis Erklärung</h3>
-          <div class="ai-explain" id="aiExplain"></div>
-        </div>
-        <div>
-          <h3>Neuer Code</h3>
-          <pre class="ai-code" id="aiCode"></pre>
-        </div>
-      </div>
-      <p class="muted" style="font-size:.78rem;margin:8px 0 0">
-        Geänderte Zeilen sind im Editor grün markiert. „Übernehmen" behält den Vorschlag, „Verwerfen" stellt den alten Code wieder her.
-      </p>
-      <div class="row" style="margin-top:10px">
-        <button class="btn" id="aiApply">Übernehmen</button>
-        <button class="btn ghost" id="aiRetry" hidden>Nochmal versuchen</button>
-        <button class="btn ghost" id="aiDiscard">Verwerfen</button>
-      </div>
-    </div>
-  </section>
-
-  <section class="save-panel">
-    <h2>Meine Programme</h2>
-    <p class="muted" style="margin-top:0">Speichere dein Programm auf diesem Gerät und lade es später wieder.</p>
-    <div class="row ai-row">
-      <input type="text" id="saveName" maxlength="40" placeholder="Name, z. B. Stern" />
-      <button class="btn" id="saveProgram">Speichern</button>
-    </div>
-    <ul class="saved-list" id="savedPrograms"></ul>
-  </section>
-
-  <section class="examples">
-    <span class="muted">Beispiele:</span>
-    <button class="chip" data-example="sterne">Stern</button>
-    <button class="chip" data-example="haus">Haus</button>
-    <button class="chip" data-example="einmaleins">Einmaleins</button>
-    <button class="chip" data-example="quadrate">Quadrate</button>
-    <button class="chip" data-example="unterprogramm">Unterprogramm</button>
-    <button class="chip" data-example="parabel">Achsen / Parabel</button>
-    <button class="chip" data-example="dreiD">3D-Szene</button>
-  </section>
-
-  <section class="card doc" style="margin-top:26px">
-    <h2>Die wichtigsten Befehle</h2>
-    <div class="cmd-groups">
-      <div class="cmd-group">
-        <h3>💬 Ein-, Ausgabe &amp; Variablen</h3>
-        <div class="cmd-grid">
-          <code>PRINT …</code><span>etwas ausgeben</span>
-          <code>INPUT "Name"; n</code><span>Eingabe abfragen</span>
-          <code>LET A = 5</code><span>Variable setzen</span>
-          <code>CONST X = 3.14</code><span>Konstante festlegen</span>
-          <code>DIM A AS INTEGER</code><span>Variable mit Typ</span>
-          <code>DIM a(3)</code><span>Feld mit Plätzen 0–3</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🔀 Bedingungen &amp; Schleifen</h3>
-        <div class="cmd-grid">
-          <code>IF A &gt; 3 THEN</code><span>Bedingung (Block bis END IF)</span>
-          <code>ELSE / END IF</code><span>sonst / Block beenden</span>
-          <code>FOR I = 1 TO 5</code><span>Schleife starten</span>
-          <code>NEXT I</code><span>Schleife wiederholen</span>
-          <code>WHILE … WEND</code><span>Schleife mit Bedingung</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🧩 Unterprogramme &amp; Funktionen</h3>
-        <div class="cmd-grid">
-          <code>SUB name(a)</code><span>Unterprogramm</span>
-          <code>CALL name(1)</code><span>Unterprogramm aufrufen</span>
-          <code>FUNCTION f(n)</code><span>Funktion mit RETURN</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🐢 Schildkröte (Turtle-Grafik)</h3>
-        <div class="cmd-grid">
-          <code>HOME</code><span>Zeichner in die Mitte</span>
-          <code>FD 50</code><span>50 Schritte vorwärts</span>
-          <code>RT 90</code><span>90° nach rechts</span>
-          <code>LT 45</code><span>45° nach links</span>
-          <code>PU / PD</code><span>Stift hoch / runter</span>
-          <code>SETXY 10, 20</code><span>Position setzen (zeichnet mit PD)</span>
-          <code>HT / ST</code><span>Schildkröte aus/ein</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🎨 Klassisch malen (ohne Turtle)</h3>
-        <div class="cmd-grid">
-          <code>PSET / LINE</code><span>Punkt / Linie</span>
-          <code>ARROW x1,y1,x2,y2</code><span>Pfeil zeichnen</span>
-          <code>RECT x, y, b, h</code><span>Rechteck zeichnen</span>
-          <code>CIRCLE 30</code><span>Kreis zeichnen</span>
-          <code>ELLIPSE x, y, rx, ry</code><span>Ellipse zeichnen</span>
-          <code>TRIANGLE x1,y1,…</code><span>Dreieck zeichnen</span>
-          <code>ARC x, y, r, s, e</code><span>Kreisbogen zeichnen</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>📐 Achsen, Text &amp; Stil</h3>
-        <div class="cmd-grid">
-          <code>DRAWAXIS x1,x2,y1,y2</code><span>Achsen &amp; Skalierung</span>
-          <code>TEXT "Hallo", 0, 40</code><span>Text schreiben</span>
-          <code>LEGEND "Text"</code><span>Legende fest oben links</span>
-          <code>COLOR "rot"</code><span>Stiftfarbe wählen</span>
-          <code>BGCOLOR "schwarz"</code><span>Hintergrundfarbe setzen</span>
-          <code>PENWIDTH 6</code><span>dicke Linien</span>
-          <code>FILL / NOFILL</code><span>Formen füllen / Umriss</span>
-          <code>DASHED / SOLID</code><span>gestrichelte / volle Linien</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🧊 3D-Modus (mit Maus drehbar!)</h3>
-        <div class="cmd-grid">
-          <code>DRAWAXIS3D max</code><span>3D-Achsen X/Y/Z &amp; Raster</span>
-          <code>BOX3D x,y,z,b,t,h</code><span>Quader / Würfel</span>
-          <code>CONE3D x,y,z,r,h</code><span>Kegel zeichnen</span>
-          <code>CYLINDER3D x,y,z,r,h</code><span>Zylinder zeichnen</span>
-          <code>SPHERE3D x,y,z,r</code><span>Kugel zeichnen</span>
-          <code>PYRAMID3D x,y,z,b,h</code><span>Pyramide zeichnen</span>
-          <code>TORUS3D x,y,z,R,r</code><span>Donut / Torus (verdeckte Linien)</span>
-          <code>LINE3D x1,y1,z1,x2,y2,z2</code><span>3D-Linie</span>
-          <code>ARROW3D x1,y1,z1,x2,y2,z2</code><span>3D-Vektor / Pfeil</span>
-          <code>POINT3D x,y,z</code><span>3D-Punkt</span>
-          <code>TEXT3D "t",x,y,z</code><span>3D-Beschriftung</span>
-          <code>CAMERA yaw, pitch</code><span>Blickwinkel setzen</span>
-        </div>
-      </div>
-
-      <div class="cmd-group">
-        <h3>🔢 Mathe &amp; Animation</h3>
-        <div class="cmd-grid">
-          <code>PI / MIN / MAX</code><span>Pi, Minimum, Maximum</span>
-          <code>PAUSE 50</code><span>kurz warten (Animation)</span>
-        </div>
-      </div>
-    </div>
-  </section>
 </main>
 <script type="module" src="/code.js"></script>
 </body>

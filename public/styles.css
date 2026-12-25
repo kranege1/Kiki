@@ -1918,6 +1918,189 @@ h2 { font-size: 1.2rem; }
     color: #fca5a5;
   }
 }
+
+/* Fixed-viewport IDE layout for /programmieren */
+body.ide-body {
+  overflow: hidden;
+  height: 100dvh;
+}
+.ide-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: none;
+  width: 100%;
+  padding: 8px 12px 0;
+  margin: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.ide-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+.ide-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ide-head-left .back {
+  margin: 0;
+  white-space: nowrap;
+}
+.ide-head-left h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ide-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ide-toolbar .debug-bar {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dbg-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.ide-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.ide-status {
+  margin: 0 0 0 auto !important;
+  font-size: 0.82rem;
+  min-height: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ide-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0 !important;
+  overflow: hidden;
+}
+.ide-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.ide-editor-pane .editor-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+}
+.ide-subpanel {
+  flex: 0 0 auto;
+  max-height: 110px;
+  overflow-y: auto;
+  margin-top: 6px !important;
+}
+.ide-side-pane {
+  height: 100% !important;
+  min-height: 0;
+  overflow: hidden;
+}
+.ide-drawer {
+  flex: 0 0 auto;
+  max-height: 44dvh;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.08);
+}
+.ide-panel-flat {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.ide-dock {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 4px calc(7px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  overflow-x: auto;
+}
+.ide-dock-btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 5px 11px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ide-dock-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.ide-dock-hint {
+  margin-left: auto;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.ide-dock-close {
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--ink);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+@media (max-width: 900px) {
+  .ide-dock-hint { display: none; }
+}
+@media (max-width: 860px) {
+  body.ide-body { overflow: auto; height: auto; }
+  .ide-shell { height: auto; overflow: visible; padding-bottom: 12px; }
+  .ide-grid { overflow: visible; }
+  .ide-editor-pane .editor-wrap { height: 46vh !important; }
+  .ide-side-pane { height: 60vh !important; }
+}
 .save-panel {
   margin-top: 22px;
   background: var(--surface);

@@ -2247,3 +2247,38 @@ if (canvasSaveBtn) {
     } catch {}
   });
 }
+
+// Bottom IDE dock drawer toggle (KI-Hilfe / Meine Programme / Beispiele / Kurz-Hilfe)
+const ideDock = document.getElementById('ideDock');
+const ideDrawer = document.getElementById('ideDrawer');
+const ideDrawerClose = document.getElementById('ideDrawerClose');
+let activeDockTab = null;
+
+function setDockTab(tab) {
+  if (!ideDrawer || !ideDock) return;
+  const next = tab && tab !== activeDockTab ? tab : null;
+  activeDockTab = next;
+  ideDrawer.hidden = !next;
+  if (ideDrawerClose) ideDrawerClose.hidden = !next;
+  ideDock.querySelectorAll('.ide-dock-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.dock === next);
+  });
+  ideDrawer.querySelectorAll('[data-dock-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.dockPanel !== next;
+  });
+  if (next === 'ai') document.getElementById('aiPrompt')?.focus();
+  requestAnimationFrame(() => {
+    setupCanvas();
+    render();
+  });
+}
+
+if (ideDock) {
+  ideDock.addEventListener('click', (e) => {
+    const btn = e.target.closest('.ide-dock-btn');
+    if (btn) setDockTab(btn.dataset.dock);
+  });
+}
+if (ideDrawerClose) {
+  ideDrawerClose.addEventListener('click', () => setDockTab(null));
+}
