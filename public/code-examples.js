@@ -316,4 +316,332 @@ FOR a = 0 TO 360 STEP 6
   PAUSE 35
 NEXT a
 LEGEND "Radar-Animation"`,
+
+  // 6. Benchmark & Leistung
+  benchmark: `REM Kiki-BASIC Benchmark-Test (Rechnen, Primzahlen, Grafik)
+CLS
+HT
+PRINT "=== Kiki-BASIC Benchmark ==="
+PRINT "1) Rechnen (2500 x SIN/COS/SQR)..."
+t0 = TIMER
+sum = 0
+FOR i = 1 TO 2500
+  sum = sum + SQR(ABS(SIN(i) * COS(i * 1.3)) + 1)
+NEXT i
+msMath = INT((TIMER - t0) * 1000)
+PRINT "   -> "; msMath; " ms"
+
+PRINT "2) Primzahlen bis 400 suchen..."
+t0 = TIMER
+anz = 0
+FOR n = 2 TO 400
+  isP = 1
+  lim = INT(SQR(n))
+  FOR d = 2 TO lim
+    IF (n MOD d) = 0 THEN
+      isP = 0
+      EXIT FOR
+    END IF
+  NEXT d
+  IF isP = 1 THEN anz = anz + 1
+NEXT n
+msPrime = INT((TIMER - t0) * 1000)
+PRINT "   -> "; anz; " Primzahlen in "; msPrime; " ms"
+
+PRINT "3) Grafik (40 Kreise zeichnen)..."
+DRAWAXIS -10, 10, -10, 10, vbNone
+t0 = TIMER
+NOFILL
+FOR i = 1 TO 40
+  COLOR RGB(60 + i * 4, 130, 220 - i * 3)
+  CIRCLE 0, 0, i * 0.22
+NEXT i
+msDraw = INT((TIMER - t0) * 1000)
+PRINT "   -> "; msDraw; " ms"
+
+ges = msMath + msPrime + msDraw
+IF ges < 1 THEN ges = 1
+punkte = INT(10000 / ges)
+PRINT "----------------------------"
+PRINT "Gesamt: "; ges; " ms | Score: "; punkte; " Punkte"
+
+topY = MAX(msMath, MAX(msPrime, msDraw))
+IF topY < 10 THEN topY = 10
+CLS
+DRAWAXIS 0, 4, 0, INT(topY * 1.25), vbAxisFrame
+FILL
+COLOR vbBlue
+RECT 0.65, 0, 0.7, msMath
+COLOR vbGreen
+RECT 1.65, 0, 0.7, msPrime
+COLOR vbOrange
+RECT 2.65, 0, 0.7, msDraw
+NOFILL
+COLOR vbBlack
+TEXT "Rechnen", 0.62, topY * 0.04
+TEXT CSTR(msMath) & " ms", 0.7, msMath + topY * 0.04
+TEXT "Prim", 1.78, topY * 0.04
+TEXT CSTR(msPrime) & " ms", 1.7, msPrime + topY * 0.04
+TEXT "Grafik", 2.7, topY * 0.04
+TEXT CSTR(msDraw) & " ms", 2.7, msDraw + topY * 0.04
+LEGEND "Benchmark: " & CSTR(ges) & " ms · Score " & CSTR(punkte)`,
+
+  // 7. Spiele
+  zielscheibe: `REM Zielscheiben-Spiel: Triff 10 Ziele so schnell wie möglich!
+CLS
+HT
+RANDOMIZE TIMER
+DRAWAXIS -10, 10, -10, 10, vbNone
+treffer = 0
+ziel = 10
+tx = RND(14) - 7
+ty = RND(12) - 6
+held = 0
+startT = TIMER
+
+DO WHILE treffer < ziel
+  CLS
+  FILL
+  COLOR vbRed
+  CIRCLE tx, ty, 1.8
+  COLOR vbWhite
+  CIRCLE tx, ty, 1.2
+  COLOR vbRed
+  CIRCLE tx, ty, 0.6
+  NOFILL
+  COLOR vbBlack
+  zeit = INT((TIMER - startT) * 10) / 10
+  LEGEND "Treffer: " & CSTR(treffer) & "/" & CSTR(ziel) & " · Zeit: " & CSTR(zeit) & " s"
+
+  IF MOUSEBTN = 1 AND held = 0 THEN
+    dx = MOUSEX - tx
+    dy = MOUSEY - ty
+    dist = SQR(dx * dx + dy * dy)
+    IF dist <= 1.9 THEN
+      BEEP
+      treffer = treffer + 1
+      tx = RND(14) - 7
+      ty = RND(12) - 6
+    END IF
+  END IF
+  held = MOUSEBTN
+  PAUSE 25
+LOOP
+
+gesamt = INT((TIMER - startT) * 100) / 100
+CLS
+COLOR vbGreen
+TEXT "GESCHAFFT!", -3.2, 1.2
+COLOR vbBlack
+TEXT "10 Ziele in " & CSTR(gesamt) & " s", -4.5, -0.6
+PRINT "10 Treffer in "; gesamt; " Sekunden!"
+PRINT "Schnitt pro Ziel: "; INT(gesamt * 100) / 1000; " s"`,
+
+  pong: `REM Pong gegen Kiki (Maus/Finger hoch & runter bewegen!)
+CLS
+HT
+RANDOMIZE TIMER
+DRAWAXIS -10, 10, -7, 7, vbAxisFrame
+bx = 0
+by = 0
+vx = 0.28
+vy = 0.19
+py = 0
+cy = 0
+pScore = 0
+cScore = 0
+
+DO WHILE pScore < 5 AND cScore < 5
+  py = MOUSEY
+  IF py > 5.2 THEN py = 5.2
+  IF py < -5.2 THEN py = -5.2
+
+  IF cy < by - 0.18 THEN cy = cy + 0.16
+  IF cy > by + 0.18 THEN cy = cy - 0.16
+  IF cy > 5.2 THEN cy = 5.2
+  IF cy < -5.2 THEN cy = -5.2
+
+  bx = bx + vx
+  by = by + vy
+
+  IF by > 6.6 OR by < -6.6 THEN vy = -vy
+  IF bx < -8.6 AND bx > -9.4 AND ABS(by - py) < 1.8 THEN
+    vx = ABS(vx) * 1.04
+    vy = (by - py) * 0.14
+    BEEP
+  END IF
+  IF bx > 8.6 AND bx < 9.4 AND ABS(by - cy) < 1.8 THEN
+    vx = -ABS(vx) * 1.04
+    vy = (by - cy) * 0.14
+    BEEP
+  END IF
+
+  IF bx < -10 THEN
+    cScore = cScore + 1
+    bx = 0
+    by = 0
+    vx = 0.28
+    vy = (RND - 0.5) * 0.3
+  END IF
+  IF bx > 10 THEN
+    pScore = pScore + 1
+    bx = 0
+    by = 0
+    vx = -0.28
+    vy = (RND - 0.5) * 0.3
+  END IF
+
+  CLS
+  FILL
+  COLOR vbBlue
+  RECT -9.2, py - 1.5, 0.55, 3
+  COLOR vbRed
+  RECT 8.65, cy - 1.5, 0.55, 3
+  COLOR vbBlack
+  CIRCLE bx, by, 0.38
+  NOFILL
+  LEGEND "Du " & CSTR(pScore) & " : " & CSTR(cScore) & " Kiki  (bis 5)"
+  PAUSE 25
+LOOP
+
+IF pScore >= 5 THEN
+  TEXT "DU GEWINNST!", -3.8, 0
+  PRINT "Sieg! Endstand "; pScore; " : "; cScore
+ELSE
+  TEXT "KIKI GEWINNT!", -3.8, 0
+  PRINT "Knapp! Endstand "; pScore; " : "; cScore
+END IF`,
+
+  ausweichen: `REM Asteroiden-Ausweichspiel (Maus/Finger links & rechts!)
+CLS
+HT
+RANDOMIZE TIMER
+DRAWAXIS -10, 10, -8, 8, vbNone
+BGCOLOR "#141824"
+px = 0
+ax = RND(16) - 8
+ay = 8.5
+a2x = RND(16) - 8
+a2y = 14
+tempo = 0.28
+punkte = 0
+alive = 1
+
+DO WHILE alive = 1
+  px = MOUSEX
+  IF px < -9 THEN px = -9
+  IF px > 9 THEN px = 9
+
+  ay = ay - tempo
+  a2y = a2y - tempo * 0.9
+
+  IF ay < -8.5 THEN
+    ay = 8.5
+    ax = RND(16) - 8
+    punkte = punkte + 1
+    tempo = tempo + 0.015
+  END IF
+  IF a2y < -8.5 THEN
+    a2y = 8.5
+    a2x = RND(16) - 8
+    punkte = punkte + 1
+  END IF
+
+  IF ABS(ax - px) < 1.3 AND ABS(ay - (-6.2)) < 1.3 THEN alive = 0
+  IF ABS(a2x - px) < 1.3 AND ABS(a2y - (-6.2)) < 1.3 THEN alive = 0
+
+  CLS
+  BGCOLOR "#141824"
+  FILL
+  COLOR vbGreen
+  TRIANGLE px - 0.8, -6.9, px + 0.8, -6.9, px, -5.1
+  COLOR vbRed
+  CIRCLE ax, ay, 0.9
+  COLOR vbOrange
+  CIRCLE a2x, a2y, 0.9
+  NOFILL
+  LEGEND "Ausgewichen: " & CSTR(punkte) & "  (Maus/Finger steuert)"
+  PAUSE 25
+LOOP
+
+BEEP
+COLOR vbWhite
+TEXT "CRASH! Score: " & CSTR(punkte), -4.2, 0
+PRINT "Game Over! Ausgewichene Asteroiden: "; punkte`,
+
+  zahlenraten: `REM Zahlenraten-Spiel (1 bis 100)
+CLS
+RANDOMIZE TIMER
+geheim = RND(100) + 1
+versuche = 0
+PRINT "Ich habe mir eine Zahl zwischen 1 und 100 gemerkt!"
+DO
+  INPUT "Dein Tipp (1-100)"; tipp
+  versuche = versuche + 1
+  IF tipp < geheim THEN
+    PRINT versuche; ". Versuch: "; tipp; " ist zu KLEIN!"
+  ELSEIF tipp > geheim THEN
+    PRINT versuche; ". Versuch: "; tipp; " ist zu GROSS!"
+  END IF
+LOOP WHILE tipp <> geheim
+
+PRINT "RICHTIG! Die Zahl war "; geheim; "!"
+PRINT "Du hast "; versuche; " Versuche gebraucht."
+SELECT CASE versuche
+  CASE 1, 2, 3, 4
+    PRINT "Bewertung: Spitzenklasse!"
+  CASE 5, 6, 7
+    PRINT "Bewertung: Sehr stark!"
+  CASE ELSE
+    PRINT "Bewertung: Gut geloest!"
+END SELECT`,
+
+  ssp: `REM Schere-Stein-Papier (5 Runden gegen Kiki)
+CLS
+HT
+RANDOMIZE TIMER
+du = 0
+kiki = 0
+remis = 0
+FOR r = 1 TO 5
+  PRINT "=== Runde "; r; " von 5 ==="
+  INPUT "1=Schere, 2=Stein, 3=Papier"; wahl
+  IF wahl < 1 OR wahl > 3 THEN wahl = 1
+  kw = RND(3) + 1
+  SELECT CASE kw
+    CASE 1
+      kName = "Schere"
+    CASE 2
+      kName = "Stein"
+    CASE ELSE
+      kName = "Papier"
+  END SELECT
+  PRINT "Runde "; r; ": Kiki nimmt "; kName
+  IF wahl = kw THEN
+    PRINT "  -> Unentschieden!"
+    remis = remis + 1
+  ELSEIF (wahl = 1 AND kw = 3) OR (wahl = 2 AND kw = 1) OR (wahl = 3 AND kw = 2) THEN
+    PRINT "  -> Du gewinnst die Runde!"
+    du = du + 1
+  ELSE
+    PRINT "  -> Kiki gewinnt die Runde!"
+    kiki = kiki + 1
+  END IF
+NEXT r
+
+DRAWAXIS 0, 4, 0, 6, vbAxisFrame
+FILL
+COLOR vbGreen
+RECT 0.65, 0, 0.7, du
+COLOR vbRed
+RECT 1.65, 0, 0.7, kiki
+COLOR vbOrange
+RECT 2.65, 0, 0.7, remis
+NOFILL
+COLOR vbBlack
+TEXT "Du", 0.85, du + 0.3
+TEXT "Kiki", 1.78, kiki + 0.3
+TEXT "Remis", 2.7, remis + 0.3
+LEGEND "Du " & CSTR(du) & " · Kiki " & CSTR(kiki) & " · Remis " & CSTR(remis)
+PRINT "Endstand: Du "; du; " : "; kiki; " Kiki (Remis: "; remis; ")"`,
 };

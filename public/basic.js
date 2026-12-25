@@ -266,7 +266,8 @@ class Parser {
     let v = this.andExpr();
     while (this.isWord('OR')) {
       this.i++;
-      v = truth(v) || truth(this.andExpr()) ? 1 : 0;
+      const rhs = this.andExpr();
+      v = truth(v) || truth(rhs) ? 1 : 0;
     }
     return v;
   }
@@ -274,7 +275,8 @@ class Parser {
     let v = this.notExpr();
     while (this.isWord('AND')) {
       this.i++;
-      v = truth(v) && truth(this.notExpr()) ? 1 : 0;
+      const rhs = this.notExpr();
+      v = truth(v) && truth(rhs) ? 1 : 0;
     }
     return v;
   }
