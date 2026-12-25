@@ -1793,12 +1793,20 @@ function setStatus(text, error = false, warn = false) {
 }
 
 let asyncRunToken = 0;
+let isProgramRunning = false;
+let programUsesMouse = false;
 let fpsRafId = null;
 let fpsFrames = 0;
 let fpsWinStart = 0;
 let lastFps = null;
 
+function isInteractiveMouseMode() {
+  return isProgramRunning && programUsesMouse && !renderer3D.isActive();
+}
+
 function setRunState(state, text, perf = null) {
+  isProgramRunning = state === 'running';
+  if (canvas) canvas.classList.toggle('is-mouse-active', isInteractiveMouseMode());
   if (runPill) {
     runPill.classList.remove('is-idle', 'is-running', 'is-paused', 'is-done', 'is-error');
     runPill.classList.add(`is-${state}`);
@@ -1871,6 +1879,7 @@ async function runProgram() {
   resetScene();
   const started = performance.now();
   lastFps = null;
+  programUsesMouse = /\b(MOUSEX|MOUSEY|MOUSEBTN)\b/i.test(editor.value);
   let longLoopWarn = null;
   setRunState('running', 'Läuft…');
   try {
@@ -2268,19 +2277,37 @@ canvas.addEventListener(
   { passive: false }
 );
 
-// Mouse / touch drag: rotates camera in 3D mode, pans view in 2D mode
+// Mouse / touch drag:
+// - In interactive MOUSEX/MOUSEY/MOUSEBTN programs (2D): keep canvas fixed so dragging paints cleanly (Shift+drag still pans)
+// - In 3D mode: rotates camera
+// - Otherwise: pans the 2D view
 let panDrag = null;
+let mousePainting = false;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   const mpt = clientToWorld(e.clientX, e.clientY);
   if (mpt) mouseState = { x: mpt.x, y: mpt.y, btn: 1 };
   else mouseState = { ...mouseState, btn: 1 };
+
+  if (isInteractiveMouseMode() && !e.shiftKey) {
+    e.preventDefault();
+    mousePainting = true;
+    canvas.setPointerCapture?.(e.pointerId);
+    return;
+  }
+
   const cam = renderer3D.getCamera();
   panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: cam.yaw, startPitch: cam.pitch };
   canvas.classList.add('is-dragging');
   canvas.setPointerCapture?.(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
+  const mpt = clientToWorld(e.clientX, e.clientY);
+  if (mpt) mouseState = { ...mouseState, x: mpt.x, y: mpt.y };
+  if (mousePainting) {
+    e.preventDefault();
+    return;
+  }
   if (!panDrag) return;
   const dxPx = e.clientX - panDrag.x;
   const dyPx = e.clientY - panDrag.y;
@@ -2298,6 +2325,10 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endPanDrag = (e) => {
   mouseState = { ...mouseState, btn: 0 };
+  if (mousePainting) {
+    mousePainting = false;
+    try { canvas.releasePointerCapture?.(e.pointerId); } catch {}
+  }
   if (!panDrag) return;
   panDrag = null;
   canvas.classList.remove('is-dragging');

@@ -1772,6 +1772,7 @@ h2 { font-size: 1.2rem; }
   touch-action: none;
 }
 #turtle.is-dragging { cursor: grabbing; }
+#turtle.is-mouse-active { cursor: crosshair; }
 .canvas-coords {
   position: absolute;
   left: 10px;
