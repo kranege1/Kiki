@@ -26,7 +26,11 @@ export function setupDebugger({
   resetScene,
   handlers,
   hasProposal,
+  onRunStateChange,
 }) {
+  const reportState = (state, text, perf = null) => {
+    if (typeof onRunStateChange === 'function') onRunStateChange(state, text, perf);
+  };
   const breakpoints = new Set();
   let debugSession = null;
   let debugLine = null;
@@ -119,6 +123,7 @@ export function setupDebugger({
       updateHighlight();
       renderVariables(snap.variables);
       handleDebugError(snap.error);
+      reportState('error', 'Fehler');
       return;
     }
     debugLine = snap.done ? null : snap.line;
@@ -127,9 +132,11 @@ export function setupDebugger({
     if (snap.done) {
       dbgStatus.textContent = 'Fertig.';
       releaseDebugInteraction();
+      reportState('done', 'Fertig');
     } else {
       acquireDebugInteraction();
       dbgStatus.textContent = message || `Pause bei Zeile ${lineLabelFor(snap.line)}`;
+      reportState('paused', 'Pausiert');
     }
   }
 
@@ -158,6 +165,7 @@ export function setupDebugger({
     updateHighlight();
     if (debugVars) debugVars.hidden = true;
     if (dbgStatus && !silent) dbgStatus.textContent = 'Debugger gestoppt.';
+    if (!silent) reportState('idle', 'Bereit');
     renderDebugLayer();
   }
 
@@ -213,8 +221,11 @@ export function setupDebugger({
 
     debugRunning = true;
     debugPauseRequested = false;
+    reportState('running', 'Läuft…');
     let counter = 0;
     let resumed = false;
+    let winStart = performance.now();
+    let busyMs = 0;
 
     while (debugSession) {
       const before = debugSession.snapshot();
@@ -224,7 +235,9 @@ export function setupDebugger({
       if (resumed && breakpoints.has(before.line)) break;
       resumed = true;
 
+      const t0 = performance.now();
       const snap = debugSession.step();
+      busyMs += performance.now() - t0;
       counter++;
       if (snap.error) {
         debugRunning = false;
@@ -238,7 +251,16 @@ export function setupDebugger({
         return;
       }
       if (breakpoints.has(snap.line)) break;
-      if (counter % 300 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      if (counter % 300 === 0) {
+        const now = performance.now();
+        if (now - winStart >= 220) {
+          const cpuPct = Math.min(100, Math.round((busyMs / Math.max(1, now - winStart)) * 100));
+          reportState('running', 'Läuft…', { cpuPct });
+          winStart = now;
+          busyMs = 0;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
     }
 
     debugRunning = false;

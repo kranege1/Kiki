@@ -2154,6 +2154,71 @@ body.ide-body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.run-pill,
+.perf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.run-pill[hidden],
+.perf-pill[hidden] { display: none; }
+.run-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a5a09a;
+  flex: 0 0 auto;
+}
+.run-pill.is-running {
+  background: rgba(24, 158, 96, 0.12);
+  border-color: rgba(24, 158, 96, 0.35);
+  color: #107847;
+}
+.run-pill.is-running .run-dot {
+  background: #18a362;
+  animation: runPulse 1s ease-in-out infinite;
+}
+.run-pill.is-paused {
+  background: rgba(217, 154, 0, 0.14);
+  border-color: rgba(217, 154, 0, 0.4);
+  color: #9b6c00;
+}
+.run-pill.is-paused .run-dot { background: #d99a00; }
+.run-pill.is-done {
+  background: rgba(20, 118, 92, 0.08);
+  border-color: rgba(20, 118, 92, 0.25);
+  color: #0f6b53;
+}
+.run-pill.is-done .run-dot { background: #14765c; }
+.run-pill.is-error {
+  background: rgba(214, 69, 69, 0.12);
+  border-color: rgba(214, 69, 69, 0.35);
+  color: #b52d2d;
+}
+.run-pill.is-error .run-dot { background: #d64545; }
+.perf-pill {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: #fffdf9;
+  cursor: help;
+}
+@keyframes runPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.55; }
+}
 .ide-grid {
   flex: 1 1 auto;
   min-height: 0;

@@ -47,6 +47,9 @@ const canvasAspectBtn = document.getElementById('canvasAspectBtn');
 const editor = document.getElementById('code');
 const output = document.getElementById('out');
 const statusEl = document.getElementById('status');
+const runPill = document.getElementById('runPill');
+const runStateText = document.getElementById('runStateText');
+const perfPill = document.getElementById('perfPill');
 const gutter = document.getElementById('gutter');
 const editorArea = document.querySelector('.editor-area');
 const editorStage = document.getElementById('editorStage');
@@ -1789,6 +1792,64 @@ function setStatus(text, error = false) {
 }
 
 let asyncRunToken = 0;
+let fpsRafId = null;
+let fpsFrames = 0;
+let fpsWinStart = 0;
+let lastFps = null;
+
+function setRunState(state, text, perf = null) {
+  if (runPill) {
+    runPill.classList.remove('is-idle', 'is-running', 'is-paused', 'is-done', 'is-error');
+    runPill.classList.add(`is-${state}`);
+  }
+  if (runStateText) runStateText.textContent = text;
+  if (state === 'running') startFpsMonitor();
+  else stopFpsMonitor();
+  if (perf) renderPerfPill(perf);
+  else if (state === 'idle' && perfPill) {
+    perfPill.hidden = true;
+    perfPill.textContent = '';
+  }
+}
+
+function renderPerfPill({ cpuPct = null, fps = null, elapsedMs = null } = {}) {
+  if (!perfPill) return;
+  const parts = [];
+  if (cpuPct !== null && Number.isFinite(cpuPct)) parts.push(`Thread ~${cpuPct}%`);
+  if (fps !== null && Number.isFinite(fps)) parts.push(`${fps} FPS`);
+  if (elapsedMs !== null && Number.isFinite(elapsedMs)) parts.push(`${Math.round(elapsedMs)} ms`);
+  if (!parts.length) {
+    perfPill.hidden = true;
+    perfPill.textContent = '';
+    return;
+  }
+  perfPill.hidden = false;
+  perfPill.textContent = parts.join(' · ');
+}
+
+function startFpsMonitor() {
+  if (fpsRafId !== null || typeof requestAnimationFrame !== 'function') return;
+  fpsFrames = 0;
+  fpsWinStart = performance.now();
+  const tick = (now) => {
+    fpsFrames += 1;
+    const dt = now - fpsWinStart;
+    if (dt >= 500) {
+      lastFps = Math.round((fpsFrames * 1000) / dt);
+      fpsFrames = 0;
+      fpsWinStart = now;
+    }
+    fpsRafId = requestAnimationFrame(tick);
+  };
+  fpsRafId = requestAnimationFrame(tick);
+}
+
+function stopFpsMonitor() {
+  if (fpsRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(fpsRafId);
+  }
+  fpsRafId = null;
+}
 
 async function runProgram() {
   asyncRunToken += 1;
@@ -1801,13 +1862,16 @@ async function runProgram() {
   hoverX = null;
   if (errorLines.size) {
     setStatus('Bitte zuerst die Fehler beheben.', true);
+    setRunState('error', 'Fehler');
     return;
   }
   setStatus('');
   output.textContent = '';
   resetScene();
   const started = performance.now();
+  lastFps = null;
   const hasPause = /\b(PAUSE|WAIT)\b/i.test(editor.value);
+  setRunState('running', 'Läuft…');
   try {
     if (!hasPause) {
       runBasic(editor.value, {
@@ -1820,7 +1884,9 @@ async function runProgram() {
         maxSteps: 200000,
         maxOutput: 20000,
       });
-      setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+      const elapsed = performance.now() - started;
+      setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+      setRunState('done', 'Fertig', { elapsedMs: elapsed });
       return;
     }
 
@@ -1837,17 +1903,30 @@ async function runProgram() {
     });
     const session = res.debug;
     setStatus('Läuft…');
+    let winStart = performance.now();
+    let busyMs = 0;
     while (myToken === asyncRunToken) {
       let burst = 0;
       let snap = session.snapshot();
+      const burstStart = performance.now();
       while (!snap.done && !snap.error && !snap.pauseMs && burst < 400) {
         snap = session.step();
         burst += 1;
       }
+      busyMs += performance.now() - burstStart;
       if (snap.error) throw snap.error;
       if (snap.done) {
-        setStatus(`Fertig in ${Math.round(performance.now() - started)} ms`);
+        const elapsed = performance.now() - started;
+        setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+        setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         break;
+      }
+      const now = performance.now();
+      if (now - winStart >= 250) {
+        const cpuPct = Math.min(100, Math.round((busyMs / Math.max(1, now - winStart)) * 100));
+        renderPerfPill({ cpuPct, fps: lastFps });
+        winStart = now;
+        busyMs = 0;
       }
       await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
     }
@@ -1858,6 +1937,7 @@ async function runProgram() {
     } else {
       setStatus('Da ist etwas schiefgelaufen: ' + err.message, true);
     }
+    setRunState('error', 'Fehler');
   }
 }
 
@@ -1889,6 +1969,7 @@ debuggerCtl = setupDebugger({
   resetScene,
   handlers,
   hasProposal: () => Boolean(aiCtl?.hasProposal()),
+  onRunStateChange: (state, text, perf) => setRunState(state, text, perf ? { ...perf, fps: lastFps } : null),
 });
 
 function loadExample(name) {
@@ -2040,6 +2121,9 @@ document.getElementById('run').addEventListener('click', runProgram);
 document.getElementById('clearOut').addEventListener('click', () => {
   output.textContent = '';
   setStatus('');
+  if (runStateText?.textContent !== 'Läuft…' && runStateText?.textContent !== 'Pausiert') {
+    setRunState('idle', 'Bereit');
+  }
 });
 for (const button of document.querySelectorAll('[data-example]')) {
   button.addEventListener('click', () => loadExample(button.dataset.example));

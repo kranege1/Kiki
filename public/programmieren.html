@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=36" />
+<link rel="stylesheet" href="/styles.css?v=37" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -31,6 +31,11 @@
     </div>
     <span class="ide-sep" aria-hidden="true"></span>
     <button class="btn small ghost" id="clearOut">Ausgabe leeren</button>
+    <span class="run-pill is-idle" id="runPill" role="status" aria-live="polite" title="Programmstatus">
+      <span class="run-dot" aria-hidden="true"></span>
+      <span id="runStateText">Bereit</span>
+    </span>
+    <span class="perf-pill" id="perfPill" hidden title="Browser-Hauptthread-Last &amp; Bildrate von Kiki. Echte System-CPU/GPU-% dürfen Browser aus Sicherheitsgründen nicht auslesen."></span>
     <p class="status ide-status" id="status"></p>
   </div>
 
@@ -313,6 +318,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=36"></script>
+<script type="module" src="/code.js?v=37"></script>
 </body>
 </html>
