@@ -2261,22 +2261,22 @@ function setDockTab(tab) {
   ideDrawer.hidden = !next;
   if (ideDrawerClose) ideDrawerClose.hidden = !next;
   ideDock.querySelectorAll('.ide-dock-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.dock === next);
+    const active = btn.dataset.dock === next;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   ideDrawer.querySelectorAll('[data-dock-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.dockPanel !== next;
   });
-  if (next === 'ai') document.getElementById('aiPrompt')?.focus();
-  requestAnimationFrame(() => {
-    setupCanvas();
-    render();
-  });
 }
 
 if (ideDock) {
-  ideDock.addEventListener('click', (e) => {
-    const btn = e.target.closest('.ide-dock-btn');
-    if (btn) setDockTab(btn.dataset.dock);
+  ideDock.querySelectorAll('.ide-dock-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDockTab(btn.dataset.dock);
+    });
   });
 }
 if (ideDrawerClose) {
