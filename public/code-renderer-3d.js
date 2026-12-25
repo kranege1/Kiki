@@ -497,11 +497,12 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             }
           }
         }
-        const coneDepth = project3D(x, y, z + h / 2).depth;
-        ops.push({
-          layer: 2,
-          depth: coneDepth,
-          draw: () => {
+        if (!solidMode) {
+          const coneDepth = project3D(x, y, z + h / 2).depth;
+          ops.push({
+            layer: 2,
+            depth: coneDepth,
+            draw: () => {
             const segs = Math.max(20, Math.round(64 * detailScale));
             const pts = [];
             for (let i = 0; i <= segs; i += 1) {
@@ -536,6 +537,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             }
           },
         });
+        }
       } else if (it.kind === 'cylinder') {
         const { x, y, z, r, h, color, width, dashed, filled } = it;
         const topVisible = toCam[2] >= 0;
@@ -577,20 +579,22 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
             ops.push({ layer: 1, depth: avgDepth(capPts), draw: () => drawPoly3D(capPts, color, 0.28) });
           }
         }
-        const cylDepth = project3D(x, y, z + h / 2).depth;
-        ops.push({
-          layer: 2,
-          depth: cylDepth,
-          draw: () => {
-            drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
-            drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);
-            // Exact outer silhouette edges at baseAngle ± 90° (always solid unless DASHED)
-            const a1 = baseAngle + Math.PI / 2;
-            const a2 = baseAngle - Math.PI / 2;
-            drawLine3D(x + r * Math.cos(a1), y + r * Math.sin(a1), z, x + r * Math.cos(a1), y + r * Math.sin(a1), z + h, color, width, dashed, 1);
-            drawLine3D(x + r * Math.cos(a2), y + r * Math.sin(a2), z, x + r * Math.cos(a2), y + r * Math.sin(a2), z + h, color, width, dashed, 1);
-          },
-        });
+        if (!solidMode) {
+          const cylDepth = project3D(x, y, z + h / 2).depth;
+          ops.push({
+            layer: 2,
+            depth: cylDepth,
+            draw: () => {
+              drawRing3D(x, y, z, r, 'xy', color, width, dashed, !topVisible);
+              drawRing3D(x, y, z + h, r, 'xy', color, width, dashed, topVisible);
+              // Exact outer silhouette edges at baseAngle ± 90° (always solid unless DASHED)
+              const a1 = baseAngle + Math.PI / 2;
+              const a2 = baseAngle - Math.PI / 2;
+              drawLine3D(x + r * Math.cos(a1), y + r * Math.sin(a1), z, x + r * Math.cos(a1), y + r * Math.sin(a1), z + h, color, width, dashed, 1);
+              drawLine3D(x + r * Math.cos(a2), y + r * Math.sin(a2), z, x + r * Math.cos(a2), y + r * Math.sin(a2), z + h, color, width, dashed, 1);
+            },
+          });
+        }
       } else if (it.kind === 'sphere') {
         const { x, y, z, r, color, width, dashed, filled } = it;
         const pc = project3D(x, y, z);
