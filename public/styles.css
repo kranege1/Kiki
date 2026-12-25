@@ -2073,6 +2073,27 @@ body.ide-body {
   background: transparent !important;
   box-shadow: none !important;
 }
+.example-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 14px;
+}
+.example-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.example-group-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .ide-dock {
   flex: 0 0 auto;
   display: flex;
