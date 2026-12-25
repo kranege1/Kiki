@@ -7,6 +7,13 @@ import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
 import { detectPlottedFunctions, formatCoordValue } from '/code-plot.js';
+import {
+  extractUserSymbols,
+  getActiveCallContext,
+  buildCompletions,
+  getCaretCoords,
+  isInCommentOrString,
+} from '/code-intellisense.js';
 
 const BASE_W = 640;
 const BASE_H = 440;
@@ -41,6 +48,7 @@ const output = document.getElementById('out');
 const statusEl = document.getElementById('status');
 const gutter = document.getElementById('gutter');
 const editorArea = document.querySelector('.editor-area');
+const editorStage = document.getElementById('editorStage');
 const highlight = document.getElementById('highlight');
 const suggestEl = document.getElementById('suggest');
 const paramEl = document.getElementById('paramhint');
@@ -230,17 +238,6 @@ const DESCRIPTIONS = {
   OR: 'eines muss stimmen',
   NOT: 'Gegenteil',
   MOD: 'Rest beim Teilen',
-};
-
-const BUILTIN_SIGS = {
-  ABS: ['zahl'],
-  INT: ['zahl'],
-  ROUND: ['zahl'],
-  SQR: ['zahl'],
-  SIN: ['grad'],
-  COS: ['grad'],
-  RND: ['bis'],
-  LEN: ['text'],
 };
 
 /* ------------------------------ canvas ------------------------------ */
@@ -1371,6 +1368,7 @@ function syncScroll() {
   highlight.scrollLeft = editor.scrollLeft;
   gutter.scrollTop = editor.scrollTop;
   debuggerCtl?.renderDebugLayer();
+  positionIntellisense();
 }
 
 
@@ -1395,27 +1393,16 @@ function indentOfLine(pos) {
 let suggestions = [];
 let selected = 0;
 let lastSignature = '';
+let activeCallCtx = null;
+
+const RESERVED_UPPER = new Set([...CONTROL, ...COMMANDS, ...BUILTINS]);
 
 function lineStartOf(pos) {
   return editor.value.lastIndexOf('\n', pos - 1) + 1;
 }
 
 function contextAt(pos) {
-  const start = lineStartOf(pos);
-  let inString = false;
-  for (let i = start; i < pos; i++) {
-    const c = editor.value[i];
-    if (c === '"') {
-      if (inString && editor.value[i + 1] === '"') {
-        i++;
-        continue;
-      }
-      inString = !inString;
-    }
-    if (!inString && c === "'") return { blocked: true };
-  }
-  if (inString) return { blocked: true };
-  return { start };
+  return isInCommentOrString(editor.value, pos);
 }
 
 function wordRange(pos) {
@@ -1425,40 +1412,121 @@ function wordRange(pos) {
 }
 
 function allCandidates() {
-  const names = userNames();
   const list = [];
   for (const name of [...CONTROL, ...COMMANDS, ...BUILTINS]) {
     list.push({ name, kind: COMMANDS.has(name) ? 'cmd' : BUILTINS.has(name) ? 'fn' : 'kw' });
   }
-  for (const name of names) list.push({ name, kind: 'sub', own: true });
   return list;
 }
 
-function updateSuggestions() {
+function getUserSymbols() {
+  return extractUserSymbols(editor.value, RESERVED_UPPER);
+}
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function positionIntellisense() {
+  if (!editorStage) return;
+  const stageW = editorStage.clientWidth || 400;
+  const stageH = editorStage.clientHeight || 300;
+  const caret = editor.selectionStart ?? 0;
+  const coords = getCaretCoords(editor, caret, editorStage);
+  const pad = 8;
+
+  // Hide gracefully if caret scrolled out of view vertically
+  const caretOutOfView = coords.bottom < 0 || coords.top > stageH;
+  if (caretOutOfView) {
+    paramEl.style.visibility = 'hidden';
+    suggestEl.style.visibility = 'hidden';
+    return;
+  }
+
+  let paramAbove = true;
+  if (!paramEl.hidden) {
+    paramEl.style.visibility = 'visible';
+    const pw = Math.min(paramEl.offsetWidth || 260, stageW - pad * 2);
+    const ph = paramEl.offsetHeight || 56;
+    const left = clamp(coords.left - 8, pad, Math.max(pad, stageW - pw - pad));
+    let top = coords.top - ph - 6;
+    if (top < pad) {
+      top = coords.bottom + 6;
+      paramAbove = false;
+    }
+    paramEl.style.left = `${Math.round(left)}px`;
+    paramEl.style.top = `${Math.round(clamp(top, pad, Math.max(pad, stageH - ph - pad)))}px`;
+  }
+
+  if (!suggestEl.hidden) {
+    suggestEl.style.visibility = 'visible';
+    const sw = Math.min(suggestEl.offsetWidth || 320, stageW - pad * 2);
+    const sh = suggestEl.offsetHeight || 180;
+    const left = clamp(coords.left - 8, pad, Math.max(pad, stageW - sw - pad));
+    let top = coords.bottom + 6;
+    // If signature card is below the caret, push dropdown below it
+    if (!paramEl.hidden && !paramAbove) {
+      const pBottom = (parseFloat(paramEl.style.top) || 0) + (paramEl.offsetHeight || 56);
+      top = pBottom + 4;
+    }
+    if (top + sh > stageH - pad) {
+      const aboveTop = (!paramEl.hidden && paramAbove)
+        ? (parseFloat(paramEl.style.top) || coords.top) - sh - 4
+        : coords.top - sh - 6;
+      if (aboveTop >= pad) top = aboveTop;
+      else top = Math.max(pad, stageH - sh - pad);
+    }
+    suggestEl.style.left = `${Math.round(left)}px`;
+    suggestEl.style.top = `${Math.round(top)}px`;
+  }
+}
+
+function updateSuggestions(forceOpen = false) {
+  if (aiCtl?.hasProposal()) {
+    hideSuggestions();
+    return;
+  }
   const caret = editor.selectionStart;
   const ctxInfo = contextAt(caret);
   const { word } = wordRange(caret);
+  const userSymbols = getUserSymbols();
+  activeCallCtx = getActiveCallContext(editor.value, caret, userSymbols);
 
-  if (ctxInfo.blocked || word.length < 1) {
+  const activeParam = activeCallCtx?.params?.[activeCallCtx.argIndex];
+  const inEnumSlot = Boolean(activeParam?.values?.length);
+
+  // Allow string color completion inside quotes when parameter has values
+  if (ctxInfo.inComment) {
+    hideSuggestions();
+    return;
+  }
+  if (ctxInfo.inString && !inEnumSlot) {
+    hideSuggestions();
+    return;
+  }
+  if (!forceOpen && word.length < 1 && !inEnumSlot) {
     hideSuggestions();
     return;
   }
 
   const upper = word.toUpperCase();
-  suggestions = allCandidates()
-    .filter((item) =>
-      item.name === upper ? Boolean(SNIPPETS[item.name]) : item.name.startsWith(upper)
-    )
-    .sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name))
-    .slice(0, 8);
+  suggestions = buildCompletions({
+    word,
+    wordUpper: upper,
+    callCtx: activeCallCtx,
+    candidates: allCandidates(),
+    snippets: SNIPPETS,
+    descriptions: DESCRIPTIONS,
+    userSymbols,
+    forceOpen,
+  });
 
   if (!suggestions.length) {
     hideSuggestions();
     return;
   }
 
-  // Keep the highlighted entry when the list did not change (e.g. after keyup).
-  const signature = suggestions.map((item) => item.name).join('|');
+  const signature = suggestions.map((item) => `${item.kind}:${item.label}`).join('|');
   if (signature === lastSignature) {
     selected = Math.min(selected, suggestions.length - 1);
   } else {
@@ -1475,16 +1543,29 @@ function renderSuggestions() {
   }
   suggestEl.hidden = false;
   suggestEl.innerHTML =
+    '<div class="suggest-list">' +
     suggestions
       .map(
         (item, index) =>
-          `<button type="button" class="${index === selected ? 'active' : ''}" data-index="${index}">
-            <b>${escapeHtml(item.name)}</b>
-            <small>${escapeHtml(DESCRIPTIONS[item.name] || (item.own ? 'eigenes Unterprogramm' : ''))}</small>
+          `<button type="button" role="option" aria-selected="${index === selected}" class="suggest-item${index === selected ? ' active' : ''}" data-index="${index}">
+            <span class="suggest-badge ${item.meta.cls}">${escapeHtml(item.meta.badge)}</span>
+            <span class="suggest-body">
+              <span class="suggest-top">
+                <b>${escapeHtml(item.label)}</b>${item.sig ? `<span class="suggest-sig">${escapeHtml(item.sig)}</span>` : ''}
+              </span>
+              ${item.doc ? `<span class="suggest-doc">${escapeHtml(item.doc)}</span>` : ''}
+            </span>
           </button>`
       )
       .join('') +
-    '<span class="suggest-hint">Tab übernimmt · ↑↓ wählt · Enter = neue Zeile · Esc schließt</span>';
+    '</div>' +
+    '<span class="suggest-hint">Tab übernimmt · ↑↓ wählt · Strg+Leertaste · Esc schließt</span>';
+
+  const activeBtn = suggestEl.querySelector('.suggest-item.active');
+  if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+    activeBtn.scrollIntoView({ block: 'nearest' });
+  }
+  positionIntellisense();
 }
 
 function hideSuggestions() {
@@ -1494,18 +1575,37 @@ function hideSuggestions() {
   suggestEl.innerHTML = '';
 }
 
+function applyEnumValue(value) {
+  const caret = editor.selectionStart;
+  const userSymbols = getUserSymbols();
+  const ctx = getActiveCallContext(editor.value, caret, userSymbols);
+  if (!ctx) return;
+  const text = value.startsWith('RGB(') ? 'RGB(' : value;
+  replaceRangeUndoSafe(ctx.argStart, caret, text);
+  editor.focus();
+  hideSuggestions();
+  refreshEditor();
+}
+
 function acceptSuggestion(index = selected) {
   const item = suggestions[index];
   if (!item) return;
   const caret = editor.selectionStart;
-  const { start } = wordRange(caret);
-  const before = editor.value.slice(0, start);
-  const after = editor.value.slice(caret);
 
-  const snippet = SNIPPETS[item.name];
-  if (snippet) {
+  // Enum value replacement (replaces current argument token cleanly, e.g. "VBAX..." or "\"ro")
+  if (item.insertText !== null && item.replaceFrom !== undefined) {
+    replaceRangeUndoSafe(item.replaceFrom, caret, item.insertText);
+    editor.focus();
+    hideSuggestions();
+    refreshEditor();
+    return;
+  }
+
+  const { start } = wordRange(caret);
+  const snippet = SNIPPETS[item.label.toUpperCase()];
+  if (snippet && item.kind === 'kw') {
     const built = snippet(indentOfLine(caret));
-    editor.value = before + built.text + after;
+    replaceRangeUndoSafe(start, caret, built.text);
     const pos = start + built.caret;
     editor.setSelectionRange(pos, pos);
     editor.focus();
@@ -1514,10 +1614,14 @@ function acceptSuggestion(index = selected) {
     return;
   }
 
-  const suffix = item.kind === 'fn' || item.kind === 'sub' ? '(' : ' ';
-  editor.value = before + item.name + suffix + after;
-  const pos = start + item.name.length + suffix.length;
-  editor.setSelectionRange(pos, pos);
+  let suffix = '';
+  if (item.kind === 'fn') suffix = '(';
+  else if (item.kind === 'cmd') suffix = ' ';
+  else if (item.kind === 'sub') suffix = item.sig && item.sig !== '()' ? '(' : '';
+  else if (item.kind === 'kw') suffix = ' ';
+  // Constants and variables insert bare without trailing punctuation
+  const insert = item.label + suffix;
+  replaceRangeUndoSafe(start, caret, insert);
   editor.focus();
   hideSuggestions();
   refreshEditor();
@@ -1578,68 +1682,57 @@ function completeBlock() {
   return false;
 }
 
-function signatures() {
-  const map = { ...BUILTIN_SIGS };
-  for (const line of editor.value.split('\n')) {
-    const m = line.match(/^\s*(?:SUB|FUNCTION)\s+([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*)\s*\(([^)]*)\)/i);
-    if (m) {
-      map[m[1].toUpperCase()] = m[2]
-        .split(',')
-        .map((p) => p.trim())
-        .filter(Boolean);
-    }
-  }
-  return map;
-}
-
 function updateParamHint() {
-  const caret = editor.selectionStart;
-  if (contextAt(caret).blocked) {
+  if (aiCtl?.hasProposal()) {
     paramEl.hidden = true;
     return;
   }
-  const lineStart = lineStartOf(caret);
-  let depth = 0;
-
-  for (let i = caret - 1; i >= lineStart; i--) {
-    const c = editor.value[i];
-    if (c === ')') depth++;
-    else if (c === '(') {
-      if (depth === 0) {
-        let j = i - 1;
-        while (j >= lineStart && /\s/.test(editor.value[j])) j--;
-        const end = j + 1;
-        while (j >= lineStart && /[A-Za-z0-9_ÄÖÜäöüß]/.test(editor.value[j])) j--;
-        const name = editor.value.slice(j + 1, end).toUpperCase();
-        const sig = signatures()[name];
-        if (!sig) {
-          paramEl.hidden = true;
-          return;
-        }
-        let arg = 0;
-        let d = 0;
-        for (let k = i + 1; k < caret; k++) {
-          const ch = editor.value[k];
-          if (ch === '(') d++;
-          else if (ch === ')') d--;
-          else if (ch === ',' && d === 0) arg++;
-        }
-        arg = Math.min(arg, sig.length - 1);
-        paramEl.hidden = false;
-        paramEl.innerHTML =
-          `<b>${escapeHtml(name)}</b>(` +
-          sig
-            .map((p, idx) =>
-              idx === arg ? `<b>${escapeHtml(p)}</b>` : `<span>${escapeHtml(p)}</span>`
-            )
-            .join(', ') +
-          ')';
-        return;
-      }
-      depth--;
-    }
+  const caret = editor.selectionStart;
+  const ctx = getActiveCallContext(editor.value, caret, getUserSymbols());
+  activeCallCtx = ctx;
+  if (!ctx || !ctx.params || !ctx.params.length) {
+    paramEl.hidden = true;
+    paramEl.innerHTML = '';
+    positionIntellisense();
+    return;
   }
-  paramEl.hidden = true;
+
+  const kindCls = ctx.kind === 'fn' ? 'k-fn' : ctx.kind === 'sub' ? 'k-sub' : 'k-cmd';
+  const kindLabel = ctx.kind === 'fn' ? 'Funktion' : ctx.kind === 'sub' ? 'Sub' : 'Befehl';
+  const sigParams = ctx.params
+    .map((param, idx) =>
+      idx === ctx.argIndex
+        ? `<span class="paramhint-active">${escapeHtml(param.name)}</span>`
+        : `<span>${escapeHtml(param.name)}</span>`
+    )
+    .join(', ');
+  const sigText = ctx.inParens
+    ? `<span class="paramhint-name">${escapeHtml(ctx.name)}</span>(${sigParams})`
+    : `<span class="paramhint-name">${escapeHtml(ctx.name)}</span>&nbsp;${sigParams}`;
+
+  const active = ctx.params[ctx.argIndex];
+  const descHtml = active
+    ? `<div class="paramhint-desc"><strong>${escapeHtml(active.name)}</strong> – ${escapeHtml(active.desc)}</div>`
+    : '';
+  const chipsHtml = active?.values?.length
+    ? `<div class="paramhint-chips">${active.values
+        .slice(0, 10)
+        .map(
+          (val) =>
+            `<button type="button" class="paramhint-chip" data-chip="${escapeHtml(val)}">${escapeHtml(val)}</button>`
+        )
+        .join('')}</div>`
+    : '';
+  const noteHtml = ctx.note ? `<div class="paramhint-note">${escapeHtml(ctx.note)}</div>` : '';
+
+  paramEl.hidden = false;
+  paramEl.innerHTML =
+    `<div class="paramhint-sig"><span class="paramhint-kind ${kindCls}">${kindLabel}</span>${sigText}</div>` +
+    descHtml +
+    chipsHtml +
+    noteHtml;
+
+  positionIntellisense();
 }
 
 function refreshEditor() {
@@ -1816,7 +1909,16 @@ aiCtl = setupAI({
 /* ------------------------------ events ------------------------------ */
 
 editor.addEventListener('input', refreshEditor);
-editor.addEventListener('blur', formatEditorAll);
+editor.addEventListener('blur', () => {
+  formatEditorAll();
+  // Small delay so chip/suggestion mousedown handlers finish first
+  setTimeout(() => {
+    if (document.activeElement !== editor) {
+      hideSuggestions();
+      paramEl.hidden = true;
+    }
+  }, 120);
+});
 editor.addEventListener('scroll', syncScroll);
 gutter.addEventListener('wheel', (event) => {
   editor.scrollTop += event.deltaY;
@@ -1844,6 +1946,12 @@ editor.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     e.preventDefault();
     runProgram();
+    return;
+  }
+  if (e.ctrlKey && e.code === 'Space') {
+    e.preventDefault();
+    updateParamHint();
+    updateSuggestions(true);
     return;
   }
   if (!suggestEl.hidden && suggestions.length) {
@@ -1902,6 +2010,13 @@ suggestEl.addEventListener('mousedown', (e) => {
   acceptSuggestion(Number(button.dataset.index));
 });
 
+paramEl.addEventListener('mousedown', (e) => {
+  const chip = e.target.closest('[data-chip]');
+  if (!chip) return;
+  e.preventDefault();
+  applyEnumValue(chip.dataset.chip);
+});
+
 document.getElementById('run').addEventListener('click', runProgram);
 document.getElementById('clearOut').addEventListener('click', () => {
   output.textContent = '';
@@ -1926,6 +2041,7 @@ refreshEditor();
 window.addEventListener('resize', () => {
   setupCanvas();
   render();
+  positionIntellisense();
 });
 
 setupLayout({

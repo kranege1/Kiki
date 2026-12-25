@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=32" />
+<link rel="stylesheet" href="/styles.css?v=35" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -47,14 +47,14 @@
           <pre class="highlight" id="highlight" aria-hidden="true"></pre>
           <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
         </div>
+        <div class="paramhint" id="paramhint" hidden></div>
+        <div class="suggest" id="suggest" hidden role="listbox" aria-label="Vorschläge"></div>
         <button type="button" class="pane-fs-btn" id="editorFsBtn" title="Editor Vollbild" aria-label="Editor Vollbild umschalten" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
           </svg>
         </button>
       </div>
-      <div class="suggest" id="suggest" hidden></div>
-      <p class="paramhint" id="paramhint" hidden></p>
       <div class="problems ide-subpanel" id="problems" hidden>
         <h3>Fehler</h3>
         <ul id="problemList"></ul>
@@ -312,6 +312,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=32"></script>
+<script type="module" src="/code.js?v=35"></script>
 </body>
 </html>
