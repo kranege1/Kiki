@@ -2030,6 +2030,39 @@ body.ide-body {
   min-height: 0;
   overflow: hidden;
 }
+.console-pane-btns {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+}
+.pane-btn-inline {
+  position: static !important;
+}
+.ide-side-pane.right-max-canvas .split-h,
+.ide-side-pane.right-max-canvas .console-stage {
+  display: none !important;
+}
+.ide-side-pane.right-max-canvas .canvas-stage {
+  flex: 1 1 100% !important;
+  height: 100% !important;
+}
+.ide-side-pane.right-max-console .canvas-stage,
+.ide-side-pane.right-max-console .split-h {
+  display: none !important;
+}
+.ide-side-pane.right-max-console .console-stage {
+  flex: 1 1 100% !important;
+  height: 100% !important;
+}
+.canvas-ctrl-btn[aria-pressed="true"],
+.pane-fs-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .ide-drawer {
   flex: 0 0 auto;
   max-height: 44dvh;
