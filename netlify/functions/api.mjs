@@ -1288,21 +1288,34 @@ async function handleWatchPing(req, url) {
   });
 }
 
-async function handleWatchAsk(req, url) {
+async function handleWatchAsk(req, url, { pathToken = '', forceText = false } = {}) {
   const store = await getStore();
-  const body = await req.json().catch(() => null);
+  const isPost = req.method.toUpperCase() === 'POST';
+  const body = isPost ? await req.json().catch(() => null) : null;
   const db = await store.read();
 
   if (!db.settings.watchEnabled) {
     return json({ error: 'Apple-Watch-Zugang ist in den Einstellungen deaktiviert.', code: 'watch-disabled' }, 403);
   }
-  const provided = extractWatchToken(req, body, url);
+  const provided = pathToken || extractWatchToken(req, body, url);
   if (!verifyWatchToken(provided, db.settings.watchToken)) {
     return json({ error: 'Ungültiges Watch-Token.', code: 'unauthorized' }, 401);
   }
 
-  const question = String(body?.question ?? body?.message ?? body?.text ?? '').trim().slice(0, 600);
-  if (!question) return bad('Die Frage ist leer.');
+  const question = String(
+    body?.question ??
+      body?.message ??
+      body?.text ??
+      url.searchParams.get('q') ??
+      url.searchParams.get('question') ??
+      url.searchParams.get('text') ??
+      ''
+  ).trim().slice(0, 600);
+  if (!question) {
+    return forceText
+      ? new Response('Bitte stelle eine Frage.', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+      : bad('Die Frage ist leer.');
+  }
 
   const child = resolveWatchChild(db, String(body?.childId || ''));
   if (!child) return json({ error: 'Kein aktives Kindprofil gefunden.', code: 'no-child' }, 404);
@@ -1373,6 +1386,7 @@ async function handleWatchAsk(req, url) {
 
   const fullDb = await store.read();
   const wantsText =
+    forceText ||
     url.searchParams.get('format') === 'text' ||
     String(req.headers.get('accept') || '').includes('text/plain');
 
@@ -1443,6 +1457,10 @@ async function handleWatchAsk(req, url) {
   if (path === '/chat' && method === 'POST') return handleChat(req);
   if (path === '/watch/ping' && method === 'GET') return handleWatchPing(req, url);
   if (path === '/watch/ask' && method === 'POST') return handleWatchAsk(req, url);
+  const watchShortMatch = path.match(/^\/watch\/q\/([A-Za-z0-9_-]{16,128})$/);
+  if (watchShortMatch && (method === 'GET' || method === 'POST')) {
+    return handleWatchAsk(req, url, { pathToken: watchShortMatch[1], forceText: true });
+  }
 
   if (path === '/heartbeat' && method === 'POST') {
     const body = await req.json().catch(() => ({}));

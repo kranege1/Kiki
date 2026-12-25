@@ -817,6 +817,11 @@ async function loadSettings() {
   if ($('#setWatchEnabled')) $('#setWatchEnabled').checked = Boolean(s.watchEnabled);
   if ($('#setWatchToken')) $('#setWatchToken').value = s.watchToken || '';
   if ($('#watchApiUrl')) $('#watchApiUrl').textContent = `${location.origin}/api/watch/ask`;
+  if ($('#watchShortUrl')) {
+    $('#watchShortUrl').value = s.watchToken
+      ? `${location.origin}/api/watch/q/${s.watchToken}?q=`
+      : '';
+  }
   if ($('#setWatchChild')) {
     if (!state.children?.length) {
       try {
@@ -904,12 +909,14 @@ $('#watchCopyToken')?.addEventListener('click', async () => {
 });
 
 $('#watchCopyUrl')?.addEventListener('click', async () => {
-  const url = `${location.origin}/api/watch/ask`;
+  const url = $('#watchShortUrl')?.value || '';
+  if (!url) return toast('Erst ein Token erzeugen.');
   try {
     await navigator.clipboard.writeText(url);
-    toast('API-URL kopiert.');
+    toast('Kurzbefehl-URL kopiert.');
   } catch {
-    toast(url);
+    $('#watchShortUrl').select();
+    toast('URL markiert – bitte manuell kopieren.');
   }
 });
 
@@ -920,6 +927,9 @@ $('#watchGenToken')?.addEventListener('click', async () => {
     if ($('#setWatchToken')) {
       $('#setWatchToken').value = res.watchToken;
       $('#setWatchToken').type = 'text';
+    }
+    if ($('#watchShortUrl')) {
+      $('#watchShortUrl').value = `${location.origin}/api/watch/q/${res.watchToken}?q=`;
     }
     if (statusEl) statusEl.textContent = '✅ Neues Token gespeichert – jetzt noch Zugang aktivieren & speichern.';
     toast('Neues Watch-Token erzeugt.');

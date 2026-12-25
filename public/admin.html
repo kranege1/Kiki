@@ -324,24 +324,26 @@
           <button type="button" class="btn small ghost" id="watchTestBtn">🧪 Testfrage senden</button>
           <span class="muted" id="watchStatus" style="font-size:.82rem"></span>
         </div>
-        <details style="margin-top:14px">
-          <summary style="cursor:pointer;font-weight:600;font-size:.88rem">Anleitung für Apple Kurzbefehle (in 2 Minuten auf der Watch)</summary>
-          <ol class="muted" style="font-size:.82rem;line-height:1.55;margin:10px 0 6px;padding-left:20px">
-            <li>Auf dem iPhone die App <strong>Kurzbefehle</strong> öffnen → <strong>+</strong> (neuer Kurzbefehl, Name z. B. <em>„Frag Kiki“</em>).</li>
-            <li>Aktion <strong>„Text diktieren“</strong> hinzufügen (Sprache: Deutsch).</li>
-            <li>Aktion <strong>„Inhalte von URL abrufen“</strong> hinzufügen:
-              <br />URL: <code id="watchApiUrl"></code>
-              <br />Methode: <strong>POST</strong>
-              <br />Header: <code>Authorization</code> = <code>Bearer &lt;dein Token&gt;</code>
-              <br />Anfragetext: <strong>JSON</strong> → Schlüssel <code>question</code> = <em>Diktierter Text</em>
-            </li>
-            <li>Aktion <strong>„Wörterbuchwert abrufen“</strong> → Schlüssel: <code>answer</code>.</li>
-            <li>Aktionen <strong>„Ergebnis anzeigen“</strong> und optional <strong>„Text vorlesen“</strong> hinzufügen.</li>
-            <li>In den Kurzbefehl-Einstellungen (ⓘ) <strong>„Auf Apple Watch anzeigen“</strong> aktivieren – fertig! (Funktioniert auch per <em>„Hey Siri, Frag Kiki“</em>.)</li>
-          </ol>
-          <div class="row" style="gap:8px;margin-top:8px">
-            <button type="button" class="btn small ghost" id="watchCopyUrl">URL kopieren</button>
+        <details open style="margin-top:14px">
+          <summary style="cursor:pointer;font-weight:600;font-size:.88rem">Super-einfach: Apple Kurzbefehl in nur 3 Schritten (ohne Header &amp; ohne JSON!)</summary>
+          <div style="margin-top:10px">
+            <label class="field"><span>Fertige Kurzbefehl-URL (nur noch kopieren!)</span>
+              <div class="row" style="gap:6px;flex-wrap:nowrap">
+                <input type="text" id="watchShortUrl" readonly placeholder="Erst oben ein Token erzeugen" style="flex:1;min-width:0;font-family:var(--mono);font-size:.78rem" />
+                <button type="button" class="btn small ghost" id="watchCopyUrl">Kopieren</button>
+              </div>
+            </label>
           </div>
+          <ol class="muted" style="font-size:.82rem;line-height:1.6;margin:10px 0 6px;padding-left:20px">
+            <li>Auf dem iPhone <strong>Kurzbefehle</strong> öffnen → <strong>+</strong> → Name z. B. <em>„Frag Kiki“</em>.</li>
+            <li><strong>„Text diktieren“</strong> hinzufügen (Deutsch).</li>
+            <li><strong>„Inhalte von URL abrufen“</strong> hinzufügen → oben kopierte URL einfügen und ganz hinten <em>Diktierter Text</em> anhängen (nichts umstellen – bleibt einfach <strong>GET</strong>!).</li>
+            <li><strong>„Text vorlesen“</strong> oder <strong>„Ergebnis anzeigen“</strong> hinzufügen → in ⓘ <strong>„Auf Apple Watch anzeigen“</strong> einschalten. Fertig!</li>
+          </ol>
+          <p class="muted" style="font-size:.76rem;margin:4px 0 0">
+            Tipp für Umlaute/Leerzeichen: Falls ein Text einmal nicht klappt, setze zwischen Schritt 2 und 3 noch <em>„URL codieren“</em> und hänge <em>URL-codierter Text</em> an.
+            <br />Für spätere eigene Watch-Apps steht weiter der JSON-Endpoint <code id="watchApiUrl"></code> (<code>POST</code> mit <code>Authorization: Bearer</code>) bereit.
+          </p>
         </details>
       </div>
 
@@ -364,6 +366,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="/admin.js?v=42" type="module"></script>
+<script src="/admin.js?v=43" type="module"></script>
 </body>
 </html>
