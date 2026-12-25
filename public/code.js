@@ -2282,29 +2282,3 @@ if (ideDock) {
 if (ideDrawerClose) {
   ideDrawerClose.addEventListener('click', () => setDockTab(null));
 }
-
-// Right-column maximize toggles (expand Canvas or Console to 100% of right column only)
-const codeSide = document.getElementById('codeSide');
-const canvasRightMaxBtn = document.getElementById('canvasRightMaxBtn');
-const consoleRightMaxBtn = document.getElementById('consoleRightMaxBtn');
-
-function setRightMax(mode) {
-  if (!codeSide) return;
-  const current = codeSide.classList.contains('right-max-canvas')
-    ? 'canvas'
-    : codeSide.classList.contains('right-max-console')
-      ? 'console'
-      : null;
-  const next = mode && mode !== current ? mode : null;
-  codeSide.classList.toggle('right-max-canvas', next === 'canvas');
-  codeSide.classList.toggle('right-max-console', next === 'console');
-  if (canvasRightMaxBtn) canvasRightMaxBtn.setAttribute('aria-pressed', next === 'canvas' ? 'true' : 'false');
-  if (consoleRightMaxBtn) consoleRightMaxBtn.setAttribute('aria-pressed', next === 'console' ? 'true' : 'false');
-  requestAnimationFrame(() => {
-    setupCanvas();
-    render();
-  });
-}
-
-if (canvasRightMaxBtn) canvasRightMaxBtn.addEventListener('click', () => setRightMax('canvas'));
-if (consoleRightMaxBtn) consoleRightMaxBtn.addEventListener('click', () => setRightMax('console'));

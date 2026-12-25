@@ -2030,18 +2030,6 @@ body.ide-body {
   min-height: 0;
   overflow: hidden;
 }
-.console-pane-btns {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  z-index: 4;
-}
-.pane-btn-inline {
-  position: static !important;
-}
 .ide-side-pane.right-max-canvas .split-h,
 .ide-side-pane.right-max-canvas .console-stage {
   display: none !important;

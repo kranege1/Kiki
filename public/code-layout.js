@@ -1,5 +1,7 @@
 /* ------------------- Layout: Fullscreen & Splitters ------------------ */
 
+const FS_HALF_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>';
 const FS_EXPAND_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
 const FS_EXIT_SVG =
@@ -12,6 +14,7 @@ export function setupLayout({ onResize, onEditorFullscreen }) {
   const editorFsBtn = document.getElementById('editorFsBtn');
   const consoleStage = document.getElementById('consoleStage');
   const consoleFsBtn = document.getElementById('consoleFsBtn');
+  const codeSide = document.getElementById('codeSide');
 
   function togglePaneFullscreen(stage, btn, active) {
     if (!stage || !btn) return;
@@ -22,14 +25,65 @@ export function setupLayout({ onResize, onEditorFullscreen }) {
     onResize?.();
   }
 
-  function setCanvasFullscreen(active) {
-    togglePaneFullscreen(canvasStage, canvasFsBtn, active);
+  // 3-state cycle for right-column panes (Canvas & Console): normal -> right-half -> fullscreen -> normal
+  function applyRightState(which, mode) {
+    const stage = which === 'canvas' ? canvasStage : consoleStage;
+    const btn = which === 'canvas' ? canvasFsBtn : consoleFsBtn;
+    if (!stage || !btn || !codeSide) return;
+
+    codeSide.classList.toggle('right-max-canvas', mode === 'right' && which === 'canvas');
+    codeSide.classList.toggle('right-max-console', mode === 'right' && which === 'console');
+    stage.classList.toggle('is-fullscreen', mode === 'full');
+
+    // Reset the other pane button when changing mode
+    const otherBtn = which === 'canvas' ? consoleFsBtn : canvasFsBtn;
+    const otherStage = which === 'canvas' ? consoleStage : canvasStage;
+    if (otherStage && mode !== 'normal') otherStage.classList.remove('is-fullscreen');
+    if (otherBtn && mode !== 'normal') {
+      otherBtn.setAttribute('aria-pressed', 'false');
+      otherBtn.title = 'Größe wechseln: Rechte Seite → Vollbild → Original';
+      otherBtn.innerHTML = FS_HALF_SVG;
+    }
+
+    if (mode === 'right') {
+      btn.setAttribute('aria-pressed', 'true');
+      btn.title = 'Nochmal tippen: Vollbild';
+      btn.innerHTML = FS_EXPAND_SVG;
+    } else if (mode === 'full') {
+      btn.setAttribute('aria-pressed', 'true');
+      btn.title = 'Nochmal tippen: Originalgröße';
+      btn.innerHTML = FS_EXIT_SVG;
+    } else {
+      btn.setAttribute('aria-pressed', 'false');
+      btn.title = 'Größe wechseln: Rechte Seite → Vollbild → Original';
+      btn.innerHTML = FS_HALF_SVG;
+    }
+    onResize?.();
+  }
+
+  function currentRightMode(which) {
+    const stage = which === 'canvas' ? canvasStage : consoleStage;
+    if (stage?.classList.contains('is-fullscreen')) return 'full';
+    if (which === 'canvas' && codeSide?.classList.contains('right-max-canvas')) return 'right';
+    if (which === 'console' && codeSide?.classList.contains('right-max-console')) return 'right';
+    return 'normal';
+  }
+
+  function cycleRightPane(which) {
+    const cur = currentRightMode(which);
+    const next = cur === 'normal' ? 'right' : cur === 'right' ? 'full' : 'normal';
+    applyRightState(which, next);
   }
 
   if (canvasFsBtn) {
-    canvasFsBtn.addEventListener('click', () =>
-      setCanvasFullscreen(!canvasStage.classList.contains('is-fullscreen'))
-    );
+    canvasFsBtn.innerHTML = FS_HALF_SVG;
+    canvasFsBtn.title = 'Größe wechseln: Rechte Seite → Vollbild → Original';
+    canvasFsBtn.addEventListener('click', () => cycleRightPane('canvas'));
+  }
+  if (consoleFsBtn && consoleStage) {
+    consoleFsBtn.innerHTML = FS_HALF_SVG;
+    consoleFsBtn.title = 'Größe wechseln: Rechte Seite → Vollbild → Original';
+    consoleFsBtn.addEventListener('click', () => cycleRightPane('console'));
   }
   if (editorFsBtn && editorStage) {
     editorFsBtn.addEventListener('click', () => {
@@ -37,22 +91,16 @@ export function setupLayout({ onResize, onEditorFullscreen }) {
       onEditorFullscreen?.();
     });
   }
-  if (consoleFsBtn && consoleStage) {
-    consoleFsBtn.addEventListener('click', () => {
-      togglePaneFullscreen(consoleStage, consoleFsBtn, !consoleStage.classList.contains('is-fullscreen'));
-    });
-  }
 
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (canvasStage?.classList.contains('is-fullscreen')) setCanvasFullscreen(false);
+    if (currentRightMode('canvas') !== 'normal') applyRightState('canvas', 'normal');
+    if (currentRightMode('console') !== 'normal') applyRightState('console', 'normal');
     if (editorStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(editorStage, editorFsBtn, false);
-    if (consoleStage?.classList.contains('is-fullscreen')) togglePaneFullscreen(consoleStage, consoleFsBtn, false);
   });
 
   // Draggable splitters (horizontal & vertical) persisted in localStorage
   const codeGrid = document.getElementById('codeGrid');
-  const codeSide = document.getElementById('codeSide');
   const splitV = document.getElementById('splitV');
   const splitH = document.getElementById('splitH');
 
