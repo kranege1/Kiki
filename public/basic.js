@@ -76,6 +76,8 @@ const NAMED_CONSTANTS = {
   VBAXISNONE: 0,
   VBAXISCENTER: 1,
   VBAXISFRAME: 2,
+  VBCANVAS: 'canvas',
+  VBAXIS: 'axis',
   TRUE: 1,
   FALSE: 0,
   VBRED: '#e53935',
@@ -893,11 +895,11 @@ export function validateBasic(source) {
     const rest = unwrapArgs(tokens.slice(1));
     const commaCount = commas(rest);
 
-    if (word === 'BUTTON' && (commaCount < 3 || commaCount > 5)) {
-      add(index, 'BUTTON braucht "name", "Text", x, y [, b, h].');
+    if (word === 'BUTTON' && (commaCount < 3 || commaCount > 6)) {
+      add(index, 'BUTTON braucht "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]].');
     }
-    if (word === 'TEXTBOX' && (commaCount < 2 || commaCount > 5)) {
-      add(index, 'TEXTBOX braucht "name", x, y [, b, h [, "Starttext"]].');
+    if (word === 'TEXTBOX' && (commaCount < 2 || commaCount > 6)) {
+      add(index, 'TEXTBOX braucht "name", x, y [, b, h [, "Starttext" [, vbCanvas|vbAxis]]].');
     }
     if (word === 'SETTEXT' && commaCount !== 1) {
       add(index, 'SETTEXT braucht "name", "Text".');
@@ -1741,11 +1743,20 @@ export function runBasic(source, options = {}) {
       p.callUser = (name, args) => callUser(name, args, frame, line);
       const args = [p.expression()];
       while (p.isOp(',')) { p.next(); args.push(p.expression()); }
-      if (!p.atEnd() || args.length < 4 || args.length > 6) {
-        p.fail('BUTTON braucht "name", "Text", x, y [, b, h].');
+      if (!p.atEnd() || args.length < 4 || args.length > 7) {
+        p.fail('BUTTON braucht "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]].');
+      }
+      let w = 0, h = 0, anchor = 'canvas';
+      const isAnchor = (v) => v === 'canvas' || v === 'axis';
+      if (args.length === 5 && isAnchor(args[4])) {
+        anchor = args[4];
+      } else {
+        w = args[4] !== undefined ? asNum(args[4], line) : 0;
+        h = args[5] !== undefined ? asNum(args[5], line) : 0;
+        if (args[6] !== undefined && isAnchor(args[6])) anchor = args[6];
       }
       if (currentUI?.upsertButton) {
-        currentUI.upsertButton(String(args[0] ?? ''), String(args[1] ?? ''), asNum(args[2], line), asNum(args[3], line), args[4] !== undefined ? asNum(args[4], line) : 0, args[5] !== undefined ? asNum(args[5], line) : 0);
+        currentUI.upsertButton(String(args[0] ?? ''), String(args[1] ?? ''), asNum(args[2], line), asNum(args[3], line), w, h, anchor);
       }
       return {};
     }
@@ -1756,17 +1767,31 @@ export function runBasic(source, options = {}) {
       p.callUser = (name, args) => callUser(name, args, frame, line);
       const args = [p.expression()];
       while (p.isOp(',')) { p.next(); args.push(p.expression()); }
-      if (!p.atEnd() || args.length < 3 || args.length > 6) {
-        p.fail('TEXTBOX braucht "name", x, y [, b, h [, "Starttext"]].');
+      if (!p.atEnd() || args.length < 3 || args.length > 7) {
+        p.fail('TEXTBOX braucht "name", x, y [, b, h [, "Starttext" [, vbCanvas|vbAxis]]].');
+      }
+      let w = 0, h = 0, initialText = null, anchor = 'canvas';
+      const isAnchor = (v) => v === 'canvas' || v === 'axis';
+      if (args.length === 4 && isAnchor(args[3])) {
+        anchor = args[3];
+      } else {
+        w = args[3] !== undefined ? asNum(args[3], line) : 0;
+        h = args[4] !== undefined ? asNum(args[4], line) : 0;
+        if (args[5] !== undefined) {
+          if (isAnchor(args[5]) && args[6] === undefined) anchor = args[5];
+          else initialText = String(args[5] ?? '');
+        }
+        if (args[6] !== undefined && isAnchor(args[6])) anchor = args[6];
       }
       if (currentUI?.upsertTextbox) {
         currentUI.upsertTextbox(
           String(args[0] ?? ''),
           asNum(args[1], line),
           asNum(args[2], line),
-          args[3] !== undefined ? asNum(args[3], line) : 0,
-          args[4] !== undefined ? asNum(args[4], line) : 0,
-          args[5] !== undefined ? String(args[5] ?? '') : null
+          w,
+          h,
+          initialText,
+          anchor
         );
       }
       return {};

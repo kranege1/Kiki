@@ -26,17 +26,18 @@ function escapeRegExp(s) {
 
 function formatBasicControlLine(ctrl) {
   const id = String(ctrl.id).replace(/"/g, '');
-  const x = roundNice(ctrl.x);
-  const y = roundNice(ctrl.y);
+  const x = ctrl.anchor === 'axis' ? roundNice(ctrl.x) : Math.round(ctrl.x);
+  const y = ctrl.anchor === 'axis' ? roundNice(ctrl.y) : Math.round(ctrl.y);
+  const anchorConst = ctrl.anchor === 'axis' ? 'vbAxis' : 'vbCanvas';
   if (ctrl.kind === 'button') {
     const label = String(ctrl.label || 'Button').replace(/"/g, '');
-    return `BUTTON "${id}", "${label}", ${x}, ${y}`;
+    return `BUTTON "${id}", "${label}", ${x}, ${y}, ${anchorConst}`;
   }
-  const init = ctrl.value ? `, "${String(ctrl.value).replace(/"/g, '')}"` : '';
+  const init = ctrl.value ? String(ctrl.value).replace(/"/g, '') : '';
   if (init) {
-    return `TEXTBOX "${id}", ${x}, ${y}, ${roundNice(ctrl.w)}, ${roundNice(ctrl.h)}${init}`;
+    return `TEXTBOX "${id}", ${x}, ${y}, ${roundNice(ctrl.w)}, ${roundNice(ctrl.h)}, "${init}", ${anchorConst}`;
   }
-  return `TEXTBOX "${id}", ${x}, ${y}`;
+  return `TEXTBOX "${id}", ${x}, ${y}, ${anchorConst}`;
 }
 
 export function createCanvasUI({
@@ -60,6 +61,7 @@ export function createCanvasUI({
   let lastKey = '';
   let waitKeyResolvers = [];
   let designerActive = false;
+  let defaultAnchor = 'canvas'; // 'canvas' (px from top-left) | 'axis' (DRAWAXIS world coords)
   let dragState = null;
 
   function keyOf(id) {
@@ -214,7 +216,7 @@ export function createCanvasUI({
     tools.append(editBtn, delBtn);
     wrap.append(main, tools);
 
-    // Dragging inside designer mode
+    // Dragging inside designer mode (strictly stays in control's own anchor space!)
     wrap.addEventListener('pointerdown', (e) => {
       if (!designerActive) return;
       if (e.target.closest?.('.canvas-ui-tool')) return;
@@ -224,8 +226,8 @@ export function createCanvasUI({
         ctrl,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        startWorldX: ctrl.x,
-        startWorldY: ctrl.y,
+        startX: ctrl.x,
+        startY: ctrl.y,
         pointerId: e.pointerId,
       };
       wrap.classList.add('is-dragging');
@@ -233,17 +235,20 @@ export function createCanvasUI({
     });
     wrap.addEventListener('pointermove', (e) => {
       if (!dragState || dragState.ctrl !== ctrl) return;
-      const pt = clientToWorld(e.clientX, e.clientY);
-      if (pt) {
-        ctrl.x = roundNice(pt.x);
-        ctrl.y = roundNice(pt.y);
-      } else {
+      const cRect = canvas.getBoundingClientRect();
+      if (!cRect.width || !cRect.height) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = canvas.width / dpr || cRect.width;
+      const H = canvas.height / dpr || cRect.height;
+      const dxPx = ((e.clientX - dragState.startClientX) / cRect.width) * W;
+      const dyPx = ((e.clientY - dragState.startClientY) / cRect.height) * H;
+      if (ctrl.anchor === 'axis') {
         const vw = getViewWorld();
-        const rect = canvas.getBoundingClientRect();
-        if (rect.width && rect.height) {
-          ctrl.x = roundNice(dragState.startWorldX + ((e.clientX - dragState.startClientX) / rect.width) * (vw.xmax - vw.xmin));
-          ctrl.y = roundNice(dragState.startWorldY - ((e.clientY - dragState.startClientY) / rect.height) * (vw.ymax - vw.ymin));
-        }
+        ctrl.x = roundNice(dragState.startX + (dxPx / W) * (vw.xmax - vw.xmin));
+        ctrl.y = roundNice(dragState.startY - (dyPx / H) * (vw.ymax - vw.ymin));
+      } else {
+        ctrl.x = Math.round(Math.max(0, Math.min(W - 60, dragState.startX + dxPx)));
+        ctrl.y = Math.round(Math.max(0, Math.min(H - 30, dragState.startY + dyPx)));
       }
       positionOne(ctrl);
     });
@@ -270,32 +275,48 @@ export function createCanvasUI({
     const sRect = canvasStage.getBoundingClientRect();
     if (!cRect.width || !cRect.height) return;
 
-    const canvasW = canvas.clientWidth || cRect.width;
-    const canvasH = canvas.clientHeight || cRect.height;
-    // Map world -> canvas logical CSS px (matching object-fit: contain if needed)
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = canvas.width / dpr || cRect.width;
+    const H = canvas.height / dpr || cRect.height;
     const offsetX = cRect.left - sRect.left;
     const offsetY = cRect.top - sRect.top;
-    const cx = toCanvasX(ctrl.x, vw);
-    const cy = toCanvasY(ctrl.y, vw);
-    const W = canvas.width / Math.min(2, window.devicePixelRatio || 1) || canvasW;
-    const H = canvas.height / Math.min(2, window.devicePixelRatio || 1) || canvasH;
     const sxPx = cRect.width / Math.max(1, W);
     const syPx = cRect.height / Math.max(1, H);
 
-    const pxLeft = offsetX + cx * sxPx;
-    const pxTop = offsetY + cy * syPx;
-
-    let pxW = ctrl.w ? Math.abs(scaleX(ctrl.w, vw)) * sxPx : 0;
-    let pxH = ctrl.h ? Math.abs(scaleY(ctrl.h, vw)) * syPx : 0;
-    const minW = ctrl.kind === 'button' ? 92 : 140;
+    const minW = ctrl.kind === 'button' ? 112 : 148;
     const minH = ctrl.kind === 'button' ? 36 : 34;
-    pxW = Math.max(minW, Math.min(320, pxW || minW));
-    pxH = Math.max(minH, Math.min(90, pxH || minH));
 
-    ctrl.el.style.left = `${Math.round(pxLeft - pxW / 2)}px`;
-    ctrl.el.style.top = `${Math.round(pxTop - pxH / 2)}px`;
-    ctrl.el.style.width = `${Math.round(pxW)}px`;
-    ctrl.el.style.height = `${Math.round(pxH)}px`;
+    if (ctrl.anchor === 'axis') {
+      // Axis-anchored: glued to DRAWAXIS world (x, y); moves & zooms with the graph!
+      const cx = toCanvasX(ctrl.x, vw);
+      const cy = toCanvasY(ctrl.y, vw);
+      const pxLeft = offsetX + cx * sxPx;
+      const pxTop = offsetY + cy * syPx;
+      const rawW = ctrl.w ? Math.abs(scaleX(ctrl.w, vw)) * sxPx : 0;
+      const rawH = ctrl.h ? Math.abs(scaleY(ctrl.h, vw)) * syPx : 0;
+      const pxW = Math.max(minW, Math.min(340, rawW || minW));
+      const pxH = Math.max(minH, Math.min(90, rawH || minH));
+      ctrl.el.style.left = `${Math.round(pxLeft - pxW / 2)}px`;
+      ctrl.el.style.top = `${Math.round(pxTop - pxH / 2)}px`;
+      ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
+      ctrl.el.style.minWidth = `${minW}px`;
+      ctrl.el.style.height = `${Math.round(pxH)}px`;
+      ctrl.el.title = `Achsen-Position (${roundNice(ctrl.x)}, ${roundNice(ctrl.y)}) – vbAxis`;
+    } else {
+      // Canvas pixel mode: pinned cleanly from top-left (x, y) in canvas pixels!
+      const rawW = ctrl.w ? ctrl.w * sxPx : 0;
+      const rawH = ctrl.h ? ctrl.h * syPx : 0;
+      const pxW = Math.max(minW, Math.min(340, rawW || minW));
+      const pxH = Math.max(minH, Math.min(90, rawH || minH));
+      const pxLeft = offsetX + Math.max(0, Math.min(W - 60, ctrl.x)) * sxPx;
+      const pxTop = offsetY + Math.max(0, Math.min(H - 30, ctrl.y)) * syPx;
+      ctrl.el.style.left = `${Math.round(pxLeft)}px`;
+      ctrl.el.style.top = `${Math.round(pxTop)}px`;
+      ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
+      ctrl.el.style.minWidth = `${minW}px`;
+      ctrl.el.style.height = `${Math.round(pxH)}px`;
+      ctrl.el.title = `Canvas-Pixel (${Math.round(ctrl.x)}, ${Math.round(ctrl.y)}) – vbCanvas`;
+    }
   }
 
   function syncPositions() {
@@ -308,13 +329,14 @@ export function createCanvasUI({
 
   /* ----------------------- runtime BASIC API ------------------------- */
 
-  function upsertButton(id, label, x, y, w = 0, h = 0) {
+  function upsertButton(id, label, x, y, w = 0, h = 0, anchor = 'canvas') {
     const cleanId = String(id || 'btn').trim();
     const k = keyOf(cleanId);
+    const cleanAnchor = anchor === 'axis' ? 'axis' : 'canvas';
     let ctrl = controls.get(k);
     if (!ctrl || ctrl.kind !== 'button') {
       if (ctrl?.el) ctrl.el.remove();
-      ctrl = { kind: 'button', id: cleanId, label: String(label ?? cleanId), x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, el: null, mainEl: null };
+      ctrl = { kind: 'button', id: cleanId, label: String(label ?? cleanId), x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null };
       controls.set(k, ctrl);
       createControlElement(ctrl);
     } else {
@@ -324,6 +346,7 @@ export function createCanvasUI({
       ctrl.y = Number(y) || 0;
       ctrl.w = Number(w) || 0;
       ctrl.h = Number(h) || 0;
+      ctrl.anchor = cleanAnchor;
       if (ctrl.mainEl && ctrl.mainEl.textContent !== ctrl.label) {
         ctrl.mainEl.textContent = ctrl.label;
       }
@@ -331,13 +354,14 @@ export function createCanvasUI({
     positionOne(ctrl);
   }
 
-  function upsertTextbox(id, x, y, w = 0, h = 0, initialText = null) {
+  function upsertTextbox(id, x, y, w = 0, h = 0, initialText = null, anchor = 'canvas') {
     const cleanId = String(id || 'txt').trim();
     const k = keyOf(cleanId);
+    const cleanAnchor = anchor === 'axis' ? 'axis' : 'canvas';
     let ctrl = controls.get(k);
     if (!ctrl || ctrl.kind !== 'textbox') {
       if (ctrl?.el) ctrl.el.remove();
-      ctrl = { kind: 'textbox', id: cleanId, value: initialText !== null ? String(initialText) : '', x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, el: null, mainEl: null };
+      ctrl = { kind: 'textbox', id: cleanId, value: initialText !== null ? String(initialText) : '', x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null };
       controls.set(k, ctrl);
       createControlElement(ctrl);
     } else {
@@ -346,6 +370,7 @@ export function createCanvasUI({
       ctrl.y = Number(y) || 0;
       ctrl.w = Number(w) || 0;
       ctrl.h = Number(h) || 0;
+      ctrl.anchor = cleanAnchor;
     }
     positionOne(ctrl);
   }
@@ -432,24 +457,39 @@ export function createCanvasUI({
     return `${prefix}${n}`;
   }
 
-  function addControlAt(kind, worldX, worldY) {
-    const x = roundNice(worldX);
-    const y = roundNice(worldY);
+  function addControlAt(kind, x, y, anchor = defaultAnchor) {
+    const cleanAnchor = anchor === 'axis' ? 'axis' : 'canvas';
+    const cx = cleanAnchor === 'axis' ? roundNice(x) : Math.round(x);
+    const cy = cleanAnchor === 'axis' ? roundNice(y) : Math.round(y);
     if (kind === 'button') {
       const id = uniqueId('btn');
-      const ctrl = { kind: 'button', id, label: 'Klick mich', x, y, w: 0, h: 0, el: null, mainEl: null };
+      const ctrl = { kind: 'button', id, label: 'Klick mich', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null };
       controls.set(keyOf(id), ctrl);
       createControlElement(ctrl);
       positionOne(ctrl);
       upsertControlInEditor(ctrl);
     } else {
       const id = uniqueId('txt');
-      const ctrl = { kind: 'textbox', id, value: '', x, y, w: 0, h: 0, el: null, mainEl: null };
+      const ctrl = { kind: 'textbox', id, value: '', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null };
       controls.set(keyOf(id), ctrl);
       createControlElement(ctrl);
       positionOne(ctrl);
       upsertControlInEditor(ctrl);
     }
+  }
+
+  function clientToCanvasPx(clientX, clientY) {
+    const cRect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = canvas.width / dpr || cRect.width || 640;
+    const H = canvas.height / dpr || cRect.height || 440;
+    if (!cRect.width || !cRect.height) return { x: 24, y: 56 };
+    const x = ((clientX - cRect.left) / cRect.width) * W;
+    const y = ((clientY - cRect.top) / cRect.height) * H;
+    return {
+      x: Math.round(Math.max(8, Math.min(W - 120, x - 56))),
+      y: Math.round(Math.max(8, Math.min(H - 44, y - 18))),
+    };
   }
 
   /* ----------------------- designer toggle & DnD --------------------- */
@@ -467,13 +507,26 @@ export function createCanvasUI({
   }
 
   if (uiPalette) {
-    uiPalette.querySelectorAll('[data-ui-add]').forEach((btn) => {
-      // Tap/click adds control right in the middle of the current view
+    uiPalette.querySelectorAll('[data-ui-anchor]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const vw = getViewWorld();
-        addControlAt(btn.dataset.uiAdd, (vw.xmin + vw.xmax) / 2, (vw.ymin + vw.ymax) / 2);
+        defaultAnchor = btn.dataset.uiAnchor === 'axis' ? 'axis' : 'canvas';
+        uiPalette.querySelectorAll('[data-ui-anchor]').forEach((b) => {
+          b.setAttribute('aria-pressed', b.dataset.uiAnchor === defaultAnchor ? 'true' : 'false');
+        });
       });
-      // Desktop HTML5 drag & drop directly onto canvas!
+    });
+    uiPalette.querySelectorAll('[data-ui-add]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (defaultAnchor === 'axis') {
+          const vw = getViewWorld();
+          addControlAt(btn.dataset.uiAdd, (vw.xmin + vw.xmax) / 2, (vw.ymin + vw.ymax) / 2, 'axis');
+        } else {
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const W = canvas.width / dpr || 640;
+          const H = canvas.height / dpr || 440;
+          addControlAt(btn.dataset.uiAdd, Math.round(W / 2 - 56), Math.round(H / 2 - 18), 'canvas');
+        }
+      });
       btn.addEventListener('dragstart', (e) => {
         e.dataTransfer?.setData('text/kiki-ui', btn.dataset.uiAdd);
         e.dataTransfer?.setData('text/plain', btn.dataset.uiAdd);
@@ -496,9 +549,14 @@ export function createCanvasUI({
       const kind = e.dataTransfer?.getData('text/kiki-ui') || e.dataTransfer?.getData('text/plain');
       if (kind !== 'button' && kind !== 'textbox') return;
       e.preventDefault();
-      const pt = clientToWorld(e.clientX, e.clientY);
-      const vw = getViewWorld();
-      addControlAt(kind, pt ? pt.x : (vw.xmin + vw.xmax) / 2, pt ? pt.y : (vw.ymin + vw.ymax) / 2);
+      if (defaultAnchor === 'axis') {
+        const pt = clientToWorld(e.clientX, e.clientY);
+        const vw = getViewWorld();
+        addControlAt(kind, pt ? pt.x : (vw.xmin + vw.xmax) / 2, pt ? pt.y : (vw.ymin + vw.ymax) / 2, 'axis');
+      } else {
+        const px = clientToCanvasPx(e.clientX, e.clientY);
+        addControlAt(kind, px.x, px.y, 'canvas');
+      }
     });
   }
 

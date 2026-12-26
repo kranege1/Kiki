@@ -322,9 +322,9 @@ CLS
 HT
 DRAWAXIS -10, 10, -8, 8, vbNone
 LEGEND "Namen eintippen & auf Hallo klicken!"
-TEXTBOX "txtName", 0, 2.5, 0, 0, "Anna"
-BUTTON "btnHallo", "Hallo sagen!", -3.2, -0.5
-BUTTON "btnClear", "Leeren", 3.2, -0.5
+TEXTBOX "txtName", 0, 2.5, 0, 0, "Anna", vbAxis
+BUTTON "btnHallo", "Hallo sagen!", -3.2, -0.5, vbAxis
+BUTTON "btnClear", "Leeren", 3.2, -0.5, vbAxis
 COLOR vbBlue
 TEXT "Tippe etwas ein und drücke einen Button", -5.8, -3.5
 

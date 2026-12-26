@@ -111,7 +111,7 @@ const BUILTINS = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN', 'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT',
-  'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME',
+  'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME', 'VBCANVAS', 'VBAXIS',
   'TRUE', 'FALSE', 'VBRED', 'VBBLUE', 'VBGREEN', 'VBYELLOW', 'VBORANGE', 'VBBLACK', 'VBWHITE', 'VBCYAN', 'VBMAGENTA', 'VBCRLF', 'VBNEWLINE', 'VBTAB',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
@@ -187,6 +187,8 @@ const DESCRIPTIONS = {
   VBNONE: 'Konstante (0): Achsen ausblenden',
   VBAXISCENTER: 'Konstante (1): Achsen in der Mitte (Standard)',
   VBAXISFRAME: 'Konstante (2): Achsen als Rahmen am Rand',
+  VBCANVAS: 'Position in Canvas-Pixeln von oben links (fest)',
+  VBAXIS: 'Position in DRAWAXIS-Koordinaten (wandert mit)',
   LEGEND: 'Legenden-Zeile oben links: LEGEND "r = Radius"',
   DASHED: 'ab jetzt gestrichelte Linien zeichnen',
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',

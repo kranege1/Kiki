@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=45" />
+<link rel="stylesheet" href="/styles.css?v=46" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -77,7 +77,10 @@
         <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
         <div class="canvas-ui-layer" id="canvasUiLayer"></div>
         <div class="canvas-ui-palette" id="canvasUiPalette" hidden>
-          <span class="ui-pal-title">Ziehen oder tippen:</span>
+          <span class="ui-pal-title">Verankerung:</span>
+          <button type="button" class="ui-pal-mode" data-ui-anchor="canvas" aria-pressed="true" title="Feste Pixel-Position auf dem Canvas (von oben links)">📌 Canvas (px)</button>
+          <button type="button" class="ui-pal-mode" data-ui-anchor="axis" aria-pressed="false" title="In DRAWAXIS-Koordinaten (wandert beim Verschieben/Zoomen mit)">📐 Achsen (x,y)</button>
+          <span class="ui-pal-sep" aria-hidden="true"></span>
           <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="button">＋ Button</button>
           <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="textbox">＋ Textfeld</button>
         </div>
@@ -342,6 +345,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=45"></script>
+<script type="module" src="/code.js?v=46"></script>
 </body>
 </html>

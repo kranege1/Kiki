@@ -1799,12 +1799,10 @@ h2 { font-size: 1.2rem; }
   font-family: inherit;
   font-size: 0.88rem;
   font-weight: 700;
-  padding: 0 10px;
+  padding: 0 14px;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(44, 42, 40, 0.16);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .canvas-ui-btn:hover { filter: brightness(1.05); }
 .canvas-ui-btn:active { transform: translateY(1px); }
@@ -1875,7 +1873,25 @@ h2 { font-size: 1.2rem; }
   box-shadow: 0 8px 22px rgba(44, 42, 40, 0.16);
 }
 .canvas-ui-palette[hidden] { display: none; }
-.ui-pal-title { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+.ui-pal-title { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.ui-pal-sep { width: 1px; height: 20px; background: rgba(44, 42, 40, 0.14); }
+.ui-pal-mode {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(44, 42, 40, 0.16);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ui-pal-mode[aria-pressed="true"] {
+  background: rgba(20, 118, 92, 0.14);
+  border-color: rgba(20, 118, 92, 0.4);
+  color: #0f6b53;
+}
 .ui-pal-btn {
   height: 30px;
   padding: 0 10px;
