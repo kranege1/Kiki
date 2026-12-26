@@ -348,23 +348,23 @@ async function handleChat(req) {
           : '';
         const isDrawRequest =
           !body.rawPrompt &&
-          /(zeichne|mal(?:e|en|st)?\b|skizzier|turtle|kegel|torus|quader|kugel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur|programm|skript|\bcode\b|plot|graph|kurve|parabel|funktion|f\s*\(x\)|nullstell|scheitel|sinus|cosinus|diagramm|koordinat|darstell|veranschaulich|\bbasic\b)/i.test(message);
+          /(zeichn|zeichen|mal(?:e|en|st)?\b|skizzier|turtle|kegel|torus|quader|kugel|zylinder|pyramide|würfel|dreieck|rechteck|kreis|stern|figur|programm|skript|\bcode\b|plot|graph|kurve|parabel|funktion|f\s*\(x\)|\by\s*=|\bsin\s*\(|\bcos\s*\(|\btan\s*\(|\blog\s*\(|\bexp\s*\(|x\s*\^|x²|nullstell|scheitel|sinus|cosinus|diagramm|koordinat|darstell|veranschaulich|\bbasic\b)/i.test(message);
         const drawHint = isDrawRequest
           ? '\n\nZusatz-Hinweis (Kikis eingebauter Programmierer & Live-Grafik im Chat):\n' +
             'Diese App hat einen EINGEBAUTEN Kiki-BASIC-Programmierer (`/programmieren`) UND zeigt ```basic```-Codeblöcke mit Grafikbefehlen DIREKT im Chat als interaktives 2D/3D-Diagramm an!\n' +
-            'WICHTIG: Wenn das Kind ein Programm, einen Funktions-Plot, einen Graphen oder eine Zeichnung möchte, schreibe IMMER einen VOLLSTÄNDIGEN, LAUFFÄHIGEN ```basic```-Codeblock in Kikis BASIC-Dialekt (direkt darunter erscheint „▶ Im Programmierer öffnen“).\n' +
+            'WICHTIG: Sag NIEMALS „das ist ein Textchat“ oder „ich kann kein Bild malen“! Wenn das Kind ein Programm, einen Funktions-Plot, einen Graphen oder eine Zeichnung möchte, schreibe IMMER einen VOLLSTÄNDIGEN, LAUFFÄHIGEN ```basic```-Codeblock in Kikis BASIC-Dialekt (direkt darunter erscheint „▶ Im Programmierer öffnen“).\n' +
             'Verwende NIEMALS Python, matplotlib, JavaScript, Replit oder Google Colab – außer das Kind fragt AUSDRÜCKLICH nach dieser anderen Programmiersprache!\n' +
             'Erlaubte Grafik-Befehle (KEINE Zeilennummern, Kommentare mit REM oder \', Standard-Winkelmodus: DEG, umschaltbar mit RAD / DEG):\n' +
             '- Variablennamen unterscheiden Groß-/Kleinschreibung (`R` und `r` sind getrennte Variablen); Befehle & Funktionen (PRINT, SIN, COS, …) sind egal.\n' +
             '- Winkel: `DEG` / `RAD` als Befehl schaltet ab dieser Zeile um; `DEG(rad)` / `RAD(grad)` rechnen einzelne Werte um; `ATN2(y, x)` liefert Winkel in allen Quadranten.\n' +
-            '- CLS, HOME, PENWIDTH n, COLOR "rot"|"blau"|"gruen"|"schwarz"|"orange"\n' +
+            '- CLS, HOME, PENWIDTH n, COLOR "rot"|"blau"|"gruen"|"schwarz"|"orange" (oder vbRed, vbBlue, vbGreen, vbOrange, vbBlack, vbWhite, RGB(r,g,b))\n' +
             '- SETXY x, y (0,0 = Mitte, x nach rechts, y nach oben; zeichnet wenn PD aktiv ist, springt wenn PU aktiv ist), PU, PD, FD n, BK n, RT grad, LT grad\n' +
-            '- Direkt-Grafik ohne Turtle: LINE x1, y1, x2, y2 | RECT x, y, b, h | ELLIPSE x, y, rx, ry | TRIANGLE x1, y1, x2, y2, x3, y3 | ARC x, y, r, start, end | CIRCLE x, y, r | PSET x, y | FILL / NOFILL | DASHED / SOLID (gestrichelt / durchgezogen) | HT (Turtle ausblenden) | DRAWAXIS xmin, xmax, ymin, ymax (Koordinatensystem mit Achsen & Skalierung)\n' +
+            '- Direkt-Grafik ohne Turtle: LINE x1, y1, x2, y2 | RECT x, y, b, h | ELLIPSE x, y, rx, ry | TRIANGLE x1, y1, x2, y2, x3, y3 | ARC x, y, r, start, end | CIRCLE x, y, r | PSET x, y | FILL / NOFILL | DASHED / SOLID (gestrichelt / durchgezogen) | HT (Turtle ausblenden) | DRAWAXIS xmin, xmax, ymin, ymax [, vbAxisCenter|vbAxisFrame|vbNone] (Koordinatensystem mit Achsen & Skalierung; vbAxisFrame füllt den Rahmen wie in MATLAB)\n' +
             '- 3D-Modus (mit Maus drehbar!): DRAWAXIS3D [bereich] | BOX3D x,y,z,dx,dy,dz | CONE3D x,y,z,r,h | CYLINDER3D x,y,z,r,h | SPHERE3D x,y,z,r | PYRAMID3D x,y,z,b,h | TORUS3D x,y,z,R,r | LINE3D x1,y1,z1,x2,y2,z2 | ARROW3D x1,y1,z1,x2,y2,z2 | POINT3D x,y,z | TEXT3D "r",x,y,z | CAMERA yaw,pitch\n' +
             '- WICHTIG für 3D-Beschriftungen: im 3D-Modus IMMER `TEXT3D "r", x, y, z` verwenden (NIEMALS 2D-`TEXT` mit 3 Koordinaten!). Wähle `DRAWAXIS3D` immer passend zur Objektgröße (z. B. `DRAWAXIS3D 5` für einen Kegel mit `r = 3, h = 4`, nicht `10`).\n' +
             '- TEXT "r", x, y (NUR 2D! für kurze Kürzel direkt an der Figur) | LEGEND "r = Radius" (Legende fest oben links; bei mehreren Zeilen je ein LEGEND oder mit Komma trennen)\n' +
-            '- Maus & Schleife: `MOUSEX`, `MOUSEY`, `MOUSEBTN` (ohne Klammern; `MOUSEBTN` = 1 wenn gedrückt) | Unterprogramme: `SUB Name ... END SUB` + `CALL Name` | Hauptschleife: `WHILE 1 ... PAUSE 30 ... WEND`.\n' +
-            '- VERBOTEN (existiert hier NICHT!): `SCREEN`, `GOSUB`, Sprung-Labels wie `MAIN_LOOP:`, `MOUSE x, y, btn`, `DO ... LOOP`, `SLEEP`, `INKEY$`.\n' +
+            '- Maus & Schleife: `MOUSEX`, `MOUSEY`, `MOUSEBTN` (ohne Klammern; `MOUSEBTN` = 1 wenn gedrückt) | Unterprogramme: `SUB Name ... END SUB` + `CALL Name` | Schleifen: `FOR ... NEXT`, `WHILE ... WEND`, `DO ... LOOP`, `SELECT CASE ... END SELECT`.\n' +
+            '- VERBOTEN (existiert hier NICHT!): `SCREEN`, `GOSUB`, Sprung-Labels wie `MAIN_LOOP:`, `MOUSE x, y, btn`, `SLEEP`, `INKEY$`, `$-Suffix-Funktionen`.\n' +
             '- Schleifen: FOR x = -3 TO 2 STEP 0.1 ... NEXT x (für Funktionsgraphen IMMER `PU` vor dem ersten `SETXY` und danach `PD` – sonst wird eine ungewollte Linie von `(0, 0)` zum ersten Punkt gezogen! Alternativ `LINE x1, y1, x2, y2`. Für 3D-Torus verschachtelte FOR-Schleifen in BEIDEN Richtungen).\n' +
             'Bei geometrischen Körpern (z. B. Kegel, Torus, Zylinder): zeichne die Figur vollständig mit Hilfslinien (z. B. für R und r). Schreibe direkt an die Figur nur KURZE Kürzel ("r", "R", "h", "M") mit TEXT (2D) bzw. TEXT3D (3D), und nutze LEGEND "..." für die Erklärungen!'
           : '';
