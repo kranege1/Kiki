@@ -25,6 +25,7 @@ export function setupDebugger({
   hasErrors,
   resetScene,
   handlers,
+  ui,
   hasProposal,
   onRunStateChange,
 }) {
@@ -185,6 +186,7 @@ export function setupDebugger({
         onClear: () => { output.textContent = ''; },
         onWarning: ({ line, message }) => setStatus(`Zeile ${line ?? '?'}: ${message}`, false, true),
         turtle: handlers,
+        ui: typeof ui === 'function' ? ui() : ui,
         ask: (message) => window.prompt(message, ''),
         maxSteps: 200000,
         maxOutput: 20000,

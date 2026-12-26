@@ -49,6 +49,7 @@ const KEYWORDS = new Set([
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
+  'BUTTON', 'TEXTBOX', 'SETTEXT', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
 
@@ -60,6 +61,7 @@ const TURTLE_WORDS = new Set([
 let currentRunStartedAt = 0;
 let currentAngleMode = 'DEG';
 let currentMouseGetter = null;
+let currentUI = null;
 
 function toRad(angle) {
   return currentAngleMode === 'RAD' ? angle : (angle * Math.PI) / 180;
@@ -124,6 +126,7 @@ const BUILTIN_NAMES = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
+  'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
 
@@ -196,7 +199,7 @@ function tokenize(line) {
       const raw = line.slice(i, j);
       const upper = raw.toUpperCase();
       // Keywords & built-ins stay case-insensitive; variables & user names are case-sensitive (R !== r)
-      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN' || Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, upper);
+      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN' || upper === 'LASTKEY' || Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, upper);
       out.push({ t: 'ident', v: isReserved ? upper : raw });
       i = j;
       continue;
@@ -420,6 +423,7 @@ class Parser {
       if (name === 'MOUSEX') return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
       if (name === 'MOUSEY') return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
       if (name === 'MOUSEBTN') return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
+      if (name === 'LASTKEY') return currentUI?.getLastKey ? String(currentUI.getLastKey() || '') : '';
       if (Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, name)) return NAMED_CONSTANTS[name];
       if (BUILTIN_NAMES.has(name)) {
         this.fail(`„${name}" braucht Klammern, z. B. ${name}(10).`);
@@ -515,6 +519,14 @@ class Parser {
         return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
       case 'MOUSEBTN':
         return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
+      case 'LASTKEY':
+        return currentUI?.getLastKey ? String(currentUI.getLastKey() || '') : '';
+      case 'KEYDOWN':
+        return currentUI?.isKeyDown ? (currentUI.isKeyDown(String(args[0] ?? '')) ? 1 : 0) : 0;
+      case 'CLICKED':
+        return currentUI?.wasClicked ? (currentUI.wasClicked(String(args[0] ?? '')) ? 1 : 0) : 0;
+      case 'GETTEXT':
+        return currentUI?.getText ? String(currentUI.getText(String(args[0] ?? '')) ?? '') : '';
       case 'PI':
         return Math.PI;
       case 'MIN':
@@ -872,7 +884,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && token.v !== 'LASTKEY' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }
@@ -881,6 +893,15 @@ export function validateBasic(source) {
     const rest = unwrapArgs(tokens.slice(1));
     const commaCount = commas(rest);
 
+    if (word === 'BUTTON' && (commaCount < 3 || commaCount > 5)) {
+      add(index, 'BUTTON braucht "name", "Text", x, y [, b, h].');
+    }
+    if (word === 'TEXTBOX' && (commaCount < 2 || commaCount > 5)) {
+      add(index, 'TEXTBOX braucht "name", x, y [, b, h [, "Starttext"]].');
+    }
+    if (word === 'SETTEXT' && commaCount !== 1) {
+      add(index, 'SETTEXT braucht "name", "Text".');
+    }
     if (word === 'SCREEN') {
       add(index, 'SCREEN gibt es hier nicht – die Zeichenfläche ist immer aktiv (nutze optional DRAWAXIS xmin, xmax, ymin, ymax).');
     } else if (word === 'GOSUB') {
@@ -1087,10 +1108,11 @@ export function runBasic(source, options = {}) {
   currentMouseGetter = typeof options.getMouse === 'function'
     ? options.getMouse
     : (typeof turtle.getMouse === 'function' ? turtle.getMouse : null);
+  currentUI = options.ui || turtle.ui || null;
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart } = compile(parsed.entries);
 
-  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0, warnedLongLoop: false };
+  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0, pendingWaitKey: false, waitKeyTarget: null, warnedLongLoop: false };
 
   const print = (text, newline = true) => {
     state.outputCount++;
@@ -1713,6 +1735,69 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
+    if (word === 'BUTTON') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const args = [p.expression()];
+      while (p.isOp(',')) { p.next(); args.push(p.expression()); }
+      if (!p.atEnd() || args.length < 4 || args.length > 6) {
+        p.fail('BUTTON braucht "name", "Text", x, y [, b, h].');
+      }
+      if (currentUI?.upsertButton) {
+        currentUI.upsertButton(String(args[0] ?? ''), String(args[1] ?? ''), asNum(args[2], line), asNum(args[3], line), args[4] !== undefined ? asNum(args[4], line) : 0, args[5] !== undefined ? asNum(args[5], line) : 0);
+      }
+      return {};
+    }
+
+    if (word === 'TEXTBOX') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const args = [p.expression()];
+      while (p.isOp(',')) { p.next(); args.push(p.expression()); }
+      if (!p.atEnd() || args.length < 3 || args.length > 6) {
+        p.fail('TEXTBOX braucht "name", x, y [, b, h [, "Starttext"]].');
+      }
+      if (currentUI?.upsertTextbox) {
+        currentUI.upsertTextbox(
+          String(args[0] ?? ''),
+          asNum(args[1], line),
+          asNum(args[2], line),
+          args[3] !== undefined ? asNum(args[3], line) : 0,
+          args[4] !== undefined ? asNum(args[4], line) : 0,
+          args[5] !== undefined ? String(args[5] ?? '') : null
+        );
+      }
+      return {};
+    }
+
+    if (word === 'SETTEXT') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const id = String(p.expression() ?? '');
+      if (!p.isOp(',')) p.fail('SETTEXT braucht "name", "Text".');
+      p.next();
+      const val = p.expression();
+      if (!p.atEnd()) p.fail('SETTEXT braucht "name", "Text".');
+      if (currentUI?.setText) currentUI.setText(id, isNum(val) ? formatNumber(val) : String(val ?? ''));
+      return {};
+    }
+
+    if (word === 'CLEARUI') {
+      if (currentUI?.clear) currentUI.clear();
+      return {};
+    }
+
+    if (word === 'WAITKEY') {
+      const rest = unwrapArgs(tokens.slice(1));
+      if (rest.length > 1) throw new BasicError('WAITKEY nimmt optional genau eine Variable, z. B. WAITKEY taste.', line);
+      state.pendingWaitKey = true;
+      state.waitKeyTarget = rest[0]?.t === 'ident' ? { frame, name: rest[0].v } : null;
+      return {};
+    }
+
     if (word === 'DRAWAXIS3D') {
       const argTokens = unwrapArgs(tokens.slice(1));
       let xmin = -5, xmax = 5, ymin = -5, ymax = 5, zmin = -5, zmax = 5;
@@ -2290,7 +2375,7 @@ export function runBasic(source, options = {}) {
       const value = done ? null : next.value;
       const current = value ? value.frame : frame;
       const pauseMs = state.pendingPauseMs || 0;
-      state.pendingPauseMs = 0;
+      const waitingKey = Boolean(state.pendingWaitKey);
       return {
         done,
         error: failure,
@@ -2298,14 +2383,24 @@ export function runBasic(source, options = {}) {
         pc: value ? value.pc : null,
         steps: state.steps,
         pauseMs,
+        waitingKey,
         variables: describeVariables(current),
       };
     };
 
     return {
       snapshot,
+      supplyKey(keyName) {
+        state.pendingWaitKey = false;
+        if (state.waitKeyTarget) {
+          setVar(state.waitKeyTarget.frame, state.waitKeyTarget.name, String(keyName ?? ''));
+          state.waitKeyTarget = null;
+        }
+      },
       step() {
         if (done) return snapshot();
+        state.pendingPauseMs = 0;
+        state.pendingWaitKey = false;
         try {
           next = iterator.next();
         } catch (error) {

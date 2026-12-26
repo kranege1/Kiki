@@ -2,6 +2,7 @@
 import { runBasic, BasicError, COLORS, validateBasic } from '/basic.js';
 import { EXAMPLES } from '/code-examples.js';
 import { createRenderer3D } from '/code-renderer-3d.js';
+import { createCanvasUI } from '/code-ui.js';
 import { setupLibrary } from '/code-library.js';
 import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
@@ -44,6 +45,7 @@ function playBeep() {
 const canvas = document.getElementById('turtle');
 const ctx = canvas.getContext('2d');
 const canvasAspectBtn = document.getElementById('canvasAspectBtn');
+let canvasUI = null;
 const editor = document.getElementById('code');
 const output = document.getElementById('out');
 const statusEl = document.getElementById('status');
@@ -100,7 +102,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'SETTEXT', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -108,7 +110,7 @@ const BUILTINS = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN', 'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT',
   'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME',
   'TRUE', 'FALSE', 'VBRED', 'VBBLUE', 'VBGREEN', 'VBYELLOW', 'VBORANGE', 'VBBLACK', 'VBWHITE', 'VBCYAN', 'VBMAGENTA', 'VBCRLF', 'VBNEWLINE', 'VBTAB',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
@@ -830,11 +832,13 @@ function render() {
     ctx.restore();
   }
   updateAspectUI();
+  canvasUI?.syncPositions();
 }
 
 function resetScene() {
   bgColor = '#fffdf9';
   axisEqualOverride = null;
+  canvasUI?.clear();
   renderer3D.reset();
   world = { xmin: -BASE_W / 2, xmax: BASE_W / 2, ymin: -BASE_H / 2, ymax: BASE_H / 2, showAxes: false };
   turtle = { wx: 0, wy: 0, h: 0, pen: true, color: '#2c2a28', width: 3, filled: false, dashed: false, visible: true };
@@ -1894,6 +1898,7 @@ async function runProgram() {
         setStatus(longLoopWarn, false, true);
       },
       turtle: handlers,
+      ui: canvasUI,
       ask: (message) => window.prompt(message, ''),
       maxSteps: 200000,
       maxOutput: 20000,
@@ -1905,7 +1910,7 @@ async function runProgram() {
     while (myToken === asyncRunToken) {
       let snap = session.snapshot();
       const burstStart = performance.now();
-      while (!snap.done && !snap.error && !snap.pauseMs && performance.now() - burstStart < 12) {
+      while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && performance.now() - burstStart < 12) {
         snap = session.step();
       }
       busyMs += performance.now() - burstStart;
@@ -1919,6 +1924,14 @@ async function runProgram() {
         }
         setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         break;
+      }
+      if (snap.waitingKey && canvasUI?.waitKey) {
+        setStatus('Warte auf Tastendruck…');
+        const pressed = await canvasUI.waitKey();
+        if (myToken !== asyncRunToken || pressed === null) break;
+        session.supplyKey?.(pressed);
+        if (!longLoopWarn) setStatus('Läuft…');
+        continue;
       }
       const now = performance.now();
       if (now - winStart >= 250) {
@@ -1968,6 +1981,7 @@ debuggerCtl = setupDebugger({
   hasErrors: () => errorLines.size > 0,
   resetScene,
   handlers,
+  ui: () => canvasUI,
   hasProposal: () => Boolean(aiCtl?.hasProposal()),
   onRunStateChange: (state, text, perf) => setRunState(state, text, perf ? { ...perf, fps: lastFps } : null),
 });
@@ -2128,6 +2142,7 @@ document.getElementById('clearOut').addEventListener('click', () => {
 if (dbgStop) {
   dbgStop.addEventListener('click', () => {
     asyncRunToken += 1;
+    canvasUI?.cancelWaitKey();
     setRunState('idle', 'Bereit');
     setStatus('Gestoppt.');
   });
@@ -2407,6 +2422,23 @@ function clientToWorld(clientX, clientY) {
     y: vw.ymax - ry * (vw.ymax - vw.ymin),
   };
 }
+
+canvasUI = createCanvasUI({
+  canvas,
+  canvasStage: document.getElementById('canvasStage'),
+  uiLayer: document.getElementById('canvasUiLayer'),
+  uiPalette: document.getElementById('canvasUiPalette'),
+  uiToggleBtn: document.getElementById('canvasUiToggle'),
+  editor,
+  toCanvasX,
+  toCanvasY,
+  scaleX,
+  scaleY,
+  clientToWorld,
+  getViewWorld,
+  onSyncEditor: () => refreshEditor(),
+});
+
 if (canvasCoords) {
   canvas.addEventListener('pointermove', (e) => {
     if (renderer3D.isActive()) {
