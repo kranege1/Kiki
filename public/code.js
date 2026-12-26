@@ -1872,6 +1872,7 @@ let activeFormSession = null;
 function stopFormMode() {
   activeFormSession = null;
   canvasUI?.setEventHandler?.(null);
+  canvasUI?.setRuntimeLocked?.(false);
 }
 
 async function runProgram() {
@@ -1892,6 +1893,9 @@ async function runProgram() {
   setStatus('');
   output.textContent = '';
   resetScene();
+  // VB6-style: entering Run mode always exits Design mode so buttons are clickable, never editable!
+  canvasUI?.setDesignerActive?.(false);
+  canvasUI?.setRuntimeLocked?.(true);
   const started = performance.now();
   lastFps = null;
   programUsesMouse = /\b(MOUSEX|MOUSEY|MOUSEBTN)\b/i.test(editor.value);
@@ -1951,6 +1955,7 @@ async function runProgram() {
           } else {
             setStatus(`Fertig in ${Math.round(elapsed)} ms`);
           }
+          canvasUI?.setRuntimeLocked?.(false);
           setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         }
         break;
@@ -1975,6 +1980,7 @@ async function runProgram() {
     }
     if (myToken !== asyncRunToken) session.stop();
   } catch (err) {
+    canvasUI?.setRuntimeLocked?.(false);
     if (err instanceof BasicError) {
       setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
     } else {

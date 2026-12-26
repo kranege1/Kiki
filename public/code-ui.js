@@ -61,9 +61,28 @@ export function createCanvasUI({
   let lastKey = '';
   let waitKeyResolvers = [];
   let designerActive = false;
+  let runtimeLocked = false;
   let defaultAnchor = 'canvas'; // 'canvas' (px from top-left) | 'axis' (DRAWAXIS world coords)
   let dragState = null;
   let eventHandler = null;
+
+  function setRuntimeLocked(locked) {
+    runtimeLocked = Boolean(locked);
+    if (runtimeLocked && designerActive) {
+      designerActive = false;
+      if (uiPalette) uiPalette.hidden = true;
+      if (uiLayer) uiLayer.classList.remove('is-designer');
+    }
+    if (uiToggleBtn) {
+      uiToggleBtn.disabled = runtimeLocked;
+      uiToggleBtn.setAttribute('aria-pressed', designerActive ? 'true' : 'false');
+      uiToggleBtn.title = runtimeLocked
+        ? 'Laufzeitmodus aktiv (wie in VB6) – erst ⏹ Stop drücken, um UI zu bearbeiten'
+        : 'UI-Designer: Buttons & Textfelder per Drag & Drop auf die Zeichenfläche ziehen';
+    }
+    if (uiLayer) uiLayer.classList.toggle('is-runtime', runtimeLocked);
+    syncPositions();
+  }
 
   function setEventHandler(fn) {
     eventHandler = typeof fn === 'function' ? fn : null;
@@ -514,6 +533,7 @@ export function createCanvasUI({
   /* ----------------------- designer toggle & DnD --------------------- */
 
   function setDesignerActive(active) {
+    if (active && runtimeLocked) return;
     designerActive = Boolean(active);
     if (uiToggleBtn) uiToggleBtn.setAttribute('aria-pressed', designerActive ? 'true' : 'false');
     if (uiPalette) uiPalette.hidden = !designerActive;
@@ -592,6 +612,7 @@ export function createCanvasUI({
     waitKey,
     cancelWaitKey,
     setEventHandler,
+    setRuntimeLocked,
     setDesignerActive,
     isDesignerActive: () => designerActive,
     count: () => controls.size,

@@ -1674,10 +1674,13 @@ h2 { font-size: 1.2rem; }
 }
 .canvas-controls {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 8px;
+  right: 8px;
   z-index: 5;
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 16px);
   align-items: center;
   gap: 4px;
 }
@@ -1728,7 +1731,9 @@ h2 { font-size: 1.2rem; }
   font-size: 0.78rem;
   font-weight: 600;
   padding: 0 6px;
+  width: auto;
   min-width: 54px;
+  flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 .canvas-stage.is-fullscreen {
