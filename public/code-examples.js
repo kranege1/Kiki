@@ -317,7 +317,7 @@ FOR a = 0 TO 360 STEP 6
 NEXT a
 LEGEND "Radar-Animation"`,
 
-  ui_demo: `REM Buttons, Textfeld & Taste (auch per 🎛 UI verschiebbar!)
+  ui_demo: `REM VB6-Style Form: Buttons, Textfeld & Events (auch per 🎛 UI verschiebbar!)
 CLS
 HT
 DRAWAXIS -10, 10, -8, 8, vbNone
@@ -328,24 +328,22 @@ BUTTON "btnClear", "Leeren", 3.2, -0.5, vbAxis
 COLOR vbBlue
 TEXT "Tippe etwas ein und drücke einen Button", -5.8, -3.5
 
-DO WHILE TRUE
-  IF CLICKED("btnHallo") THEN
-    n = GETTEXT("txtName")
-    IF n = "" THEN n = "Freund"
-    PRINT "Hallo "; n; "!"
-    CLS
-    COLOR vbGreen
-    TEXT "Hallo " & n & "!", -2.8, -3.5
-    BEEP
-  END IF
-  IF CLICKED("btnClear") THEN
-    SETTEXT "txtName", ""
-    CLS
-    COLOR vbBlack
-    TEXT "Textfeld geleert!", -2.8, -3.5
-  END IF
-  PAUSE 30
-LOOP`,
+SUB btnHallo_Click()
+  n = GETTEXT("txtName")
+  IF n = "" THEN n = "Freund"
+  CLS
+  PRINT "Hallo "; n; "!"
+  COLOR vbGreen
+  TEXT "Hallo " & n & "!", -2.8, -3.5
+  BEEP
+END SUB
+
+SUB btnClear_Click()
+  SETTEXT "txtName", ""
+  CLS
+  COLOR vbBlack
+  TEXT "Textfeld geleert!", -2.8, -3.5
+END SUB`,
 
   // 6. Benchmark & Leistung
   benchmark: `REM Kiki-BASIC Benchmark-Test (Rechnen, Primzahlen, Grafik)

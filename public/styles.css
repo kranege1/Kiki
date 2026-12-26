@@ -1694,9 +1694,17 @@ h2 { font-size: 1.2rem; }
   color: #2c2a28;
   font-size: 1rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   transition: background 0.15s, transform 0.12s;
+}
+.canvas-ui-toggle {
+  width: auto;
+  padding: 0 9px;
+  font-size: 0.78rem;
+  gap: 4px;
 }
 .canvas-ctrl-btn:hover:not(:disabled) {
   background: #fff;

@@ -2415,6 +2415,25 @@ export function runBasic(source, options = {}) {
 
     return {
       snapshot,
+      hasSub(name) {
+        const target = String(name || '').toUpperCase();
+        for (const k of subs.keys()) {
+          if (k.toUpperCase() === target) return true;
+        }
+        return false;
+      },
+      callEvent(name) {
+        const target = String(name || '').toUpperCase();
+        let matched = null;
+        for (const k of subs.keys()) {
+          if (k.toUpperCase() === target) { matched = k; break; }
+        }
+        if (!matched) return false;
+        const def = subs.get(matched);
+        if (!def) return false;
+        invoke(def, [], frame, null);
+        return true;
+      },
       supplyKey(keyName) {
         state.pendingWaitKey = false;
         if (state.waitKeyTarget) {

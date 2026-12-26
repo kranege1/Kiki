@@ -63,6 +63,11 @@ export function createCanvasUI({
   let designerActive = false;
   let defaultAnchor = 'canvas'; // 'canvas' (px from top-left) | 'axis' (DRAWAXIS world coords)
   let dragState = null;
+  let eventHandler = null;
+
+  function setEventHandler(fn) {
+    eventHandler = typeof fn === 'function' ? fn : null;
+  }
 
   function keyOf(id) {
     return String(id || '').trim().toLowerCase();
@@ -100,6 +105,8 @@ export function createCanvasUI({
       if (e.key === 'Enter') {
         lastKey = 'Enter';
         dispatchKeyToWaiters('Enter');
+        const wrap = e.target.closest?.('.canvas-ui-item');
+        if (wrap?.dataset?.uiId) eventHandler?.('enter', wrap.dataset.uiId);
       }
       return;
     }
@@ -164,6 +171,7 @@ export function createCanvasUI({
           return;
         }
         clickedQueue.add(keyOf(ctrl.id));
+        eventHandler?.('click', ctrl.id);
       });
     } else {
       main = document.createElement('input');
@@ -173,6 +181,7 @@ export function createCanvasUI({
       main.placeholder = ctrl.id;
       main.addEventListener('input', () => {
         ctrl.value = main.value;
+        eventHandler?.('change', ctrl.id);
       });
     }
 
@@ -457,6 +466,15 @@ export function createCanvasUI({
     return `${prefix}${n}`;
   }
 
+  function ensureClickSubInEditor(id) {
+    if (!editor) return;
+    const subRe = new RegExp(`^\\s*SUB\\s+${escapeRegExp(id)}_Click\\b`, 'im');
+    if (subRe.test(editor.value)) return;
+    const stub = `\n\nSUB ${id}_Click()\n  PRINT "Button ${id} geklickt!"\n  BEEP\nEND SUB`;
+    editor.value = editor.value.replace(/\s*$/, '') + stub;
+    onSyncEditor?.();
+  }
+
   function addControlAt(kind, x, y, anchor = defaultAnchor) {
     const cleanAnchor = anchor === 'axis' ? 'axis' : 'canvas';
     const cx = cleanAnchor === 'axis' ? roundNice(x) : Math.round(x);
@@ -468,6 +486,7 @@ export function createCanvasUI({
       createControlElement(ctrl);
       positionOne(ctrl);
       upsertControlInEditor(ctrl);
+      ensureClickSubInEditor(id);
     } else {
       const id = uniqueId('txt');
       const ctrl = { kind: 'textbox', id, value: '', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null };
@@ -572,6 +591,7 @@ export function createCanvasUI({
     isKeyDown,
     waitKey,
     cancelWaitKey,
+    setEventHandler,
     setDesignerActive,
     isDesignerActive: () => designerActive,
     count: () => controls.size,

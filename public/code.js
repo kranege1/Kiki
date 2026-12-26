@@ -1867,9 +1867,17 @@ function stopFpsMonitor() {
   fpsRafId = null;
 }
 
+let activeFormSession = null;
+
+function stopFormMode() {
+  activeFormSession = null;
+  canvasUI?.setEventHandler?.(null);
+}
+
 async function runProgram() {
   asyncRunToken += 1;
   const myToken = asyncRunToken;
+  stopFormMode();
   debuggerCtl?.stopDebug(true);
   hideSuggestions();
   formatEditorAll();
@@ -1919,12 +1927,32 @@ async function runProgram() {
       if (snap.error) throw snap.error;
       if (snap.done) {
         const elapsed = performance.now() - started;
-        if (longLoopWarn) {
-          setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
+        if (canvasUI && canvasUI.count() > 0) {
+          // VB6-style Form mode: keep program alive waiting for Button/Textbox events!
+          activeFormSession = session;
+          canvasUI.setEventHandler((type, id) => {
+            if (activeFormSession !== session || myToken !== asyncRunToken) return;
+            const suffix = type === 'click' ? '_Click' : type === 'change' ? '_Change' : '_Enter';
+            try {
+              session.callEvent(`${id}${suffix}`);
+            } catch (err) {
+              if (err instanceof BasicError) {
+                setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+              } else {
+                setStatus('Fehler im Event: ' + err.message, true);
+              }
+            }
+          });
+          setStatus('Form aktiv – wartet auf Klick / Eingabe (⏹ Stop beendet).');
+          setRunState('running', 'Form aktiv', { elapsedMs: elapsed, fps: lastFps });
         } else {
-          setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+          if (longLoopWarn) {
+            setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
+          } else {
+            setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+          }
+          setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         }
-        setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
         break;
       }
       if (snap.waitingKey && canvasUI?.waitKey) {
@@ -2144,6 +2172,7 @@ document.getElementById('clearOut').addEventListener('click', () => {
 if (dbgStop) {
   dbgStop.addEventListener('click', () => {
     asyncRunToken += 1;
+    stopFormMode();
     canvasUI?.cancelWaitKey();
     setRunState('idle', 'Bereit');
     setStatus('Gestoppt.');
