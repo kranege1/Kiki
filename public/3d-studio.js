@@ -1,0 +1,894 @@
+/* Kiki 3D-Werkstatt – Three.js WebGL studio with procedural PBR textures,
+   reflections (RoomEnvironment), soft shadows, IndexedDB storage & GLB export. */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const DB_NAME = 'kiki-3d-db';
+const SCENES_STORE = 'scenes';
+const TEXTURES_STORE = 'textures';
+const RAD2DEG = 180 / Math.PI;
+const DEG2RAD = Math.PI / 180;
+
+/* ------------------------- IndexedDB Storage ------------------------- */
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB nicht verfügbar.'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SCENES_STORE)) db.createObjectStore(SCENES_STORE, { keyPath: 'name' });
+      if (!db.objectStoreNames.contains(TEXTURES_STORE)) db.createObjectStore(TEXTURES_STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbPutScene(record) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(SCENES_STORE, 'readwrite');
+    tx.objectStore(SCENES_STORE).put(record);
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+async function dbListScenes() {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(SCENES_STORE, 'readonly');
+    const req = tx.objectStore(SCENES_STORE).getAll();
+    req.onsuccess = () => res((req.result || []).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt))));
+    req.onerror = () => rej(req.error);
+  });
+}
+
+async function dbDeleteScene(name) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(SCENES_STORE, 'readwrite');
+    tx.objectStore(SCENES_STORE).delete(name);
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+async function dbPutTexture(id, dataUrl) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(TEXTURES_STORE, 'readwrite');
+    tx.objectStore(TEXTURES_STORE).put({ id, dataUrl });
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+async function dbGetTexture(id) {
+  const db = await openDb();
+  return new Promise((res) => {
+    const tx = db.transaction(TEXTURES_STORE, 'readonly');
+    const req = tx.objectStore(TEXTURES_STORE).get(id);
+    req.onsuccess = () => res(req.result?.dataUrl || null);
+    req.onerror = () => res(null);
+  });
+}
+
+/* --------------------- Procedural Canvas Textures -------------------- */
+
+const procTexCache = new Map();
+const customTexCache = new Map();
+
+function makeProceduralTexture(kind, repeat = 1) {
+  if (!kind || kind === 'none') return null;
+  const key = `${kind}:${repeat}`;
+  if (procTexCache.has(key)) return procTexCache.get(key);
+
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+
+  if (kind === 'wood') {
+    g.fillStyle = '#c5925d';
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+      const wave = Math.sin(y * 0.08) * 18 + Math.sin(y * 0.23) * 7;
+      g.fillStyle = `rgba(92, 54, 24, ${0.08 + ((Math.sin((y + wave) * 0.21) + 1) * 0.1)})`;
+      g.fillRect(0, y, 256, 2);
+    }
+    g.strokeStyle = 'rgba(65, 38, 16, 0.28)';
+    for (let x = 64; x < 256; x += 64) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+    }
+  } else if (kind === 'stone') {
+    g.fillStyle = '#b9b4aa';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256;
+      const s = 2 + Math.random() * 6;
+      const shade = Math.random() > 0.5 ? 255 : 70;
+      g.fillStyle = `rgba(${shade},${shade},${shade},${0.06 + Math.random() * 0.08})`;
+      g.fillRect(x, y, s, s);
+    }
+  } else if (kind === 'brick') {
+    g.fillStyle = '#dfd8cc';
+    g.fillRect(0, 0, 256, 256);
+    const bh = 32, bw = 64;
+    for (let row = 0; row < 8; row++) {
+      const off = (row % 2) * (bw / 2);
+      for (let col = -1; col < 5; col++) {
+        const shade = Math.floor(Math.random() * 22);
+        g.fillStyle = `rgb(${178 + shade}, ${92 + Math.floor(shade * 0.5)}, ${74 + Math.floor(shade * 0.4)})`;
+        g.fillRect(col * bw + off + 3, row * bh + 3, bw - 6, bh - 6);
+      }
+    }
+  } else if (kind === 'checker') {
+    const s = 32;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        g.fillStyle = (x + y) % 2 === 0 ? '#f4efe6' : '#6c6862';
+        g.fillRect(x * s, y * s, s, s);
+      }
+    }
+  } else if (kind === 'water') {
+    g.fillStyle = '#4c9ed9';
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 16) {
+      g.strokeStyle = 'rgba(220, 245, 255, 0.45)';
+      g.lineWidth = 4;
+      g.beginPath();
+      for (let x = 0; x <= 256; x += 8) {
+        const yy = y + Math.sin((x / 256) * Math.PI * 4 + y * 0.2) * 5;
+        if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+  } else if (kind === 'metal') {
+    g.fillStyle = '#c8cdd4';
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) {
+      const v = 185 + Math.round((Math.sin(y * 0.7) * 8) + (Math.random() - 0.5) * 26);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      g.fillRect(0, y, 256, 1);
+    }
+  } else if (kind === 'gold') {
+    g.fillStyle = '#d9b148';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(255, 242, 185, 0.55)';
+    g.lineWidth = 4;
+    for (let y = 32; y < 256; y += 64) {
+      for (let x = 32; x < 256; x += 64) {
+        g.beginPath(); g.arc(x, y, 20, 0, Math.PI * 2); g.stroke();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  procTexCache.set(key, tex);
+  return tex;
+}
+
+function makeCustomTexture(dataUrl, repeat = 1) {
+  const key = `${dataUrl.slice(0, 64)}:${dataUrl.length}:${repeat}`;
+  if (customTexCache.has(key)) return customTexCache.get(key);
+  const img = new Image();
+  const tex = new THREE.Texture(img);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  img.onload = () => { tex.needsUpdate = true; };
+  img.src = dataUrl;
+  customTexCache.set(key, tex);
+  return tex;
+}
+
+/* ----------------------------- Scene Setup --------------------------- */
+
+const viewport = document.getElementById('s3dViewport');
+const statusEl = document.getElementById('s3dStatus');
+const objListEl = document.getElementById('s3dObjList');
+const objCountEl = document.getElementById('s3dObjCount');
+const noSelEl = document.getElementById('s3dNoSel');
+const selFormEl = document.getElementById('s3dSelForm');
+
+const setStatus = (msg) => { if (statusEl) statusEl.textContent = msg; };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+viewport.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const MOODS = {
+  studio: { bg: '#ece4d7', hemiSky: '#fff7e8', hemiGnd: '#8c7d6b', hemiInt: 0.9, sunCol: '#fff3db', floor: '#dfd5c5' },
+  day: { bg: '#b7d7f4', hemiSky: '#e8f4ff', hemiGnd: '#7a8a68', hemiInt: 1.05, sunCol: '#fff8e3', floor: '#c5d2ba' },
+  sunset: { bg: '#d99878', hemiSky: '#ffcca3', hemiGnd: '#5c4048', hemiInt: 0.78, sunCol: '#ffae66', floor: '#bfa190' },
+  night: { bg: '#161c30', hemiSky: '#586e9e', hemiGnd: '#1e1f2c', hemiInt: 0.55, sunCol: '#a7c4ff', floor: '#283044' },
+};
+
+// Reflections via RoomEnvironment (zero external HDR downloads!)
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 200);
+camera.position.set(6.5, 4.8, 8.2);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.07;
+orbit.target.set(0, 1.0, 0);
+orbit.maxPolarAngle = Math.PI * 0.49;
+
+const transform = new TransformControls(camera, renderer.domElement);
+transform.addEventListener('dragging-changed', (e) => {
+  orbit.enabled = !e.value;
+  if (e.value) pushUndo();
+});
+transform.addEventListener('objectChange', () => syncInspectorFromSelection());
+scene.add(transform.getHelper());
+
+// Lighting
+const hemiLight = new THREE.HemisphereLight('#fff7e8', '#8c7d6b', 0.9);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight('#fff3db', 2.2);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 35;
+const d = 10;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+// Ground floor & grid (not exported as user objects)
+const floorMat = new THREE.MeshStandardMaterial({ color: '#dfd5c5', roughness: 0.86, metalness: 0.04 });
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), floorMat);
+floorMesh.rotation.x = -Math.PI / 2;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+const gridHelper = new THREE.GridHelper(24, 24, '#9b9183', '#cbc2b4');
+gridHelper.position.y = 0.004;
+scene.add(gridHelper);
+
+const objectsGroup = new THREE.Group();
+scene.add(objectsGroup);
+
+/* ----------------------- Object Factory & State ---------------------- */
+
+let nextId = 1;
+let selected = null;
+let currentMode = 'translate';
+let currentSceneName = '';
+const undoStack = [];
+const lightState = { azimuth: 42, elevation: 54, intensity: 2.2, env: 0.9, shadows: true, grid: true, mood: 'studio' };
+
+function makeGeometry(shape) {
+  switch (shape) {
+    case 'box': return new THREE.BoxGeometry(1.2, 1.2, 1.2);
+    case 'sphere': return new THREE.SphereGeometry(0.68, 36, 24);
+    case 'cylinder': return new THREE.CylinderGeometry(0.55, 0.55, 1.4, 32);
+    case 'cone': return new THREE.ConeGeometry(0.65, 1.5, 32);
+    case 'torus': return new THREE.TorusGeometry(0.6, 0.22, 22, 48);
+    case 'pyramid': return new THREE.ConeGeometry(0.75, 1.4, 4);
+    case 'plane': return new THREE.BoxGeometry(2.2, 0.12, 2.2);
+    default: return new THREE.BoxGeometry(1, 1, 1);
+  }
+}
+
+function defaultName(shape) {
+  const labels = {
+    box: 'Würfel', sphere: 'Kugel', cylinder: 'Zylinder', cone: 'Kegel',
+    torus: 'Torus', pyramid: 'Pyramide', plane: 'Platte',
+  };
+  return `${labels[shape] || 'Objekt'} ${nextId++}`;
+}
+
+function applyMaterialProps(mesh) {
+  const u = mesh.userData;
+  const mat = mesh.material;
+  mat.color.set(u.color || '#e8734a');
+  mat.metalness = Number(u.metalness ?? 0.15);
+  mat.roughness = Number(u.roughness ?? 0.45);
+  const op = Number(u.opacity ?? 1);
+  mat.opacity = op;
+  mat.transparent = op < 0.99;
+  const em = Number(u.emissive ?? 0);
+  mat.emissive.set(em > 0 ? (u.color || '#ffffff') : '#000000');
+  mat.emissiveIntensity = em;
+  mat.envMapIntensity = Number(lightState.env ?? 0.9);
+  const rep = Math.max(1, Number(u.repeat || 1));
+  if (u.customTexData) {
+    mat.map = makeCustomTexture(u.customTexData, rep);
+  } else {
+    mat.map = makeProceduralTexture(u.texture || 'none', rep);
+  }
+  mat.needsUpdate = true;
+}
+
+function addShape(shape, opts = {}) {
+  const geom = makeGeometry(shape);
+  const mat = new THREE.MeshStandardMaterial({ color: opts.color || '#e8734a', roughness: 0.42, metalness: 0.15 });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  const [px, py, pz] = opts.pos || [0, shape === 'plane' ? 0.06 : 0.7, 0];
+  mesh.position.set(px, py, pz);
+  if (opts.rot) mesh.rotation.set(opts.rot[0] * DEG2RAD, opts.rot[1] * DEG2RAD, opts.rot[2] * DEG2RAD);
+  if (opts.scale) mesh.scale.set(opts.scale[0], opts.scale[1], opts.scale[2]);
+  mesh.userData = {
+    shape,
+    name: opts.name || defaultName(shape),
+    color: opts.color || '#e8734a',
+    texture: opts.texture || 'none',
+    customTexId: opts.customTexId || null,
+    customTexData: opts.customTexData || null,
+    metalness: opts.metalness ?? 0.15,
+    roughness: opts.roughness ?? 0.42,
+    opacity: opts.opacity ?? 1,
+    emissive: opts.emissive ?? 0,
+    repeat: opts.repeat ?? 1,
+  };
+  applyMaterialProps(mesh);
+  objectsGroup.add(mesh);
+  return mesh;
+}
+
+function addPreset(preset, offsetX = 0, offsetZ = 0) {
+  pushUndo();
+  let last = null;
+  if (preset === 'robot') {
+    addShape('box', { name: 'Rumpf', pos: [offsetX, 1.45, offsetZ], scale: [1.0, 1.15, 0.65], color: '#4a7ec8', texture: 'metal', metalness: 0.78, roughness: 0.22 });
+    addShape('box', { name: 'Kopf', pos: [offsetX, 2.55, offsetZ], scale: [0.68, 0.62, 0.62], color: '#d7dce3', texture: 'metal', metalness: 0.85, roughness: 0.18 });
+    addShape('sphere', { name: 'Auge L', pos: [offsetX - 0.16, 2.6, offsetZ + 0.36], scale: [0.16, 0.16, 0.12], color: '#43f0ff', emissive: 1.4, roughness: 0.15 });
+    addShape('sphere', { name: 'Auge R', pos: [offsetX + 0.16, 2.6, offsetZ + 0.36], scale: [0.16, 0.16, 0.12], color: '#43f0ff', emissive: 1.4, roughness: 0.15 });
+    addShape('cylinder', { name: 'Antenne', pos: [offsetX, 3.12, offsetZ], scale: [0.09, 0.32, 0.09], color: '#f0b94b', metalness: 0.9, roughness: 0.16 });
+    addShape('cylinder', { name: 'Arm L', pos: [offsetX - 0.82, 1.48, offsetZ], scale: [0.28, 0.72, 0.28], rot: [0, 0, 12], color: '#e8734a', metalness: 0.55, roughness: 0.3 });
+    addShape('cylinder', { name: 'Arm R', pos: [offsetX + 0.82, 1.48, offsetZ], scale: [0.28, 0.72, 0.28], rot: [0, 0, -12], color: '#e8734a', metalness: 0.55, roughness: 0.3 });
+    addShape('cylinder', { name: 'Bein L', pos: [offsetX - 0.3, 0.42, offsetZ], scale: [0.34, 0.6, 0.34], color: '#4a5568', metalness: 0.7, roughness: 0.28 });
+    last = addShape('cylinder', { name: 'Bein R', pos: [offsetX + 0.3, 0.42, offsetZ], scale: [0.34, 0.6, 0.34], color: '#4a5568', metalness: 0.7, roughness: 0.28 });
+  } else if (preset === 'tree') {
+    addShape('cylinder', { name: 'Stamm', pos: [offsetX, 0.9, offsetZ], scale: [0.42, 1.3, 0.42], color: '#8a5a32', texture: 'wood', roughness: 0.85, metalness: 0.02 });
+    addShape('cone', { name: 'Krone unten', pos: [offsetX, 2.0, offsetZ], scale: [1.5, 1.15, 1.5], color: '#3f7f4c', roughness: 0.78 });
+    last = addShape('cone', { name: 'Krone oben', pos: [offsetX, 2.85, offsetZ], scale: [1.05, 1.0, 1.05], color: '#4fa15e', roughness: 0.72 });
+  } else if (preset === 'house') {
+    addShape('box', { name: 'Wände', pos: [offsetX, 0.9, offsetZ], scale: [1.9, 1.5, 1.7], color: '#e8dfd1', texture: 'brick', repeat: 2, roughness: 0.82 });
+    addShape('pyramid', { name: 'Dach', pos: [offsetX, 2.4, offsetZ], rot: [0, 45, 0], scale: [2.2, 1.1, 2.0], color: '#a84735', texture: 'stone', roughness: 0.72 });
+    last = addShape('box', { name: 'Tür', pos: [offsetX, 0.48, offsetZ + 1.04], scale: [0.42, 0.78, 0.08], color: '#7a4b25', texture: 'wood', roughness: 0.68 });
+  }
+  refreshObjectList();
+  if (last) selectObject(last);
+  setStatus(`Vorlage „${preset}“ hinzugefügt.`);
+}
+
+function loadStarterScene() {
+  clearAllObjects(false);
+  addPreset('robot', -1.2, 0);
+  addShape('sphere', { name: 'Goldkugel', pos: [1.55, 0.72, 0.4], scale: [1.05, 1.05, 1.05], color: '#f0c24d', texture: 'gold', metalness: 0.95, roughness: 0.14 });
+  addShape('torus', { name: 'Glasring', pos: [1.4, 1.95, -0.55], rot: [22, -28, 0], scale: [0.95, 0.95, 0.95], color: '#7cd8ff', metalness: 0.12, roughness: 0.06, opacity: 0.62 });
+  addShape('box', { name: 'Sockel', pos: [1.55, 0.25, -0.3], scale: [2.1, 0.42, 2.1], color: '#d8d0c4', texture: 'checker', repeat: 1, roughness: 0.52, metalness: 0.08 });
+  selectObject(objectsGroup.children[0] || null);
+  refreshObjectList();
+  applyLighting();
+  undoStack.length = 0;
+  setStatus('Demo-Szene geladen · Klicken, bewegen (G), drehen (R), skalieren (S)');
+}
+
+function clearAllObjects(recordUndo = true) {
+  if (recordUndo) pushUndo();
+  transform.detach();
+  selected = null;
+  while (objectsGroup.children.length) {
+    const m = objectsGroup.children[0];
+    objectsGroup.remove(m);
+    m.geometry?.dispose?.();
+    m.material?.dispose?.();
+  }
+  refreshObjectList();
+  syncInspectorFromSelection();
+}
+
+function serializeScene() {
+  return {
+    version: 1,
+    light: { ...lightState },
+    objects: objectsGroup.children.map((m) => ({
+      pos: [m.position.x, m.position.y, m.position.z],
+      rot: [m.rotation.x * RAD2DEG, m.rotation.y * RAD2DEG, m.rotation.z * RAD2DEG],
+      scale: [m.scale.x, m.scale.y, m.scale.z],
+      shape: m.userData.shape,
+      name: m.userData.name,
+      color: m.userData.color,
+      texture: m.userData.texture,
+      customTexId: m.userData.customTexId || null,
+      metalness: m.userData.metalness,
+      roughness: m.userData.roughness,
+      opacity: m.userData.opacity,
+      emissive: m.userData.emissive,
+      repeat: m.userData.repeat,
+    })),
+  };
+}
+
+async function deserializeScene(data, embeddedTextures = null) {
+  clearAllObjects(false);
+  if (data.light) Object.assign(lightState, data.light);
+  syncLightControls();
+  applyLighting();
+  for (const obj of data.objects || []) {
+    let customTexData = null;
+    if (obj.customTexId) {
+      customTexData = embeddedTextures?.[obj.customTexId] || (await dbGetTexture(obj.customTexId).catch(() => null));
+    }
+    addShape(obj.shape || 'box', { ...obj, customTexData });
+  }
+  refreshObjectList();
+  selectObject(objectsGroup.children[0] || null);
+}
+
+function pushUndo() {
+  undoStack.push(JSON.stringify(serializeScene()));
+  if (undoStack.length > 25) undoStack.shift();
+}
+
+async function doUndo() {
+  const raw = undoStack.pop();
+  if (!raw) return;
+  await deserializeScene(JSON.parse(raw));
+  setStatus('Rückgängig ausgeführt.');
+}
+
+/* ------------------------ Selection & Inspector ---------------------- */
+
+function selectObject(mesh) {
+  selected = mesh || null;
+  if (selected && currentMode !== 'select') {
+    transform.setMode(currentMode);
+    transform.attach(selected);
+  } else {
+    transform.detach();
+  }
+  refreshObjectList();
+  syncInspectorFromSelection();
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('[data-mode]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  });
+  if (selected && mode !== 'select') {
+    transform.setMode(mode);
+    transform.attach(selected);
+  } else {
+    transform.detach();
+  }
+}
+
+function refreshObjectList() {
+  objListEl.innerHTML = '';
+  objCountEl.textContent = String(objectsGroup.children.length);
+  for (const mesh of objectsGroup.children) {
+    const li = document.createElement('li');
+    li.textContent = mesh.userData.name || 'Objekt';
+    if (mesh === selected) li.classList.add('active');
+    li.addEventListener('click', () => selectObject(mesh));
+    objListEl.append(li);
+  }
+}
+
+const el = (id) => document.getElementById(id);
+
+function syncInspectorFromSelection() {
+  if (!selected) {
+    noSelEl.hidden = false;
+    selFormEl.hidden = true;
+    return;
+  }
+  noSelEl.hidden = true;
+  selFormEl.hidden = false;
+  const u = selected.userData;
+  el('pName').value = u.name || '';
+  el('pPosX').value = selected.position.x.toFixed(2);
+  el('pPosY').value = selected.position.y.toFixed(2);
+  el('pPosZ').value = selected.position.z.toFixed(2);
+  el('pRotX').value = Math.round(selected.rotation.x * RAD2DEG);
+  el('pRotY').value = Math.round(selected.rotation.y * RAD2DEG);
+  el('pRotZ').value = Math.round(selected.rotation.z * RAD2DEG);
+  el('pSclX').value = selected.scale.x.toFixed(2);
+  el('pSclY').value = selected.scale.y.toFixed(2);
+  el('pSclZ').value = selected.scale.z.toFixed(2);
+  el('pColor').value = u.color || '#e8734a';
+  el('pTexture').value = u.texture || 'none';
+  el('pMetal').value = String(u.metalness ?? 0.15);
+  el('pMetalVal').textContent = Number(u.metalness ?? 0.15).toFixed(2);
+  el('pRough').value = String(u.roughness ?? 0.45);
+  el('pRoughVal').textContent = Number(u.roughness ?? 0.45).toFixed(2);
+  el('pOpacity').value = String(u.opacity ?? 1);
+  el('pOpacityVal').textContent = Number(u.opacity ?? 1).toFixed(2);
+  el('pEmissive').value = String(u.emissive ?? 0);
+  el('pEmissiveVal').textContent = Number(u.emissive ?? 0).toFixed(2);
+  el('pRepeat').value = String(u.repeat ?? 1);
+  el('pRepeatVal').textContent = `${u.repeat ?? 1}×`;
+}
+
+function applyLighting() {
+  const m = MOODS[lightState.mood] || MOODS.studio;
+  scene.background = new THREE.Color(m.bg);
+  hemiLight.color.set(m.hemiSky);
+  hemiLight.groundColor.set(m.hemiGnd);
+  hemiLight.intensity = m.hemiInt;
+  sunLight.color.set(m.sunCol);
+  sunLight.intensity = lightState.intensity;
+  const az = lightState.azimuth * DEG2RAD;
+  const elv = lightState.elevation * DEG2RAD;
+  const r = 13;
+  sunLight.position.set(
+    Math.cos(elv) * Math.sin(az) * r,
+    Math.sin(elv) * r,
+    Math.cos(elv) * Math.cos(az) * r
+  );
+  sunLight.castShadow = Boolean(lightState.shadows);
+  renderer.shadowMap.enabled = Boolean(lightState.shadows);
+  floorMat.color.set(m.floor);
+  gridHelper.visible = Boolean(lightState.grid);
+  objectsGroup.children.forEach((mesh) => {
+    mesh.material.envMapIntensity = lightState.env;
+  });
+}
+
+function syncLightControls() {
+  el('lAzimuth').value = String(lightState.azimuth);
+  el('lAzimuthVal').textContent = `${Math.round(lightState.azimuth)}°`;
+  el('lElevation').value = String(lightState.elevation);
+  el('lElevationVal').textContent = `${Math.round(lightState.elevation)}°`;
+  el('lIntensity').value = String(lightState.intensity);
+  el('lIntensityVal').textContent = Number(lightState.intensity).toFixed(1);
+  el('lEnv').value = String(lightState.env);
+  el('lEnvVal').textContent = Number(lightState.env).toFixed(2);
+  el('lShadows').checked = Boolean(lightState.shadows);
+  el('lGrid').checked = Boolean(lightState.grid);
+  el('lMood').value = lightState.mood || 'studio';
+}
+
+/* ----------------------------- Picking ------------------------------ */
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = null;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downPos = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downPos || Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+  if (transform.dragging) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(objectsGroup.children, false);
+  selectObject(hits.length ? hits[0].object : null);
+});
+
+/* -------------------------- UI Wire-Up ------------------------------- */
+
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('[data-add]').forEach((b) => {
+  b.addEventListener('click', () => {
+    pushUndo();
+    const jitter = () => (Math.random() - 0.5) * 1.4;
+    const mesh = addShape(b.dataset.add, { pos: [jitter(), b.dataset.add === 'plane' ? 0.06 : 0.75, jitter()] });
+    selectObject(mesh);
+    setStatus(`${mesh.userData.name} hinzugefügt.`);
+  });
+});
+document.querySelectorAll('[data-preset]').forEach((b) => {
+  b.addEventListener('click', () => addPreset(b.dataset.preset, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2));
+});
+
+const bindNum = (id, fn) => el(id).addEventListener('input', () => {
+  if (!selected) return;
+  fn(parseFloat(el(id).value) || 0);
+});
+el('pName').addEventListener('input', () => {
+  if (!selected) return;
+  selected.userData.name = el('pName').value;
+  refreshObjectList();
+});
+bindNum('pPosX', (v) => { selected.position.x = v; });
+bindNum('pPosY', (v) => { selected.position.y = v; });
+bindNum('pPosZ', (v) => { selected.position.z = v; });
+bindNum('pRotX', (v) => { selected.rotation.x = v * DEG2RAD; });
+bindNum('pRotY', (v) => { selected.rotation.y = v * DEG2RAD; });
+bindNum('pRotZ', (v) => { selected.rotation.z = v * DEG2RAD; });
+bindNum('pSclX', (v) => { selected.scale.x = Math.max(0.05, v); });
+bindNum('pSclY', (v) => { selected.scale.y = Math.max(0.05, v); });
+bindNum('pSclZ', (v) => { selected.scale.z = Math.max(0.05, v); });
+
+const bindMat = (id, key, fmt) => el(id).addEventListener('input', () => {
+  if (!selected) return;
+  selected.userData[key] = el(id).type === 'range' ? parseFloat(el(id).value) : el(id).value;
+  if (fmt) el(`${id}Val`).textContent = fmt(selected.userData[key]);
+  applyMaterialProps(selected);
+});
+bindMat('pColor', 'color');
+bindMat('pTexture', 'texture');
+bindMat('pMetal', 'metalness', (v) => v.toFixed(2));
+bindMat('pRough', 'roughness', (v) => v.toFixed(2));
+bindMat('pOpacity', 'opacity', (v) => v.toFixed(2));
+bindMat('pEmissive', 'emissive', (v) => v.toFixed(2));
+bindMat('pRepeat', 'repeat', (v) => `${v}×`);
+
+el('pTexUpload').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file || !selected) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const dataUrl = String(reader.result || '');
+    const id = `tex_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    try { await dbPutTexture(id, dataUrl); } catch {}
+    selected.userData.customTexId = id;
+    selected.userData.customTexData = dataUrl;
+    applyMaterialProps(selected);
+    setStatus(`Eigene Textur „${file.name}“ gespeichert (IndexedDB).`);
+  };
+  reader.readAsDataURL(file);
+});
+
+el('pTexClear').addEventListener('click', () => {
+  if (!selected) return;
+  selected.userData.customTexId = null;
+  selected.userData.customTexData = null;
+  applyMaterialProps(selected);
+  setStatus('Eigene Textur entfernt.');
+});
+
+// Lighting controls
+const bindLight = (id, key, fmt) => el(id).addEventListener('input', () => {
+  lightState[key] = el(id).type === 'range' ? parseFloat(el(id).value) : el(id).value;
+  if (fmt) el(`${id}Val`).textContent = fmt(lightState[key]);
+  applyLighting();
+});
+bindLight('lAzimuth', 'azimuth', (v) => `${Math.round(v)}°`);
+bindLight('lElevation', 'elevation', (v) => `${Math.round(v)}°`);
+bindLight('lIntensity', 'intensity', (v) => v.toFixed(1));
+bindLight('lEnv', 'env', (v) => v.toFixed(2));
+el('lShadows').addEventListener('change', () => { lightState.shadows = el('lShadows').checked; applyLighting(); });
+el('lGrid').addEventListener('change', () => { lightState.grid = el('lGrid').checked; applyLighting(); });
+el('lMood').addEventListener('change', () => { lightState.mood = el('lMood').value; applyLighting(); });
+
+// Actions
+el('s3dUndo').addEventListener('click', doUndo);
+el('s3dResetCam').addEventListener('click', () => { camera.position.set(6.5, 4.8, 8.2); orbit.target.set(0, 1, 0); orbit.update(); });
+el('s3dDuplicate').addEventListener('click', () => {
+  if (!selected) return;
+  pushUndo();
+  const u = selected.userData;
+  const copy = addShape(u.shape, {
+    ...u,
+    name: `${u.name} Kopie`,
+    pos: [selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4],
+    rot: [selected.rotation.x * RAD2DEG, selected.rotation.y * RAD2DEG, selected.rotation.z * RAD2DEG],
+    scale: [selected.scale.x, selected.scale.y, selected.scale.z],
+  });
+  selectObject(copy);
+  setStatus(`„${copy.userData.name}“ erstellt.`);
+});
+el('s3dDelete').addEventListener('click', () => {
+  if (!selected) return;
+  pushUndo();
+  const target = selected;
+  const name = target.userData.name;
+  transform.detach();
+  selected = null;
+  objectsGroup.remove(target);
+  target.geometry?.dispose?.();
+  target.material?.dispose?.();
+  refreshObjectList();
+  syncInspectorFromSelection();
+  setStatus(`„${name}“ gelöscht.`);
+});
+el('s3dNew').addEventListener('click', () => {
+  if (objectsGroup.children.length && !confirm('Aktuelle 3D-Szene leeren und neu starten?')) return;
+  currentSceneName = '';
+  clearAllObjects(true);
+  setStatus('Neue leere 3D-Szene.');
+});
+
+// Save / Open (IndexedDB)
+function captureThumb() {
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/jpeg', 0.72);
+}
+
+el('s3dSave').addEventListener('click', async () => {
+  const def = currentSceneName || `Szene ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
+  const name = prompt('Name für deine 3D-Szene:', def)?.trim();
+  if (!name) return;
+  try {
+    const thumb = captureThumb();
+    await dbPutScene({ name, savedAt: new Date().toISOString(), thumb, data: serializeScene() });
+    currentSceneName = name;
+    setStatus(`„${name}“ lokal in IndexedDB gespeichert.`);
+  } catch (err) {
+    setStatus(`Speichern fehlgeschlagen: ${err.message}`);
+  }
+});
+
+const libModal = el('s3dLibraryModal');
+const savedList = el('s3dSavedList');
+
+async function openLibrary() {
+  savedList.innerHTML = '';
+  try {
+    const list = await dbListScenes();
+    if (!list.length) {
+      const li = document.createElement('li');
+      li.className = 'muted';
+      li.textContent = 'Noch keine 3D-Szenen gespeichert.';
+      savedList.append(li);
+    } else {
+      for (const rec of list) {
+        const li = document.createElement('li');
+        const img = document.createElement('img');
+        img.src = rec.thumb || '';
+        img.alt = '';
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const strong = document.createElement('strong');
+        strong.textContent = rec.name;
+        const small = document.createElement('small');
+        small.textContent = rec.savedAt ? new Date(rec.savedAt).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+        meta.append(strong, small);
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn small';
+        loadBtn.textContent = 'Laden';
+        loadBtn.addEventListener('click', async () => {
+          currentSceneName = rec.name;
+          await deserializeScene(rec.data || {});
+          libModal.hidden = true;
+          setStatus(`„${rec.name}“ geladen.`);
+        });
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn small ghost';
+        delBtn.textContent = '🗑';
+        delBtn.addEventListener('click', async () => {
+          if (!confirm(`„${rec.name}“ löschen?`)) return;
+          await dbDeleteScene(rec.name);
+          openLibrary();
+        });
+        li.append(img, meta, loadBtn, delBtn);
+        savedList.append(li);
+      }
+    }
+  } catch (err) {
+    savedList.textContent = err.message;
+  }
+  libModal.hidden = false;
+}
+el('s3dOpen').addEventListener('click', openLibrary);
+el('s3dLibClose').addEventListener('click', () => { libModal.hidden = true; });
+libModal.addEventListener('click', (e) => { if (e.target === libModal) libModal.hidden = true; });
+
+// Export .json (incl. embedded textures) & .glb (for Blender) & PNG screenshot
+el('s3dExportJson').addEventListener('click', async () => {
+  const data = serializeScene();
+  const textures = {};
+  for (const m of objectsGroup.children) {
+    if (m.userData.customTexId && m.userData.customTexData) {
+      textures[m.userData.customTexId] = m.userData.customTexData;
+    }
+  }
+  const blob = new Blob([JSON.stringify({ ...data, textures })], { type: 'application/json' });
+  downloadBlob(blob, `${(currentSceneName || 'kiki-3d-szene').replace(/[^a-zA-Z0-9_-]+/g, '_')}.kiki3d.json`);
+  setStatus('.kiki3d.json exportiert.');
+});
+
+el('s3dImportJson').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '{}'));
+      await deserializeScene(parsed, parsed.textures || null);
+      libModal.hidden = true;
+      setStatus(`„${file.name}“ importiert.`);
+    } catch (err) {
+      setStatus(`Import fehlgeschlagen: ${err.message}`);
+    }
+  };
+  reader.readAsText(file);
+});
+
+el('s3dExportGlb').addEventListener('click', () => {
+  const exporter = new GLTFExporter();
+  setStatus('Exportiere .glb für Blender…');
+  exporter.parse(
+    objectsGroup,
+    (result) => {
+      const blob = new Blob([result], { type: 'model/gltf-binary' });
+      downloadBlob(blob, `${(currentSceneName || 'kiki-3d-modell').replace(/[^a-zA-Z0-9_-]+/g, '_')}.glb`);
+      setStatus('.glb exportiert (direkt in Blender importierbar)!');
+    },
+    (err) => setStatus(`GLB-Export-Fehler: ${err?.message || err}`),
+    { binary: true }
+  );
+});
+
+el('s3dScreenshot').addEventListener('click', () => {
+  const wasGizmo = transform.visible;
+  transform.detach();
+  renderer.render(scene, camera);
+  renderer.domElement.toBlob((blob) => {
+    if (blob) downloadBlob(blob, `${(currentSceneName || 'kiki-3d').replace(/[^a-zA-Z0-9_-]+/g, '_')}.png`);
+    if (selected && currentMode !== 'select' && wasGizmo) transform.attach(selected);
+    setStatus('Bild als PNG gespeichert.');
+  });
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Keyboard shortcuts (Blender-style G/R/S + Delete + Undo + Duplicate)
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea, select')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'q') setMode('select');
+  else if (k === 'g') setMode('translate');
+  else if (k === 'r') setMode('rotate');
+  else if (k === 's') setMode('scale');
+  else if (k === 'delete' || k === 'backspace') el('s3dDelete').click();
+  else if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); doUndo(); }
+  else if ((e.metaKey || e.ctrlKey) && k === 'd') { e.preventDefault(); el('s3dDuplicate').click(); }
+});
+
+// Resize & Render loop
+function handleResize() {
+  const w = Math.max(100, viewport.clientWidth);
+  const h = Math.max(100, viewport.clientHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener('resize', handleResize);
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).observe(viewport);
+handleResize();
+loadStarterScene();
+
+function animate() {
+  requestAnimationFrame(animate);
+  orbit.update();
+  renderer.render(scene, camera);
+}
+animate();

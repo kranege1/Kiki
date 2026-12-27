@@ -14,6 +14,7 @@ run_worker_first = [
   "/how-to",
   "/help",
   "/programmieren",
+  "/3d",
   "/lernkarten",
   "/lesetrainer",
   "/sprache"

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>3D-Werkstatt – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="stylesheet" href="/styles.css?v=80" />
+<link rel="stylesheet" href="/3d-studio.css?v=80" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/three.module.min.js",
+    "three/addons/": "/vendor/three/"
+  }
+}
+</script>
+</head>
+<body class="kid studio3d-body">
+<main class="studio3d-shell">
+  <header class="studio3d-head">
+    <div class="studio3d-head-left">
+      <a class="back" href="/">← Chat</a>
+      <h1>🧊 3D-Werkstatt</h1>
+      <span class="ide-version-badge" id="studioVersion">v80</span>
+    </div>
+    <div class="studio3d-head-actions">
+      <button type="button" class="btn small ghost" id="s3dNew" title="Neue leere Szene">📄 Neu</button>
+      <button type="button" class="btn small ghost" id="s3dOpen" title="Gespeicherte Szenen öffnen (IndexedDB)">📂 Öffnen</button>
+      <button type="button" class="btn small" id="s3dSave" title="Lokal in IndexedDB speichern">💾 Speichern</button>
+      <button type="button" class="btn small ghost" id="s3dExportGlb" title="Als 3D-Datei (.glb inkl. Texturen) für Blender exportieren">⬇ .glb</button>
+      <button type="button" class="btn small ghost" id="s3dScreenshot" title="Bild (PNG) speichern">📸 Bild</button>
+      <a class="btn small ghost" href="/programmieren" title="Zum Programmieren">💻 Code</a>
+    </div>
+  </header>
+
+  <div class="studio3d-main">
+    <aside class="studio3d-toolbox" aria-label="3D-Werkzeuge">
+      <div class="s3d-tool-group">
+        <span class="s3d-group-lbl">Modus</span>
+        <button type="button" class="s3d-tool-btn" data-mode="select" aria-pressed="false" title="Nur auswählen (Q)">✋</button>
+        <button type="button" class="s3d-tool-btn" data-mode="translate" aria-pressed="true" title="Verschieben (G)">↔</button>
+        <button type="button" class="s3d-tool-btn" data-mode="rotate" aria-pressed="false" title="Drehen (R)">↻</button>
+        <button type="button" class="s3d-tool-btn" data-mode="scale" aria-pressed="false" title="Skalieren (S)">⤢</button>
+      </div>
+      <span class="s3d-tool-sep" aria-hidden="true"></span>
+      <div class="s3d-tool-group">
+        <span class="s3d-group-lbl">Form</span>
+        <button type="button" class="s3d-tool-btn" data-add="box" title="Würfel hinzufügen">⬜</button>
+        <button type="button" class="s3d-tool-btn" data-add="sphere" title="Kugel hinzufügen">⚪</button>
+        <button type="button" class="s3d-tool-btn" data-add="cylinder" title="Zylinder hinzufügen">🥫</button>
+        <button type="button" class="s3d-tool-btn" data-add="cone" title="Kegel hinzufügen">🔺</button>
+        <button type="button" class="s3d-tool-btn" data-add="torus" title="Torus (Donut) hinzufügen">🍩</button>
+        <button type="button" class="s3d-tool-btn" data-add="pyramid" title="Pyramide hinzufügen">⬟</button>
+        <button type="button" class="s3d-tool-btn" data-add="plane" title="Platte hinzufügen">▬</button>
+      </div>
+      <span class="s3d-tool-sep" aria-hidden="true"></span>
+      <div class="s3d-tool-group">
+        <span class="s3d-group-lbl">Figur</span>
+        <button type="button" class="s3d-tool-btn" data-preset="robot" title="Roboter-Figur hinzufügen">🤖</button>
+        <button type="button" class="s3d-tool-btn" data-preset="tree" title="Baum hinzufügen">🌲</button>
+        <button type="button" class="s3d-tool-btn" data-preset="house" title="Häuschen hinzufügen">🏠</button>
+      </div>
+    </aside>
+
+    <section class="studio3d-viewport-wrap">
+      <div id="s3dViewport" class="studio3d-viewport"></div>
+      <div class="studio3d-hud" id="s3dStatus">Bereit · Ziehen: drehen · Scroll: zoom · G/R/S · Entf</div>
+      <div class="studio3d-cam-bar">
+        <button type="button" class="s3d-cam-btn" id="s3dUndo" title="Rückgängig (⌘/Ctrl+Z)">↩︎</button>
+        <button type="button" class="s3d-cam-btn" id="s3dResetCam" title="Kamera zurücksetzen">🎯</button>
+        <button type="button" class="s3d-cam-btn" id="s3dDuplicate" title="Auswahl duplizieren (⌘/Ctrl+D)">⧉</button>
+        <button type="button" class="s3d-cam-btn danger" id="s3dDelete" title="Auswahl löschen (Entf)">🗑</button>
+      </div>
+    </section>
+
+    <aside class="studio3d-inspector" aria-label="Eigenschaften">
+      <section class="s3d-panel">
+        <div class="s3d-panel-head">
+          <h2>Objekte</h2>
+          <span class="muted" id="s3dObjCount">0</span>
+        </div>
+        <ul class="s3d-obj-list" id="s3dObjList"></ul>
+      </section>
+
+      <section class="s3d-panel" id="s3dPropsPanel">
+        <h2>Ausgewähltes Objekt</h2>
+        <div id="s3dNoSel" class="muted" style="font-size:.82rem">Klicke ein 3D-Objekt an oder füge links eine Form hinzu.</div>
+        <div id="s3dSelForm" hidden>
+          <label class="s3d-field">
+            <span>Name</span>
+            <input type="text" id="pName" />
+          </label>
+          <div class="s3d-subhead">Position</div>
+          <div class="s3d-vec3">
+            <label><span>X</span><input type="number" id="pPosX" step="0.1" /></label>
+            <label><span>Y</span><input type="number" id="pPosY" step="0.1" /></label>
+            <label><span>Z</span><input type="number" id="pPosZ" step="0.1" /></label>
+          </div>
+          <div class="s3d-subhead">Drehung (°)</div>
+          <div class="s3d-vec3">
+            <label><span>X</span><input type="number" id="pRotX" step="5" /></label>
+            <label><span>Y</span><input type="number" id="pRotY" step="5" /></label>
+            <label><span>Z</span><input type="number" id="pRotZ" step="5" /></label>
+          </div>
+          <div class="s3d-subhead">Größe</div>
+          <div class="s3d-vec3">
+            <label><span>X</span><input type="number" id="pSclX" step="0.1" min="0.05" /></label>
+            <label><span>Y</span><input type="number" id="pSclY" step="0.1" min="0.05" /></label>
+            <label><span>Z</span><input type="number" id="pSclZ" step="0.1" min="0.05" /></label>
+          </div>
+
+          <div class="s3d-subhead">Material &amp; Textur</div>
+          <div class="s3d-row">
+            <label class="s3d-field" style="flex:1">
+              <span>Farbe</span>
+              <input type="color" id="pColor" value="#e8734a" />
+            </label>
+            <label class="s3d-field" style="flex:1.5">
+              <span>Muster</span>
+              <select id="pTexture">
+                <option value="none">Glatt</option>
+                <option value="wood">Holz</option>
+                <option value="stone">Stein / Mauer</option>
+                <option value="brick">Ziegel</option>
+                <option value="checker">Schachbrett</option>
+                <option value="water">Wasser</option>
+                <option value="metal">Metall gebürstet</option>
+                <option value="gold">Gold-Ornament</option>
+              </select>
+            </label>
+          </div>
+          <div class="s3d-row" style="margin-top:6px">
+            <label class="btn small ghost s3d-upload-btn" for="pTexUpload">🖼️ Eigenes Bild…</label>
+            <input type="file" id="pTexUpload" accept="image/*" hidden />
+            <button type="button" class="btn small ghost" id="pTexClear" title="Eigene Textur entfernen">✕</button>
+          </div>
+          <label class="s3d-slider">
+            <span>Metall / Spiegelung</span>
+            <input type="range" id="pMetal" min="0" max="1" step="0.02" value="0.15" />
+            <em id="pMetalVal">0.15</em>
+          </label>
+          <label class="s3d-slider">
+            <span>Rauheit (0 = Spiegel)</span>
+            <input type="range" id="pRough" min="0.02" max="1" step="0.02" value="0.45" />
+            <em id="pRoughVal">0.45</em>
+          </label>
+          <label class="s3d-slider">
+            <span>Deckkraft (Glas)</span>
+            <input type="range" id="pOpacity" min="0.1" max="1" step="0.02" value="1" />
+            <em id="pOpacityVal">1.00</em>
+          </label>
+          <label class="s3d-slider">
+            <span>Leuchten</span>
+            <input type="range" id="pEmissive" min="0" max="2" step="0.05" value="0" />
+            <em id="pEmissiveVal">0.00</em>
+          </label>
+          <label class="s3d-slider">
+            <span>Textur-Kacheln</span>
+            <input type="range" id="pRepeat" min="1" max="8" step="1" value="1" />
+            <em id="pRepeatVal">1×</em>
+          </label>
+        </div>
+      </section>
+
+      <section class="s3d-panel">
+        <h2>Licht, Schatten &amp; Bühne</h2>
+        <label class="s3d-slider">
+          <span>Sonne Drehung</span>
+          <input type="range" id="lAzimuth" min="0" max="360" step="2" value="42" />
+          <em id="lAzimuthVal">42°</em>
+        </label>
+        <label class="s3d-slider">
+          <span>Sonne Höhe</span>
+          <input type="range" id="lElevation" min="12" max="88" step="1" value="54" />
+          <em id="lElevationVal">54°</em>
+        </label>
+        <label class="s3d-slider">
+          <span>Sonnenstärke</span>
+          <input type="range" id="lIntensity" min="0" max="4" step="0.1" value="2.2" />
+          <em id="lIntensityVal">2.2</em>
+        </label>
+        <label class="s3d-slider">
+          <span>Spiegelungs-Licht</span>
+          <input type="range" id="lEnv" min="0" max="2" step="0.05" value="0.9" />
+          <em id="lEnvVal">0.90</em>
+        </label>
+        <div class="s3d-row" style="margin-top:6px">
+          <label class="s3d-check"><input type="checkbox" id="lShadows" checked /> Schatten</label>
+          <label class="s3d-check"><input type="checkbox" id="lGrid" checked /> Raster</label>
+        </div>
+        <label class="s3d-field" style="margin-top:8px">
+          <span>Stimmung</span>
+          <select id="lMood">
+            <option value="studio">Warmes Studio</option>
+            <option value="day">Heller Tag</option>
+            <option value="sunset">Abendsonne</option>
+            <option value="night">Nachtszene</option>
+          </select>
+        </label>
+      </section>
+    </aside>
+  </div>
+
+  <div class="ide-modal-backdrop" id="s3dLibraryModal" hidden role="dialog" aria-modal="true" aria-labelledby="s3dLibTitle">
+    <div class="ide-modal-card s3d-lib-card">
+      <div class="s3d-panel-head">
+        <h2 id="s3dLibTitle">Gespeicherte 3D-Szenen (IndexedDB)</h2>
+        <button type="button" class="btn small ghost" id="s3dLibClose">✕</button>
+      </div>
+      <p class="muted" style="font-size:.82rem">Szenen &amp; eigene Texturen liegen lokal auf diesem Gerät (ohne 5-MB-Limit). Zum Übertragen auf Mac/iPad kannst du <code>.json</code> exportieren oder <code>.glb</code> für Blender nutzen.</p>
+      <ul class="s3d-saved-list" id="s3dSavedList"></ul>
+      <div class="ide-modal-actions">
+        <label class="btn small ghost" for="s3dImportJson">📥 .json importieren</label>
+        <input type="file" id="s3dImportJson" accept=".json,.kiki3d.json" hidden />
+        <button type="button" class="btn small ghost" id="s3dExportJson">📤 .json exportieren</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="module" src="/3d-studio.js?v=80"></script>
+</body>
+</html>

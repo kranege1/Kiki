@@ -1,0 +1,387 @@
+/* Kiki 3D-Werkstatt (/3d) */
+.studio3d-body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+}
+.studio3d-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  gap: 8px;
+  box-sizing: border-box;
+}
+.studio3d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.studio3d-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.studio3d-head-left h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.studio3d-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.studio3d-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 276px;
+  gap: 8px;
+}
+.studio3d-toolbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow-y: auto;
+}
+.s3d-tool-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.s3d-group-lbl {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.s3d-tool-btn {
+  width: 40px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 1.05rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.12s, border-color 0.12s;
+}
+.s3d-tool-btn:hover {
+  border-color: var(--accent);
+}
+.s3d-tool-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.s3d-tool-sep {
+  width: 32px;
+  height: 1px;
+  background: var(--line);
+  margin: 2px 0;
+}
+.studio3d-viewport-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #f1e9dc;
+}
+.studio3d-viewport {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.studio3d-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.studio3d-hud {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 170px);
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(24, 22, 20, 0.68);
+  color: #fff;
+  font-size: 0.74rem;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+.studio3d-cam-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 5px;
+}
+.s3d-cam-btn {
+  width: 34px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(24, 22, 20, 0.7);
+  color: #fff;
+  font-size: 0.95rem;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.s3d-cam-btn:hover {
+  background: rgba(24, 22, 20, 0.88);
+}
+.s3d-cam-btn.danger:hover {
+  background: #c63d3d;
+}
+.studio3d-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+.s3d-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.s3d-panel h2 {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.s3d-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.s3d-panel-head h2 {
+  margin: 0;
+}
+.s3d-obj-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 140px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.s3d-obj-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.s3d-obj-list li:hover {
+  background: var(--bg);
+}
+.s3d-obj-list li.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.s3d-subhead {
+  margin: 9px 0 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.s3d-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+}
+.s3d-field input[type="text"],
+.s3d-field select {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.82rem;
+  box-sizing: border-box;
+}
+.s3d-field input[type="color"] {
+  width: 100%;
+  height: 30px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+}
+.s3d-vec3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.s3d-vec3 label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.s3d-vec3 input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.s3d-vec3 input:focus {
+  outline: none;
+}
+.s3d-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s3d-upload-btn {
+  flex: 1;
+  text-align: center;
+  cursor: pointer;
+}
+.s3d-slider {
+  display: grid;
+  grid-template-columns: 1fr 90px 38px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.76rem;
+}
+.s3d-slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.s3d-slider em {
+  font-style: normal;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.s3d-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.s3d-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.s3d-lib-card {
+  width: min(520px, 100%);
+}
+.s3d-saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.s3d-saved-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.s3d-saved-list img {
+  width: 64px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #ddd;
+}
+.s3d-saved-list .meta {
+  flex: 1;
+  min-width: 0;
+}
+.s3d-saved-list .meta strong {
+  display: block;
+  font-size: 0.88rem;
+}
+.s3d-saved-list .meta small {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+@media (max-width: 920px) {
+  .studio3d-body {
+    overflow-y: auto;
+    height: auto;
+    min-height: 100dvh;
+  }
+  .studio3d-shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .studio3d-main {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 56dvh auto;
+  }
+  .studio3d-toolbox {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .s3d-tool-group {
+    flex-direction: row;
+  }
+  .s3d-group-lbl {
+    display: none;
+  }
+  .s3d-tool-sep {
+    width: 1px;
+    height: 28px;
+    margin: 0 2px;
+  }
+}
