@@ -16,7 +16,7 @@ function writeLibrary(library) {
   } catch {}
 }
 
-export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, setStatus, refreshEditor, clearProposal }) {
+export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, setStatus, refreshEditor, clearProposal, getSource, setSource }) {
   function renderLibrary() {
     const library = readLibrary();
     const names = Object.keys(library).sort((a, b) =>
@@ -52,7 +52,8 @@ export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, set
       load.textContent = 'Laden';
       load.addEventListener('click', () => {
         clearProposal?.();
-        editor.value = entry.code || '';
+        if (typeof setSource === 'function') setSource(entry.code || '');
+        else editor.value = entry.code || '';
         saveName.value = name;
         refreshEditor();
         setStatus(`„${name}" geladen.`);
@@ -81,7 +82,8 @@ export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, set
       `Programm ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
     const library = readLibrary();
     const existed = Boolean(library[name]);
-    library[name] = { code: editor.value, savedAt: new Date().toISOString() };
+    const code = typeof getSource === 'function' ? getSource() : editor.value;
+    library[name] = { code, savedAt: new Date().toISOString() };
     writeLibrary(library);
     renderLibrary();
     saveName.value = '';

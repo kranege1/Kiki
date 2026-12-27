@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=50" />
+<link rel="stylesheet" href="/styles.css?v=51" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -45,6 +45,11 @@
       <p class="proposal-banner" id="proposalBanner" hidden>
         Vorschlag von Kiki – der Code ist schreibgeschützt. Unten in der <strong>KI-Hilfe</strong> übernehmen oder verwerfen.
       </p>
+      <div class="form-layout-bar" id="formLayoutBar" hidden>
+        <span>📐 Form-Layout (<strong id="formLayoutCount">0 Elemente</strong>) – im Code ausgeblendet</span>
+        <button type="button" class="form-layout-toggle" id="formLayoutToggle">anzeigen</button>
+      </div>
+      <pre class="form-layout-preview" id="formLayoutPreview" hidden></pre>
       <div class="editor-wrap" id="editorStage">
         <div class="gutter" id="gutter" aria-hidden="true"></div>
         <div class="bp-layer" id="bpLayer" aria-hidden="true"></div>
@@ -381,6 +386,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=50"></script>
+<script type="module" src="/code.js?v=51"></script>
 </body>
 </html>

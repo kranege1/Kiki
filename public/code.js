@@ -1528,7 +1528,10 @@ function updateSuggestions(forceOpen = false) {
   if (dotMatch && !ctxInfo.inComment && !ctxInfo.inString) {
     const objName = dotMatch[1].toLowerCase();
     const propPrefix = dotMatch[2].toLowerCase();
-    const knownCtrls = parseControlsFromCode(editor.value);
+    const knownCtrls = [
+      ...(canvasUI?.getControlSpecs?.() || []),
+      ...parseControlsFromCode(editor.value),
+    ];
     const matchedCtrl = knownCtrls.find((c) => c.id.toLowerCase() === objName);
     if (matchedCtrl) {
       const replaceStart = caret - dotMatch[2].length;
@@ -1818,6 +1821,10 @@ setupLibrary({
   setStatus,
   refreshEditor,
   clearProposal: () => { if (aiCtl?.hasProposal()) aiCtl.endProposal(); },
+  getSource: () => (canvasUI?.getCombinedSource ? canvasUI.getCombinedSource() : editor.value),
+  setSource: (raw) => {
+    editor.value = canvasUI?.loadFromSource ? canvasUI.loadFromSource(raw) : raw;
+  },
 });
 
 /* ------------------------------ running ----------------------------- */
@@ -1927,6 +1934,8 @@ async function runProgram() {
   setStatus('');
   output.textContent = '';
   resetScene();
+  // VB6-style: materialize hidden Form-Layout controls before line 1 runs!
+  canvasUI?.applyFormControls?.();
   // VB6-style: entering Run mode always exits Design mode so buttons are clickable, never editable!
   canvasUI?.setDesignerActive?.(false);
   canvasUI?.setRuntimeLocked?.(true);
@@ -2058,7 +2067,7 @@ debuggerCtl = setupDebugger({
 
 function loadExample(name) {
   if (EXAMPLES[name]) {
-    editor.value = EXAMPLES[name];
+    editor.value = canvasUI?.loadFromSource ? canvasUI.loadFromSource(EXAMPLES[name]) : EXAMPLES[name];
     refreshEditor();
     runProgram();
   }
@@ -2227,7 +2236,7 @@ resetScene();
 
 const saved = localStorage.getItem('ks_basic_program');
 if (saved && saved.trim()) {
-  editor.value = saved;
+  editor.value = canvasUI?.loadFromSource ? canvasUI.loadFromSource(saved) : saved;
   setStatus('Code geladen – tippe auf „Starten".');
 } else {
   editor.value = EXAMPLES.sterne;
@@ -2518,6 +2527,12 @@ canvasUI = createCanvasUI({
     openEvent: document.getElementById('propOpenEvent'),
     del: document.getElementById('propDelete'),
   },
+  layoutBarEls: {
+    bar: document.getElementById('formLayoutBar'),
+    count: document.getElementById('formLayoutCount'),
+    toggle: document.getElementById('formLayoutToggle'),
+    preview: document.getElementById('formLayoutPreview'),
+  },
   editor,
   toCanvasX,
   toCanvasY,
@@ -2528,6 +2543,15 @@ canvasUI = createCanvasUI({
   onSyncEditor: () => refreshEditor(),
   onFocusLine: (lineIdx) => focusLine(lineIdx),
 });
+
+// Now that canvasUI is initialized, split any hidden Form-Layout out of the loaded program.
+if (editor.value && editor.value.trim()) {
+  const cleaned = canvasUI.loadFromSource(editor.value);
+  if (cleaned !== editor.value) {
+    editor.value = cleaned;
+    refreshEditor();
+  }
+}
 
 if (canvasCoords) {
   canvas.addEventListener('pointermove', (e) => {

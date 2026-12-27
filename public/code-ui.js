@@ -110,9 +110,33 @@ function parseColorCss(val) {
 }
 
 export function parseControlsFromCode(source) {
-  const found = [];
-  const lines = String(source || '').split('\n');
+  return splitFormLayout(source).controls;
+}
+
+const FORM_START_RE = /^\s*'\s*===\s*FORM_LAYOUT\s*===\s*$/i;
+const FORM_END_RE = /^\s*'\s*===\s*END_FORM_LAYOUT\s*===\s*$/i;
+const FORM_STORAGE_KEY = 'ks_basic_form';
+
+/**
+ * Splits a BASIC source into hidden Form-Designer control specs (`BUTTON`/`TEXTBOX`)
+ * and clean user logic code (just like VB6 .frm / WinForms .Designer.vb).
+ */
+export function splitFormLayout(source) {
+  const controls = [];
+  const keptLines = [];
+  const lines = String(source || '').replace(/\r/g, '').split('\n');
+  let inFormBlock = false;
+
   for (const raw of lines) {
+    if (FORM_START_RE.test(raw)) {
+      inFormBlock = true;
+      continue;
+    }
+    if (FORM_END_RE.test(raw)) {
+      inFormBlock = false;
+      continue;
+    }
+
     // Strip comment outside quotes
     let line = '';
     let inStr = false;
@@ -124,49 +148,74 @@ export function parseControlsFromCode(source) {
       } else if (!inStr && c === "'") break;
       line += c;
     }
-    const m = line.match(/^\s*(?:\d+\s+)?(BUTTON|TEXTBOX)\s+(.+)$/i);
-    if (!m) continue;
-    const kw = m[1].toUpperCase();
-    const args = splitSimpleArgs(m[2]);
 
-    if (kw === 'BUTTON' && args.length >= 4) {
-      const id = unquote(args[0]);
-      const label = unquote(args[1]);
-      const x = parseNumLiteral(args[2]);
-      const y = parseNumLiteral(args[3]);
-      if (id === null || label === null || Number.isNaN(x) || Number.isNaN(y)) continue;
-      let w = 0, h = 0, anchor = 'canvas';
-      if (args.length === 5 && parseAnchorLiteral(args[4])) {
-        anchor = parseAnchorLiteral(args[4]);
-      } else {
-        if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) w = parseNumLiteral(args[4]);
-        if (args[5] !== undefined && !Number.isNaN(parseNumLiteral(args[5]))) h = parseNumLiteral(args[5]);
-        if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
-      }
-      found.push({ kind: 'button', id, label, x, y, w, h, anchor });
-    } else if (kw === 'TEXTBOX' && args.length >= 3) {
-      const id = unquote(args[0]);
-      const x = parseNumLiteral(args[1]);
-      const y = parseNumLiteral(args[2]);
-      if (id === null || Number.isNaN(x) || Number.isNaN(y)) continue;
-      let w = 0, h = 0, value = '', anchor = 'canvas';
-      if (args.length === 4 && parseAnchorLiteral(args[3])) {
-        anchor = parseAnchorLiteral(args[3]);
-      } else {
-        if (args[3] !== undefined && !Number.isNaN(parseNumLiteral(args[3]))) w = parseNumLiteral(args[3]);
-        if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) h = parseNumLiteral(args[4]);
-        if (args[5] !== undefined) {
-          const maybeA = parseAnchorLiteral(args[5]);
-          const maybeS = unquote(args[5]);
-          if (maybeA && args[6] === undefined) anchor = maybeA;
-          else if (maybeS !== null) value = maybeS;
+    const m = line.match(/^\s*(?:\d+\s+)?(BUTTON|TEXTBOX)\s+(.+)$/i);
+    if (m) {
+      const kw = m[1].toUpperCase();
+      const args = splitSimpleArgs(m[2]);
+      let spec = null;
+
+      if (kw === 'BUTTON' && args.length >= 4) {
+        const id = unquote(args[0]);
+        const label = unquote(args[1]);
+        const x = parseNumLiteral(args[2]);
+        const y = parseNumLiteral(args[3]);
+        if (id !== null && label !== null && !Number.isNaN(x) && !Number.isNaN(y)) {
+          let w = 0, h = 0, anchor = 'canvas';
+          if (args.length === 5 && parseAnchorLiteral(args[4])) {
+            anchor = parseAnchorLiteral(args[4]);
+          } else {
+            if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) w = parseNumLiteral(args[4]);
+            if (args[5] !== undefined && !Number.isNaN(parseNumLiteral(args[5]))) h = parseNumLiteral(args[5]);
+            if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
+          }
+          spec = { kind: 'button', id, label, x, y, w, h, anchor };
         }
-        if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
+      } else if (kw === 'TEXTBOX' && args.length >= 3) {
+        const id = unquote(args[0]);
+        const x = parseNumLiteral(args[1]);
+        const y = parseNumLiteral(args[2]);
+        if (id !== null && !Number.isNaN(x) && !Number.isNaN(y)) {
+          let w = 0, h = 0, value = '', anchor = 'canvas';
+          if (args.length === 4 && parseAnchorLiteral(args[3])) {
+            anchor = parseAnchorLiteral(args[3]);
+          } else {
+            if (args[3] !== undefined && !Number.isNaN(parseNumLiteral(args[3]))) w = parseNumLiteral(args[3]);
+            if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) h = parseNumLiteral(args[4]);
+            if (args[5] !== undefined) {
+              const maybeA = parseAnchorLiteral(args[5]);
+              const maybeS = unquote(args[5]);
+              if (maybeA && args[6] === undefined) anchor = maybeA;
+              else if (maybeS !== null) value = maybeS;
+            }
+            if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
+          }
+          spec = { kind: 'textbox', id, value, x, y, w, h, anchor };
+        }
       }
-      found.push({ kind: 'textbox', id, value, x, y, w, h, anchor });
+
+      if (spec) {
+        controls.push(spec);
+        continue; // hide literal control declarations from user code
+      }
     }
+
+    if (inFormBlock) continue;
+    keptLines.push(raw);
   }
-  return found;
+
+  // Trim stray leading blank lines left behind after extracting control lines
+  while (keptLines.length && !keptLines[0].trim()) keptLines.shift();
+  return { controls, userCode: keptLines.join('\n') };
+}
+
+export function serializeFormControls(ctrls) {
+  if (!ctrls || !ctrls.length) return '';
+  return [
+    "' === FORM_LAYOUT ===",
+    ...ctrls.map(formatBasicControlLine),
+    "' === END_FORM_LAYOUT ===",
+  ].join('\n');
 }
 
 export function createCanvasUI({
@@ -180,6 +229,7 @@ export function createCanvasUI({
   tabDesigner,
   sideModeBadge,
   propsEls,
+  layoutBarEls,
   editor,
   toCanvasX,
   toCanvasY,
@@ -191,6 +241,7 @@ export function createCanvasUI({
   onFocusLine,
 }) {
   const controls = new Map(); // lowercase id -> ctrl record
+  const formSpecs = new Map(); // lowercase id -> persisted design-time spec (hidden from #code!)
   const clickedQueue = new Set();
   const pressedKeys = new Set();
   let lastKey = '';
@@ -203,6 +254,41 @@ export function createCanvasUI({
   let dragState = null;
   let eventHandler = null;
   let suppressEditorSync = false;
+
+  function toSpec(ctrl) {
+    return ctrl.kind === 'button'
+      ? { kind: 'button', id: ctrl.id, label: ctrl.label, x: ctrl.x, y: ctrl.y, w: ctrl.w, h: ctrl.h, anchor: ctrl.anchor }
+      : { kind: 'textbox', id: ctrl.id, value: ctrl.value, x: ctrl.x, y: ctrl.y, w: ctrl.w, h: ctrl.h, anchor: ctrl.anchor };
+  }
+
+  function updateLayoutBar() {
+    if (!layoutBarEls?.bar) return;
+    const list = [...formSpecs.values()];
+    layoutBarEls.bar.hidden = list.length === 0;
+    if (layoutBarEls.count) {
+      layoutBarEls.count.textContent = list.length === 1 ? '1 Element' : `${list.length} Elemente`;
+    }
+    if (layoutBarEls.preview) {
+      layoutBarEls.preview.textContent = list.map(formatBasicControlLine).join('\n');
+    }
+  }
+
+  function saveFormStorage() {
+    try {
+      const list = [...formSpecs.values()];
+      if (list.length) localStorage.setItem(FORM_STORAGE_KEY, JSON.stringify(list));
+      else localStorage.removeItem(FORM_STORAGE_KEY);
+    } catch {}
+    updateLayoutBar();
+  }
+
+  if (layoutBarEls?.toggle && layoutBarEls?.preview) {
+    layoutBarEls.toggle.addEventListener('click', () => {
+      const nextHidden = !layoutBarEls.preview.hidden;
+      layoutBarEls.preview.hidden = nextHidden;
+      layoutBarEls.toggle.textContent = nextHidden ? 'anzeigen' : 'ausblenden';
+    });
+  }
 
   function keyOf(id) {
     return String(id || '').trim().toLowerCase();
@@ -786,9 +872,18 @@ export function createCanvasUI({
 
   function syncFromEditor() {
     if (runtimeLocked || suppressEditorSync || !editor) return;
-    const parsed = parseControlsFromCode(editor.value);
+    // Also adopt any literal BUTTON/TEXTBOX lines pasted manually into #code
+    const { controls: pasted, userCode } = splitFormLayout(editor.value);
+    if (pasted.length) {
+      for (const spec of pasted) formSpecs.set(keyOf(spec.id), spec);
+      saveFormStorage();
+      suppressEditorSync = true;
+      editor.value = userCode;
+      suppressEditorSync = false;
+      onSyncEditor?.();
+    }
     const keepKeys = new Set();
-    for (const spec of parsed) {
+    for (const spec of formSpecs.values()) {
       const k = keyOf(spec.id);
       keepKeys.add(k);
       if (spec.kind === 'button') upsertButton(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
@@ -804,58 +899,54 @@ export function createCanvasUI({
     renderProps();
   }
 
+  function applyFormControls() {
+    for (const spec of formSpecs.values()) {
+      if (spec.kind === 'button') upsertButton(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
+      else upsertTextbox(spec.id, spec.x, spec.y, spec.w, spec.h, spec.value, spec.anchor);
+    }
+  }
+
+  function loadFromSource(rawSource) {
+    const { controls: loaded, userCode } = splitFormLayout(rawSource);
+    formSpecs.clear();
+    for (const spec of loaded) formSpecs.set(keyOf(spec.id), spec);
+    saveFormStorage();
+    clear();
+    applyFormControls();
+    return userCode;
+  }
+
+  function getCombinedSource() {
+    const header = serializeFormControls([...formSpecs.values()]);
+    const code = editor?.value || '';
+    if (!header) return code;
+    return code.trim() ? `${header}\n\n${code}` : header;
+  }
+
   function upsertControlInEditor(ctrl) {
-    if (!editor) return;
-    const newLine = formatBasicControlLine(ctrl);
-    const lines = editor.value.split('\n');
-    const kw = ctrl.kind === 'button' ? 'BUTTON' : 'TEXTBOX';
-    const re = new RegExp(`^(\\s*(?:\\d+\\s+)?)${kw}\\s+"${escapeRegExp(ctrl.id)}"`, 'i');
-    let updated = false;
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(re);
-      if (m) {
-        lines[i] = m[1] + newLine;
-        updated = true;
-        break;
-      }
-    }
-    if (!updated) {
-      const insertIdx = lines.findIndex((l) => /^\s*(?:\d+\s+)?(SUB|FUNCTION|WHILE|DO)\b/i.test(l));
-      if (insertIdx >= 0) lines.splice(insertIdx, 0, newLine);
-      else lines.push(newLine);
-    }
-    suppressEditorSync = true;
-    editor.value = lines.join('\n');
-    suppressEditorSync = false;
-    onSyncEditor?.();
+    formSpecs.set(keyOf(ctrl.id), toSpec(ctrl));
+    saveFormStorage();
   }
 
   function renameControlInEditor(oldId, ctrl) {
+    formSpecs.delete(keyOf(oldId));
+    formSpecs.set(keyOf(ctrl.id), toSpec(ctrl));
+    saveFormStorage();
     if (!editor) return;
-    const kw = ctrl.kind === 'button' ? 'BUTTON' : 'TEXTBOX';
-    const declRe = new RegExp(`^(\\s*(?:\\d+\\s+)?)${kw}\\s+"${escapeRegExp(oldId)}".*$`, 'im');
-    let text = editor.value.replace(declRe, `$1${formatBasicControlLine(ctrl)}`);
     // Rename matching event SUBs (e.g. SUB btn1_Click -> SUB btnStart_Click)
     const subRe = new RegExp(`(^\\s*(?:\\d+\\s+)?SUB\\s+)${escapeRegExp(oldId)}(_(?:Click|Change|Enter)\\b)`, 'gim');
-    text = text.replace(subRe, `$1${ctrl.id}$2`);
-    suppressEditorSync = true;
-    editor.value = text;
-    suppressEditorSync = false;
-    onSyncEditor?.();
-  }
-
-  function removeControlFromEditor(ctrl) {
-    if (!editor) return;
-    const lines = editor.value.split('\n');
-    const kw = ctrl.kind === 'button' ? 'BUTTON' : 'TEXTBOX';
-    const re = new RegExp(`^\\s*(?:\\d+\\s+)?${kw}\\s+"${escapeRegExp(ctrl.id)}"`, 'i');
-    const next = lines.filter((l) => !re.test(l));
-    if (next.length !== lines.length) {
+    const text = editor.value.replace(subRe, `$1${ctrl.id}$2`);
+    if (text !== editor.value) {
       suppressEditorSync = true;
-      editor.value = next.join('\n');
+      editor.value = text;
       suppressEditorSync = false;
       onSyncEditor?.();
     }
+  }
+
+  function removeControlFromEditor(ctrl) {
+    formSpecs.delete(keyOf(ctrl.id));
+    saveFormStorage();
   }
 
   function uniqueId(prefix) {
@@ -993,6 +1084,10 @@ export function createCanvasUI({
     clear,
     syncPositions,
     syncFromEditor,
+    applyFormControls,
+    loadFromSource,
+    getCombinedSource,
+    getControlSpecs: () => [...formSpecs.values()],
     selectControl,
     getLastKey: () => lastKey,
     isKeyDown: (name) => pressedKeys.has(normKeyName(name)),
