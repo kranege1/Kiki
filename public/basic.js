@@ -46,7 +46,7 @@ const KEYWORDS = new Set([
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
-  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL',
+  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
@@ -1091,6 +1091,9 @@ export function validateBasic(source) {
     }
     if (word === 'SFXVOL' && (!rest.length || commaCount > 0)) {
       add(index, 'SFXVOL braucht eine Lautstärke 0–100.');
+    }
+    if (word === 'SAY' && (!rest.length || commaCount > 2)) {
+      add(index, 'SAY braucht text [, "W"|"M" [, "Stimme"]].');
     }
     if (word === 'PENWIDTH') {
       if (!rest.length) add(index, 'PENWIDTH braucht eine Zahl, z. B. PENWIDTH 5.');
@@ -2168,6 +2171,27 @@ export function runBasic(source, options = {}) {
       const vol = asNum(p.expression(), line);
       if (!p.atEnd()) p.fail('SFXVOL nimmt nur eine Zahl (0–100).');
       if (turtle.setSfxVol) turtle.setSfxVol(vol);
+      return {};
+    }
+
+    if (word === 'SAY') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const text = String(p.expression() ?? '');
+      let gender = '';
+      let voice = '';
+      if (p.isOp(',')) {
+        p.next();
+        gender = String(p.expression() ?? '');
+      }
+      if (p.isOp(',')) {
+        p.next();
+        voice = String(p.expression() ?? '');
+      }
+      if (!p.atEnd()) p.fail('SAY braucht text [, "W"|"M" [, "Stimme"]].');
+      if (turtle.say) turtle.say(text, gender, voice);
       return {};
     }
 

@@ -753,6 +753,16 @@ export const COMMAND_SPECS = {
     doc: 'Lautstärke der Sound-Effekte einstellen (0–100)',
     params: [p('prozent', 'Lautstärke von 0 (stumm) bis 100 (laut)')],
   },
+  SAY: {
+    kind: 'cmd',
+    paren: true,
+    doc: 'Text vorlesen lassen (Gemini-Stimme mit Offline-Fallback, Musik wird kurz leiser)',
+    params: [
+      p('text', 'Satz, der gesprochen werden soll'),
+      p('geschlecht', 'Optional: "W" (weiblich) oder "M" (männlich) – oder direkt ein Stimmenname', ['"W"', '"M"']),
+      p('stimme', 'Optional: Stimmenname (z. B. "Leda", "Charon", "system")', ['"Leda"', '"Aoede"', '"Kore"', '"Zephyr"', '"Charon"', '"Puck"', '"Fenrir"', '"Orus"', '"system"']),
+    ],
+  },
   RANDOMIZE: { kind: 'cmd', paren: false, doc: 'Zufallszahlen neu mischen', params: [] },
   DEG: {
     kind: 'cmd',

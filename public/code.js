@@ -9,6 +9,7 @@ import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
 import { detectPlottedFunctions, formatCoordValue } from '/code-plot.js';
 import { createAudioEngine, saveMidiFile, listMidiFiles, deleteMidiFile } from '/code-audio.js';
+import { speakWithGemini, stopGeminiSpeech } from '/gemini-tts-client.js';
 import {
   extractUserSymbols,
   getActiveCallContext,
@@ -19,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v72';
+const APP_VERSION = 'v73';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -33,6 +34,99 @@ const audioEngine = createAudioEngine({
 });
 function playBeep() {
   audioEngine.beep();
+}
+
+const SAY_MALE_DEFAULT = 'Charon';
+const SAY_FEMALE_DEFAULT = 'Leda';
+
+function resolveSayOptions(rawGender = '', rawVoice = '') {
+  const gRaw = String(rawGender || '').trim();
+  const vRaw = String(rawVoice || '').trim();
+  const gLow = gRaw.toLowerCase();
+  let gender = 'W';
+  let voice = vRaw;
+  if (!gLow || gLow === 'w' || gLow === 'f' || gLow === 'weiblich' || gLow === 'frau') {
+    gender = 'W';
+  } else if (gLow === 'm' || gLow === 'maennlich' || gLow === 'männlich' || gLow === 'mann') {
+    gender = 'M';
+  } else if (!vRaw) {
+    // Allow shorthand: SAY "Hallo", "Puck"
+    voice = gRaw;
+  }
+  const resolvedVoice = voice || (gender === 'M' ? SAY_MALE_DEFAULT : SAY_FEMALE_DEFAULT);
+  return { gender, voice: resolvedVoice, explicitVoice: voice };
+}
+
+function stopSaySpeech() {
+  stopGeminiSpeech();
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+  audioEngine.setMusicDucked(false);
+}
+
+function speakWithBrowserFallback(text, { gender, voice }) {
+  if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+    audioEngine.setMusicDucked(false);
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = 'de-DE';
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const deVoices = voices.filter((v) => /^de/i.test(v.lang || ''));
+    const pool = deVoices.length ? deVoices : voices;
+    let picked = null;
+    if (voice && voice.toLowerCase() !== 'system') {
+      const target = voice.toLowerCase();
+      picked = pool.find((v) => v.name.toLowerCase().includes(target));
+    }
+    if (!picked) {
+      const rx = gender === 'M'
+        ? /markus|martin|viktor|stefan|daniel|yannick|hans|klaus|male|mann/i
+        : /anna|petra|helena|katrin|marlene|vicki|sarah|female|frau/i;
+      picked = pool.find((v) => rx.test(v.name || '')) || deVoices[0] || null;
+    }
+    if (picked) utt.voice = picked;
+    if (gender === 'M' && !picked) utt.pitch = 0.88;
+    utt.volume = Math.max(0, Math.min(1, audioEngine.getSfxVolume() / 100));
+    utt.onstart = () => audioEngine.setMusicDucked(true, 0.24);
+    utt.onend = () => audioEngine.setMusicDucked(false);
+    utt.onerror = () => audioEngine.setMusicDucked(false);
+    audioEngine.setMusicDucked(true, 0.24);
+    window.speechSynthesis.speak(utt);
+  } catch {
+    audioEngine.setMusicDucked(false);
+  }
+}
+
+function sayText(rawText, rawGender = '', rawVoice = '') {
+  const text = String(rawText || '').trim();
+  if (!text) return;
+  if (audioEngine.getSfxVolume() <= 0) return;
+  const { gender, voice, explicitVoice } = resolveSayOptions(rawGender, rawVoice);
+  stopSaySpeech();
+
+  if (voice.toLowerCase() === 'system') {
+    speakWithBrowserFallback(text, { gender, voice });
+    return;
+  }
+
+  let childId = null;
+  try { childId = localStorage.getItem('ks_child_id'); } catch {}
+  if (!childId) {
+    speakWithBrowserFallback(text, { gender, voice: explicitVoice });
+    return;
+  }
+
+  speakWithGemini(text, {
+    childId,
+    voice,
+    onPlaying: () => audioEngine.setMusicDucked(true, 0.24),
+    onEnd: () => audioEngine.setMusicDucked(false),
+    onError: () => speakWithBrowserFallback(text, { gender, voice: explicitVoice }),
+  });
 }
 
 const canvas = document.getElementById('turtle');
@@ -104,7 +198,7 @@ const CONTROL = new Set([
   'AND', 'OR', 'NOT', 'MOD', 'STOP',
 ]);
 const COMMANDS = new Set([
-  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL',
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
@@ -263,6 +357,7 @@ const DESCRIPTIONS = {
   MUSICVOL: 'Musik-Lautstärke setzen: MUSICVOL 60',
   SFX: 'Sound-Effekt abspielen (Musik läuft weiter): SFX "bell"',
   SFXVOL: 'Effekt-Lautstärke setzen: SFXVOL 85',
+  SAY: 'Text vorlesen: SAY("Hallo!", "W"|"M", "Stimme")',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
@@ -1241,6 +1336,7 @@ const handlers = {
     audioEngine.playMidi(file, loop);
   },
   stopMusic() {
+    stopSaySpeech();
     audioEngine.stop();
   },
   setMusicVol(vol) {
@@ -1254,7 +1350,11 @@ const handlers = {
     audioEngine.playSfx(name);
   },
   setSfxVol(vol) {
-    audioEngine.setSfxVolume(vol);
+    const v = audioEngine.setSfxVolume(vol);
+    if (v <= 0) stopSaySpeech();
+  },
+  say(text, gender, voice) {
+    sayText(text, gender, voice);
   },
   getMouse() {
     return mouseState;
@@ -2180,6 +2280,7 @@ function triggerFormZoom() {
 }
 
 function stopFormMode() {
+  stopSaySpeech();
   audioEngine.stop();
   activeFormSession = null;
   inFormZoom = false;
@@ -2576,6 +2677,7 @@ document.getElementById('clearOut').addEventListener('click', () => {
 if (dbgStop) {
   dbgStop.addEventListener('click', () => {
     asyncRunToken += 1;
+    stopSaySpeech();
     audioEngine.stop();
     stopFormMode();
     canvasUI?.cancelWaitKey();

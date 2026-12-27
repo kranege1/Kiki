@@ -443,6 +443,18 @@ export function createAudioEngine({ onStatus } = {}) {
     } catch {}
   }
 
+  function setMusicDucked(active, factor = 0.24) {
+    if (!ctx || !duckGain) return;
+    const now = ctx.currentTime;
+    const g = duckGain.gain;
+    const target = active ? Math.max(0.05, Math.min(1, factor)) : 1;
+    try {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0.05, g.value), now);
+      g.linearRampToValueAtTime(target, now + (active ? 0.08 : 0.4));
+    } catch {}
+  }
+
   function stop() {
     schedToken += 1;
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
@@ -788,6 +800,7 @@ export function createAudioEngine({ onStatus } = {}) {
     playMml,
     playMidi,
     duckMusic,
+    setMusicDucked,
     stop,
     setVolume,
     setSfxVolume,
