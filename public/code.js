@@ -2,7 +2,7 @@
 import { runBasic, BasicError, COLORS, validateBasic } from '/basic.js';
 import { EXAMPLES } from '/code-examples.js';
 import { createRenderer3D } from '/code-renderer-3d.js';
-import { createCanvasUI } from '/code-ui.js';
+import { createCanvasUI, parseControlsFromCode } from '/code-ui.js';
 import { setupLibrary } from '/code-library.js';
 import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
@@ -14,6 +14,7 @@ import {
   buildCompletions,
   getCaretCoords,
   isInCommentOrString,
+  CONTROL_PROPS,
 } from '/code-intellisense.js';
 
 const BASE_W = 640;
@@ -1520,6 +1521,38 @@ function updateSuggestions(forceOpen = false) {
   const { word } = wordRange(caret);
   const userSymbols = getUserSymbols();
   activeCallCtx = getActiveCallContext(editor.value, caret, userSymbols);
+
+  // VB6 dot-notation IntelliSense: btn1.<prop> or txt1.<prop>
+  const lineBefore = editor.value.slice(lineStartOf(caret), caret);
+  const dotMatch = lineBefore.match(/([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß-]*)\.([A-Za-z0-9_]*)$/);
+  if (dotMatch && !ctxInfo.inComment && !ctxInfo.inString) {
+    const objName = dotMatch[1].toLowerCase();
+    const propPrefix = dotMatch[2].toLowerCase();
+    const knownCtrls = parseControlsFromCode(editor.value);
+    const matchedCtrl = knownCtrls.find((c) => c.id.toLowerCase() === objName);
+    if (matchedCtrl) {
+      const replaceStart = caret - dotMatch[2].length;
+      suggestions = CONTROL_PROPS
+        .filter((pr) => pr.name.toLowerCase().startsWith(propPrefix))
+        .map((pr) => ({
+          label: pr.name,
+          insertText: pr.name,
+          replaceFrom: replaceStart,
+          kind: 'prop',
+          sig: '',
+          doc: `${matchedCtrl.id}.${pr.name} – ${pr.doc}`,
+          meta: { badge: 'P', cls: 'k-val', label: 'Eigenschaft' },
+        }));
+      if (suggestions.length) {
+        selected = 0;
+        lastSignature = `dot:${objName}:${suggestions.map((s) => s.label).join('|')}`;
+        renderSuggestions();
+        return;
+      }
+      hideSuggestions();
+      return;
+    }
+  }
 
   const activeParam = activeCallCtx?.params?.[activeCallCtx.argIndex];
   const inEnumSlot = Boolean(activeParam?.values?.length);

@@ -212,7 +212,7 @@ function tokenize(line) {
       i += 2;
       continue;
     }
-    if ('+-*/\\^()=<>;,:?&'.includes(c)) {
+    if ('+-*/\\^()=<>;,:?&.'.includes(c)) {
       out.push({ t: 'op', v: c });
       i++;
       continue;
@@ -390,6 +390,13 @@ class Parser {
     if (tok.t === 'ident') {
       this.i++;
       const name = tok.v;
+      // VB6 dot-notation: btn1.Text, txt1.Text, btn1.Left, btn1.Visible, ...
+      if (this.isOp('.') && this.peek(1)?.t === 'ident') {
+        this.i++; // consume '.'
+        const propTok = this.next();
+        if (currentUI?.getProp) return currentUI.getProp(name, propTok.v);
+        return '';
+      }
       if ((name === 'UBOUND' || name === 'LBOUND') && this.isOp('(')) {
         const argument = this.peek(1);
         const close = this.peek(2);
@@ -886,7 +893,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && token.v !== 'LASTKEY' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && token.v !== 'LASTKEY' && tokens[i - 1]?.v !== '.' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }
@@ -2043,6 +2050,23 @@ export function runBasic(source, options = {}) {
         setArrayItem(frame, tokens[0].v, indexValue, value, line);
         return {};
       }
+    }
+
+    // VB6 dot-notation property assignment: btn1.Text = "Clicked", btn1.Left = 40, btn1.Visible = FALSE, ...
+    if (
+      tokens[0]?.t === 'ident' &&
+      tokens[1]?.t === 'op' && tokens[1].v === '.' &&
+      tokens[2]?.t === 'ident' &&
+      tokens[3]?.t === 'op' && tokens[3].v === '='
+    ) {
+      const objName = tokens[0].v;
+      const propName = tokens[2].v;
+      const rhsTokens = tokens.slice(4);
+      const val = propName.toUpperCase() === 'COLOR' || propName.toUpperCase() === 'BACKCOLOR'
+        ? colorValue(rhsTokens, line, frame)
+        : evaluate(rhsTokens, line, frame);
+      if (currentUI?.setProp) currentUI.setProp(objName, propName, val);
+      return {};
     }
 
     if (tokens[0]?.t === 'ident' && tokens[1]?.v === '=') {

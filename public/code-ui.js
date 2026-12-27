@@ -92,6 +92,23 @@ function parseAnchorLiteral(tok) {
 /**
  * Parses literal BUTTON / TEXTBOX declarations from BASIC source for live Design-mode preview.
  */
+function parseColorCss(val) {
+  const raw = String(val ?? '').trim().toLowerCase();
+  const map = {
+    rot: '#e53935', red: '#e53935',
+    orange: '#fb8c00',
+    gelb: '#fdd835', yellow: '#fdd835',
+    gruen: '#43a047', grün: '#43a047', green: '#43a047',
+    blau: '#1e88e5', blue: '#1e88e5',
+    lila: '#8e24aa', purple: '#8e24aa',
+    braun: '#6d4c41', brown: '#6d4c41',
+    schwarz: '#1e1c1a', black: '#1e1c1a',
+    weiss: '#ffffff', weiß: '#ffffff', white: '#ffffff',
+  };
+  if (raw.startsWith('#') || raw.startsWith('rgb')) return raw;
+  return map[raw] || raw;
+}
+
 export function parseControlsFromCode(source) {
   const found = [];
   const lines = String(source || '').split('\n');
@@ -671,6 +688,76 @@ export function createCanvasUI({
     }
   }
 
+  function setProp(id, prop, value) {
+    const ctrl = controls.get(keyOf(id));
+    if (!ctrl) return;
+    const p = String(prop || '').toLowerCase();
+    if (p === 'text' || p === 'caption' || p === 'value') {
+      setText(id, value);
+      positionOne(ctrl);
+      return;
+    }
+    if (p === 'left' || p === 'x') {
+      const n = Number(value);
+      if (Number.isFinite(n)) { ctrl.x = n; positionOne(ctrl); }
+      return;
+    }
+    if (p === 'top' || p === 'y') {
+      const n = Number(value);
+      if (Number.isFinite(n)) { ctrl.y = n; positionOne(ctrl); }
+      return;
+    }
+    if (p === 'width' || p === 'w') {
+      const n = Number(value);
+      if (Number.isFinite(n)) { ctrl.w = Math.max(0, n); positionOne(ctrl); }
+      return;
+    }
+    if (p === 'height' || p === 'h') {
+      const n = Number(value);
+      if (Number.isFinite(n)) { ctrl.h = Math.max(0, n); positionOne(ctrl); }
+      return;
+    }
+    if (p === 'visible') {
+      const show = Boolean(value && value !== '0' && String(value).toLowerCase() !== 'false');
+      ctrl.visible = show;
+      if (ctrl.el) ctrl.el.hidden = !show;
+      return;
+    }
+    if (p === 'enabled') {
+      const en = Boolean(value && value !== '0' && String(value).toLowerCase() !== 'false');
+      ctrl.enabled = en;
+      if (ctrl.mainEl) ctrl.mainEl.disabled = !en;
+      return;
+    }
+    if (p === 'color' || p === 'backcolor') {
+      const css = parseColorCss(value);
+      ctrl.color = css;
+      if (ctrl.mainEl && css) {
+        if (ctrl.kind === 'button') {
+          ctrl.mainEl.style.background = css;
+          ctrl.mainEl.style.borderColor = css;
+        } else {
+          ctrl.mainEl.style.color = css;
+        }
+      }
+    }
+  }
+
+  function getProp(id, prop) {
+    const ctrl = controls.get(keyOf(id));
+    if (!ctrl) return '';
+    const p = String(prop || '').toLowerCase();
+    if (p === 'text' || p === 'caption' || p === 'value') return getText(id);
+    if (p === 'left' || p === 'x') return Number(ctrl.x) || 0;
+    if (p === 'top' || p === 'y') return Number(ctrl.y) || 0;
+    if (p === 'width' || p === 'w') return Number(ctrl.w) || 0;
+    if (p === 'height' || p === 'h') return Number(ctrl.h) || 0;
+    if (p === 'visible') return ctrl.visible === false ? 0 : 1;
+    if (p === 'enabled') return ctrl.enabled === false ? 0 : 1;
+    if (p === 'color' || p === 'backcolor') return ctrl.color || '';
+    return '';
+  }
+
   function getText(id) {
     const ctrl = controls.get(keyOf(id));
     if (!ctrl) return '';
@@ -900,6 +987,8 @@ export function createCanvasUI({
     upsertTextbox,
     setText,
     getText,
+    setProp,
+    getProp,
     wasClicked,
     clear,
     syncPositions,

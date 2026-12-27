@@ -5,6 +5,19 @@
 
 export const AXIS_STYLE_VALUES = ['vbAxisCenter', 'vbAxisFrame', 'vbNone'];
 
+export const CONTROL_PROPS = [
+  { name: 'Text', doc: 'Beschriftung (Button) oder Inhalt (Textfeld)' },
+  { name: 'Caption', doc: 'VB6-Alias für Text (Button-Beschriftung)' },
+  { name: 'Value', doc: 'Aktueller Wert / Inhalt' },
+  { name: 'Left', doc: 'X-Position (Pixel oder Achse je nach Anker)' },
+  { name: 'Top', doc: 'Y-Position (Pixel oder Achse je nach Anker)' },
+  { name: 'Width', doc: 'Breite (0 = automatisch)' },
+  { name: 'Height', doc: 'Höhe (0 = automatisch)' },
+  { name: 'Visible', doc: 'Sichtbar: TRUE oder FALSE' },
+  { name: 'Enabled', doc: 'Aktiv / klickbar: TRUE oder FALSE' },
+  { name: 'Color', doc: 'Farbe (z. B. vbGreen oder "rot")' },
+];
+
 export const COLOR_VALUES = [
   '"rot"',
   '"orange"',
