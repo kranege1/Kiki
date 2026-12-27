@@ -155,7 +155,7 @@ LEGEND "Sortiert mit SWAP & SELECT CASE"`,
   parabel: `REM Parabel im Koordinatensystem (zoombar mit Form_Zoom!)
 CLS
 HT
-DRAWAXIS -4, 4, -2, 8
+DRAWAXIS -4, 4, -2, 8, vbAxisCenter
 
 SUB Zeichne()
   CLS
@@ -186,7 +186,7 @@ END SUB`,
   dreieck: `REM Dreieck mit echten 1:1 Winkeln
 CLS
 HT
-DRAWAXIS -6, 7, -5, 5
+DRAWAXIS -6, 7, -5, 5, vbAxisCenter
 COLOR "blau"
 PENWIDTH 2.5
 LINE -4, -3, 5, -3

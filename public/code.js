@@ -126,6 +126,32 @@ const BUILTINS = new Set([
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
 
+const VB_CASE = {
+  VBNONE: 'vbNone',
+  VBAXISNONE: 'vbAxisNone',
+  VBAXISCENTER: 'vbAxisCenter',
+  VBAXISFRAME: 'vbAxisFrame',
+  VBCANVAS: 'vbCanvas',
+  VBAXIS: 'vbAxis',
+  VBXMIN: 'vbXMin',
+  VBXMAX: 'vbXMax',
+  VBYMIN: 'vbYMin',
+  VBYMAX: 'vbYMax',
+  VBSTEP: 'vbStep',
+  VBRED: 'vbRed',
+  VBBLUE: 'vbBlue',
+  VBGREEN: 'vbGreen',
+  VBYELLOW: 'vbYellow',
+  VBORANGE: 'vbOrange',
+  VBBLACK: 'vbBlack',
+  VBWHITE: 'vbWhite',
+  VBCYAN: 'vbCyan',
+  VBMAGENTA: 'vbMagenta',
+  VBCRLF: 'vbCrLf',
+  VBNEWLINE: 'vbNewLine',
+  VBTAB: 'vbTab',
+};
+
 const DESCRIPTIONS = {
   PRINT: 'gibt Text oder Zahlen aus',
   IF: 'Bedingung – Tab fügt END IF ein',
@@ -1230,6 +1256,8 @@ function formatBasicLine(raw) {
         out += 'END FUNCTION';
       } else if (up === 'ENDSELECT') {
         out += 'END SELECT';
+      } else if (VB_CASE[up]) {
+        out += VB_CASE[up];
       } else if (CONTROL.has(up) || COMMANDS.has(up) || BUILTINS.has(up)) {
         out += up;
       } else {
