@@ -49,7 +49,7 @@ const KEYWORDS = new Set([
   'CONST', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
-  'BUTTON', 'TEXTBOX', 'SETTEXT', 'CLEARUI', 'WAITKEY',
+  'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
 
@@ -128,7 +128,7 @@ const BUILTIN_NAMES = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
-  'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT',
+  'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT', 'GETVAL',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
 
@@ -448,8 +448,12 @@ class Parser {
         return Math.abs(n(0));
       case 'INT':
         return Math.floor(n(0));
-      case 'ROUND':
-        return Math.round(n(0));
+      case 'ROUND': {
+        const digits = args.length >= 2 ? Math.max(0, Math.min(12, Math.trunc(n(1)))) : 0;
+        if (!digits) return Math.round(n(0));
+        const f = Math.pow(10, digits);
+        return Math.round(n(0) * f) / f;
+      }
       case 'SQR':
         return Math.sqrt(n(0));
       case 'SIN':
@@ -536,6 +540,8 @@ class Parser {
         return currentUI?.wasClicked ? (currentUI.wasClicked(String(args[0] ?? '')) ? 1 : 0) : 0;
       case 'GETTEXT':
         return currentUI?.getText ? String(currentUI.getText(String(args[0] ?? '')) ?? '') : '';
+      case 'GETVAL':
+        return currentUI?.getVal ? (Number(currentUI.getVal(String(args[0] ?? ''))) || 0) : 0;
       case 'PI':
         return Math.PI;
       case 'MIN':
@@ -907,6 +913,18 @@ export function validateBasic(source) {
     }
     if (word === 'TEXTBOX' && (commaCount < 2 || commaCount > 6)) {
       add(index, 'TEXTBOX braucht "name", x, y [, b, h [, "Starttext" [, vbCanvas|vbAxis]]].');
+    }
+    if (word === 'LABEL' && (commaCount < 3 || commaCount > 6)) {
+      add(index, 'LABEL braucht "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]].');
+    }
+    if (word === 'CHECKBOX' && (commaCount < 3 || commaCount > 5)) {
+      add(index, 'CHECKBOX braucht "name", "Text", x, y [, wert [, vbCanvas|vbAxis]].');
+    }
+    if (word === 'SLIDER' && (commaCount < 5 || commaCount > 8)) {
+      add(index, 'SLIDER braucht "name", x, y, min, max, wert [, step [, b [, vbCanvas|vbAxis]]].');
+    }
+    if (word === 'SETVAL' && commaCount !== 1) {
+      add(index, 'SETVAL braucht "name", wert.');
     }
     if (word === 'SETTEXT' && commaCount !== 1) {
       add(index, 'SETTEXT braucht "name", "Text".');
@@ -1801,6 +1819,103 @@ export function runBasic(source, options = {}) {
           anchor
         );
       }
+      return {};
+    }
+
+    if (word === 'LABEL') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const args = [p.expression()];
+      while (p.isOp(',')) { p.next(); args.push(p.expression()); }
+      if (!p.atEnd() || args.length < 4 || args.length > 7) {
+        p.fail('LABEL braucht "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]].');
+      }
+      let w = 0, h = 0, anchor = 'canvas';
+      const isAnchor = (v) => v === 'canvas' || v === 'axis';
+      if (args.length === 5 && isAnchor(args[4])) {
+        anchor = args[4];
+      } else {
+        w = args[4] !== undefined ? asNum(args[4], line) : 0;
+        h = args[5] !== undefined ? asNum(args[5], line) : 0;
+        if (args[6] !== undefined && isAnchor(args[6])) anchor = args[6];
+      }
+      if (currentUI?.upsertLabel) {
+        currentUI.upsertLabel(String(args[0] ?? ''), String(args[1] ?? ''), asNum(args[2], line), asNum(args[3], line), w, h, anchor);
+      }
+      return {};
+    }
+
+    if (word === 'CHECKBOX') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const args = [p.expression()];
+      while (p.isOp(',')) { p.next(); args.push(p.expression()); }
+      if (!p.atEnd() || args.length < 4 || args.length > 6) {
+        p.fail('CHECKBOX braucht "name", "Text", x, y [, wert [, vbCanvas|vbAxis]].');
+      }
+      let checked = 0, anchor = 'canvas';
+      const isAnchor = (v) => v === 'canvas' || v === 'axis';
+      if (args.length === 5 && isAnchor(args[4])) {
+        anchor = args[4];
+      } else {
+        if (args[4] !== undefined) checked = truth(args[4]) ? 1 : 0;
+        if (args[5] !== undefined && isAnchor(args[5])) anchor = args[5];
+      }
+      if (currentUI?.upsertCheckbox) {
+        currentUI.upsertCheckbox(String(args[0] ?? ''), String(args[1] ?? ''), asNum(args[2], line), asNum(args[3], line), checked, anchor);
+      }
+      return {};
+    }
+
+    if (word === 'SLIDER') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const args = [p.expression()];
+      while (p.isOp(',')) { p.next(); args.push(p.expression()); }
+      if (!p.atEnd() || args.length < 6 || args.length > 9) {
+        p.fail('SLIDER braucht "name", x, y, min, max, wert [, step [, b [, vbCanvas|vbAxis]]].');
+      }
+      let step = 0.1, w = 160, anchor = 'canvas';
+      const isAnchor = (v) => v === 'canvas' || v === 'axis';
+      if (args.length === 7 && isAnchor(args[6])) {
+        anchor = args[6];
+      } else if (args.length === 8 && isAnchor(args[7])) {
+        step = asNum(args[6], line);
+        anchor = args[7];
+      } else {
+        if (args[6] !== undefined) step = asNum(args[6], line);
+        if (args[7] !== undefined) w = asNum(args[7], line);
+        if (args[8] !== undefined && isAnchor(args[8])) anchor = args[8];
+      }
+      if (currentUI?.upsertSlider) {
+        currentUI.upsertSlider(
+          String(args[0] ?? ''),
+          asNum(args[1], line),
+          asNum(args[2], line),
+          asNum(args[3], line),
+          asNum(args[4], line),
+          asNum(args[5], line),
+          step,
+          w,
+          anchor
+        );
+      }
+      return {};
+    }
+
+    if (word === 'SETVAL') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const id = String(p.expression() ?? '');
+      if (!p.isOp(',')) p.fail('SETVAL braucht "name", wert.');
+      p.next();
+      const val = asNum(p.expression(), line);
+      if (!p.atEnd()) p.fail('SETVAL braucht "name", wert.');
+      if (currentUI?.setVal) currentUI.setVal(id, val);
       return {};
     }
 

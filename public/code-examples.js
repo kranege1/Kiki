@@ -672,4 +672,65 @@ TEXT "Kiki", 1.78, kiki + 0.3
 TEXT "Remis", 2.7, remis + 0.3
 LEGEND "Du " & CSTR(du) & " · Kiki " & CSTR(kiki) & " · Remis " & CSTR(remis)
 PRINT "Endstand: Du "; du; " : "; kiki; " Kiki (Remis: "; remis; ")"`,
+
+  slider_sinus: `' === FORM_LAYOUT ===
+SLIDER "sldAmp", 16, 18, 0.5, 4, 2, 0.1, 150, vbCanvas
+SLIDER "sldFreq", 180, 18, 0.5, 5, 1.5, 0.1, 150, vbCanvas
+CHECKBOX "chkGrid", "Achsen", 346, 20, 1, vbCanvas
+LABEL "lblInfo", "y = 2.0 * SIN(1.5 * x)", 16, 56, 260, 26, vbCanvas
+BUTTON "btnReset", "Reset", 448, 18, 84, 34, vbCanvas
+' === END_FORM_LAYOUT ===
+
+REM Live-Sinus mit Slider, Checkbox & Label (VB6 Form-Modus)
+HT
+
+SUB Zeichne()
+  a = sldAmp.Value
+  f = sldFreq.Value
+  CLS
+  BGCOLOR "#fffdf9"
+  IF chkGrid.Checked = 1 THEN
+    DRAWAXIS -6, 6, -4.5, 4.5, vbAxisCenter
+  ELSE
+    DRAWAXIS -6, 6, -4.5, 4.5, vbNone
+  END IF
+  lblInfo.Text = "y = " & CSTR(ROUND(a, 1)) & " * SIN(" & CSTR(ROUND(f, 1)) & " * x)"
+  COLOR vbBlue
+  PENWIDTH 3
+  erster = 1
+  FOR x = -6 TO 6 STEP 0.08
+    y = a * SIN(DEG(f * x))
+    IF erster = 1 THEN
+      PU
+      SETXY x, y
+      PD
+      erster = 0
+    ELSE
+      SETXY x, y
+    END IF
+  NEXT x
+END SUB
+
+SUB Form_Load()
+  CALL Zeichne()
+END SUB
+
+SUB sldAmp_Change()
+  CALL Zeichne()
+END SUB
+
+SUB sldFreq_Change()
+  CALL Zeichne()
+END SUB
+
+SUB chkGrid_Change()
+  CALL Zeichne()
+END SUB
+
+SUB btnReset_Click()
+  sldAmp.Value = 2
+  sldFreq.Value = 1.5
+  chkGrid.Checked = 1
+  CALL Zeichne()
+END SUB`,
 };

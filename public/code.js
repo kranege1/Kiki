@@ -103,7 +103,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'SETTEXT', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -111,7 +111,7 @@ const BUILTINS = new Set([
   'ABS', 'INT', 'ROUND', 'SQR', 'SIN', 'COS', 'RND', 'LEN', 'RGB',
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
-  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN', 'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT',
+  'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN', 'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT', 'GETVAL',
   'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME', 'VBCANVAS', 'VBAXIS',
   'TRUE', 'FALSE', 'VBRED', 'VBBLUE', 'VBGREEN', 'VBYELLOW', 'VBORANGE', 'VBBLACK', 'VBWHITE', 'VBCYAN', 'VBMAGENTA', 'VBCRLF', 'VBNEWLINE', 'VBTAB',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
@@ -190,6 +190,11 @@ const DESCRIPTIONS = {
   VBAXISFRAME: 'Konstante (2): Achsen als Rahmen am Rand',
   VBCANVAS: 'Position in Canvas-Pixeln von oben links (fest)',
   VBAXIS: 'Position in DRAWAXIS-Koordinaten (wandert mit)',
+  LABEL: 'Text-Label auf der Form: LABEL "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]]',
+  CHECKBOX: 'Kontrollkästchen auf der Form: CHECKBOX "name", "Text", x, y [, 0|1 [, vbCanvas|vbAxis]]',
+  SLIDER: 'Schieberegler auf der Form: SLIDER "name", x, y, min, max, wert [, step [, b [, vbCanvas|vbAxis]]]',
+  SETVAL: 'Wert eines Sliders oder einer Checkbox setzen: SETVAL "name", wert',
+  GETVAL: 'Zahlenwert eines Sliders oder einer Checkbox (1/0) lesen: GETVAL("name")',
   LEGEND: 'Legenden-Zeile oben links: LEGEND "r = Radius"',
   DASHED: 'ab jetzt gestrichelte Linien zeichnen',
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
@@ -1813,6 +1818,7 @@ function refreshEditor() {
   updateParamHint();
   scheduleValidation();
   if (canvasUI?.isDesignerActive?.()) canvasUI.syncFromEditor();
+  else canvasUI?.refreshEventSelector?.();
 }
 
 
@@ -1979,14 +1985,36 @@ async function runProgram() {
       if (snap.error) throw snap.error;
       if (snap.done) {
         const elapsed = performance.now() - started;
-        if (canvasUI && canvasUI.count() > 0) {
-          // VB6-style Form mode: keep program alive waiting for Button/Textbox events!
+        const hasFormEvents =
+          session.hasSub?.('Form_Load') ||
+          session.hasSub?.('Form_Click') ||
+          session.hasSub?.('Form_KeyDown');
+        if (canvasUI && (canvasUI.count() > 0 || hasFormEvents)) {
+          // VB6-style Form mode: keep program alive waiting for control & form events!
           activeFormSession = session;
+          const EVENT_SUFFIX = {
+            click: '_Click',
+            dblclick: '_DblClick',
+            mouseenter: '_MouseEnter',
+            mouseleave: '_MouseLeave',
+            change: '_Change',
+            enter: '_Enter',
+            focus: '_Focus',
+            blur: '_Blur',
+          };
           canvasUI.setEventHandler((type, id) => {
             if (activeFormSession !== session || myToken !== asyncRunToken) return;
-            const suffix = type === 'click' ? '_Click' : type === 'change' ? '_Change' : '_Enter';
+            const subName =
+              type === 'form_click'
+                ? 'Form_Click'
+                : type === 'form_keydown'
+                  ? 'Form_KeyDown'
+                  : EVENT_SUFFIX[type]
+                    ? `${id}${EVENT_SUFFIX[type]}`
+                    : null;
+            if (!subName) return;
             try {
-              session.callEvent(`${id}${suffix}`);
+              session.callEvent(subName);
             } catch (err) {
               if (err instanceof BasicError) {
                 setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
@@ -1995,6 +2023,17 @@ async function runProgram() {
               }
             }
           });
+          if (session.hasSub?.('Form_Load')) {
+            try {
+              session.callEvent('Form_Load');
+            } catch (err) {
+              if (err instanceof BasicError) {
+                setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+              } else {
+                setStatus('Fehler in Form_Load: ' + err.message, true);
+              }
+            }
+          }
           setStatus('Form aktiv – wartet auf Klick / Eingabe (⏹ Stop beendet).');
           setRunState('running', 'Form aktiv', { elapsedMs: elapsed, fps: lastFps });
         } else {
@@ -2512,26 +2551,18 @@ canvasUI = createCanvasUI({
   canvas,
   canvasStage: document.getElementById('canvasStage'),
   uiLayer: document.getElementById('canvasUiLayer'),
-  uiPalette: document.getElementById('canvasUiPalette'),
+  toolboxEl: document.getElementById('vbToolbox'),
+  propsSidebarEl: document.getElementById('vbPropsSidebar'),
+  propsBodyEl: document.getElementById('vbPropsBody'),
+  propsObjSelect: document.getElementById('vbPropsObjSelect'),
+  propsHelpEl: document.getElementById('vbPropsHelp'),
+  propsDeleteBtn: document.getElementById('vbPropsDelete'),
+  objSelectEl: document.getElementById('vbObjSelect'),
+  evtSelectEl: document.getElementById('vbEvtSelect'),
   outEl: output,
-  designerPanel: document.getElementById('designerPanel'),
   tabOutput: document.getElementById('tabOutput'),
   tabDesigner: document.getElementById('tabDesigner'),
   sideModeBadge: document.getElementById('sideModeBadge'),
-  propsEls: {
-    empty: document.getElementById('designerPropsEmpty'),
-    form: document.getElementById('designerPropsForm'),
-    name: document.getElementById('propName'),
-    textLabel: document.getElementById('propTextLabel'),
-    text: document.getElementById('propText'),
-    x: document.getElementById('propX'),
-    y: document.getElementById('propY'),
-    w: document.getElementById('propW'),
-    h: document.getElementById('propH'),
-    anchor: document.getElementById('propAnchor'),
-    openEvent: document.getElementById('propOpenEvent'),
-    del: document.getElementById('propDelete'),
-  },
   layoutBarEls: {
     bar: document.getElementById('formLayoutBar'),
     count: document.getElementById('formLayoutCount'),
@@ -2545,6 +2576,12 @@ canvasUI = createCanvasUI({
   scaleY,
   clientToWorld,
   getViewWorld,
+  getBgColor: () => bgColor,
+  setBgColor: (c) => {
+    const key = String(c || '').toLowerCase();
+    bgColor = key.startsWith('#') || key.startsWith('rgb') ? key : COLORS[key] || '#fffdf9';
+    render();
+  },
   onSyncEditor: () => refreshEditor(),
   onFocusLine: (lineIdx, opts) => focusLine(lineIdx, opts),
 });

@@ -6,16 +6,22 @@
 export const AXIS_STYLE_VALUES = ['vbAxisCenter', 'vbAxisFrame', 'vbNone'];
 
 export const CONTROL_PROPS = [
-  { name: 'Text', doc: 'Beschriftung (Button) oder Inhalt (Textfeld)' },
-  { name: 'Caption', doc: 'VB6-Alias für Text (Button-Beschriftung)' },
-  { name: 'Value', doc: 'Aktueller Wert / Inhalt' },
+  { name: 'Text', doc: 'Beschriftung (Button/Label/Checkbox) oder Inhalt (Textfeld)' },
+  { name: 'Caption', doc: 'VB6-Alias für Text (Beschriftung)' },
+  { name: 'Value', doc: 'Zahlenwert (Slider/Checkbox) oder Text' },
+  { name: 'Checked', doc: 'Ankreuzfeld: TRUE oder FALSE' },
+  { name: 'Min', doc: 'Kleinster Wert eines Sliders' },
+  { name: 'Max', doc: 'Größter Wert eines Sliders' },
+  { name: 'Step', doc: 'Schrittweite eines Sliders' },
   { name: 'Left', doc: 'X-Position (Pixel oder Achse je nach Anker)' },
   { name: 'Top', doc: 'Y-Position (Pixel oder Achse je nach Anker)' },
   { name: 'Width', doc: 'Breite (0 = automatisch)' },
   { name: 'Height', doc: 'Höhe (0 = automatisch)' },
   { name: 'Visible', doc: 'Sichtbar: TRUE oder FALSE' },
-  { name: 'Enabled', doc: 'Aktiv / klickbar: TRUE oder FALSE' },
+  { name: 'Enabled', doc: 'Aktiv / bedienbar: TRUE oder FALSE' },
   { name: 'Color', doc: 'Farbe (z. B. vbGreen oder "rot")' },
+  { name: 'BackColor', doc: 'Hintergrundfarbe (Form oder Element)' },
+  { name: 'FontSize', doc: 'Schriftgröße in Pixeln (z. B. 16)' },
 ];
 
 export const COLOR_VALUES = [
@@ -550,11 +556,67 @@ export const COMMAND_SPECS = {
   SETTEXT: {
     kind: 'cmd',
     paren: false,
-    doc: 'Text eines Textfelds oder Buttons ändern',
+    doc: 'Text eines Textfelds, Labels oder Buttons ändern',
     params: [
       p('name', 'Name des Elements, z. B. "txtName"'),
       p('wert', 'Neuer Text'),
     ],
+  },
+  LABEL: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Text-Beschriftung ohne Rahmen auf der Form',
+    params: [
+      p('name', 'Eindeutiger Name, z. B. "lblTitel"'),
+      p('text', 'Angezeigter Text'),
+      p('x', 'X-Position'),
+      p('y', 'Y-Position'),
+      p('modus/breite', 'Optional: vbCanvas | vbAxis (oder Breite)', ['vbCanvas', 'vbAxis']),
+    ],
+  },
+  CHECKBOX: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Ankreuzfeld (TRUE/FALSE) auf der Form',
+    params: [
+      p('name', 'Eindeutiger Name, z. B. "chkGitter"'),
+      p('text', 'Beschriftung neben dem Kästchen'),
+      p('x', 'X-Position'),
+      p('y', 'Y-Position'),
+      p('wert', 'Optional: TRUE/FALSE (oder 1/0)'),
+      p('modus', 'Optional: vbCanvas | vbAxis', ['vbCanvas', 'vbAxis']),
+    ],
+  },
+  SLIDER: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Schieberegler für Zahlenwerte (ideal für Parameter/Mathe)',
+    params: [
+      p('name', 'Eindeutiger Name, z. B. "sldAmp"'),
+      p('x', 'X-Position'),
+      p('y', 'Y-Position'),
+      p('min', 'Kleinster Wert'),
+      p('max', 'Größter Wert'),
+      p('wert', 'Startwert'),
+      p('step', 'Optional: Schrittweite (z. B. 0.1)'),
+      p('breite', 'Optional: Breite in Pixeln'),
+      p('modus', 'Optional: vbCanvas | vbAxis', ['vbCanvas', 'vbAxis']),
+    ],
+  },
+  SETVAL: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Zahlenwert eines Sliders oder einer Checkbox setzen',
+    params: [
+      p('name', 'Name des Elements, z. B. "sldAmp"'),
+      p('wert', 'Zahl (oder TRUE/FALSE)'),
+    ],
+  },
+  GETVAL: {
+    kind: 'fn',
+    paren: true,
+    doc: 'Zahlenwert eines Sliders oder einer Checkbox (1/0) lesen',
+    params: [p('name', 'Name des Elements, z. B. "sldAmp"')],
   },
   CLEARUI: { kind: 'cmd', paren: false, doc: 'Alle Buttons und Textfelder entfernen', params: [] },
   WAITKEY: {
