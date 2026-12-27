@@ -15,6 +15,7 @@ import {
   getCaretCoords,
   isInCommentOrString,
   CONTROL_PROPS,
+  getPropsForKind,
 } from '/code-intellisense.js';
 
 const BASE_W = 640;
@@ -1567,7 +1568,7 @@ function updateSuggestions(forceOpen = false) {
   const userSymbols = getUserSymbols();
   activeCallCtx = getActiveCallContext(editor.value, caret, userSymbols);
 
-  // VB6 dot-notation IntelliSense: btn1.<prop> or txt1.<prop>
+  // VB6 dot-notation IntelliSense: btn1.<prop>, txt1.<prop>, sld1.<prop>, Form.<prop>
   const lineBefore = editor.value.slice(lineStartOf(caret), caret);
   const dotMatch = lineBefore.match(/([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß-]*)\.([A-Za-z0-9_]*)$/);
   if (dotMatch && !ctxInfo.inComment && !ctxInfo.inString) {
@@ -1577,10 +1578,12 @@ function updateSuggestions(forceOpen = false) {
       ...(canvasUI?.getControlSpecs?.() || []),
       ...parseControlsFromCode(editor.value),
     ];
-    const matchedCtrl = knownCtrls.find((c) => c.id.toLowerCase() === objName);
+    const matchedCtrl = objName === 'form'
+      ? { id: 'Form', kind: 'form' }
+      : knownCtrls.find((c) => c.id.toLowerCase() === objName);
     if (matchedCtrl) {
       const replaceStart = caret - dotMatch[2].length;
-      suggestions = CONTROL_PROPS
+      suggestions = getPropsForKind(matchedCtrl.kind)
         .filter((pr) => pr.name.toLowerCase().startsWith(propPrefix))
         .map((pr) => ({
           label: pr.name,
@@ -1845,13 +1848,25 @@ function updateParamHint() {
   positionIntellisense();
 }
 
+let autoSaveTimer = null;
+function scheduleAutoSave() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    try {
+      const src = canvasUI?.getCombinedSource ? canvasUI.getCombinedSource() : editor.value;
+      if (src && src.trim()) localStorage.setItem('ks_basic_program', src);
+      else localStorage.removeItem('ks_basic_program');
+    } catch {}
+  }, 400);
+}
+
 function refreshEditor() {
-  debuggerCtl?.stopDebug(true);
   updateGutter();
   updateHighlight();
   updateSuggestions();
   updateParamHint();
   scheduleValidation();
+  scheduleAutoSave();
   if (canvasUI?.isDesignerActive?.()) canvasUI.syncFromEditor();
   else canvasUI?.refreshEventSelector?.();
 }
@@ -2080,7 +2095,7 @@ async function runProgram() {
           };
           canvasUI.setEventHandler((type, id) => {
             if (activeFormSession !== session || myToken !== asyncRunToken) return;
-            const subName =
+            let subName =
               type === 'form_click'
                 ? 'Form_Click'
                 : type === 'form_keydown'
@@ -2088,6 +2103,10 @@ async function runProgram() {
                   : EVENT_SUFFIX[type]
                     ? `${id}${EVENT_SUFFIX[type]}`
                     : null;
+            // Checkbox fires 'change' only; fall back to _Click only if no _Change handler exists.
+            if (type === 'change' && subName && !session.hasSub?.(subName) && session.hasSub?.(`${id}_Click`)) {
+              subName = `${id}_Click`;
+            }
             if (!subName) return;
             try {
               session.callEvent(subName);
@@ -2223,11 +2242,15 @@ aiCtl = setupAI({
   updateParamHint,
   refreshEditor,
   runProgram,
+  getSource: () => (canvasUI?.getCombinedSource ? canvasUI.getCombinedSource() : editor.value),
 });
 
 /* ------------------------------ events ------------------------------ */
 
-editor.addEventListener('input', refreshEditor);
+editor.addEventListener('input', () => {
+  debuggerCtl?.stopDebug(true);
+  refreshEditor();
+});
 editor.addEventListener('blur', () => {
   formatEditorAll();
   // Small delay so chip/suggestion mousedown handlers finish first
@@ -2729,6 +2752,8 @@ canvasUI = createCanvasUI({
   },
   onSyncEditor: () => refreshEditor(),
   onFocusLine: (lineIdx, opts) => focusLine(lineIdx, opts),
+  onFormChange: () => scheduleAutoSave(),
+  onStatus: (msg, err) => setStatus(msg, err),
 });
 
 // Now that canvasUI is initialized, split any hidden Form-Layout out of the loaded program.

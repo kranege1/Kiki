@@ -7,7 +7,6 @@ export const AXIS_STYLE_VALUES = ['vbAxisCenter', 'vbAxisFrame', 'vbNone'];
 
 export const CONTROL_PROPS = [
   { name: 'Text', doc: 'Beschriftung (Button/Label/Checkbox) oder Inhalt (Textfeld)' },
-  { name: 'Caption', doc: 'VB6-Alias für Text (Beschriftung)' },
   { name: 'Value', doc: 'Zahlenwert (Slider/Checkbox) oder Text' },
   { name: 'Checked', doc: 'Ankreuzfeld: TRUE oder FALSE' },
   { name: 'Min', doc: 'Kleinster Wert eines Sliders' },
@@ -22,7 +21,24 @@ export const CONTROL_PROPS = [
   { name: 'Color', doc: 'Farbe (z. B. vbGreen oder "rot")' },
   { name: 'BackColor', doc: 'Hintergrundfarbe (Form oder Element)' },
   { name: 'FontSize', doc: 'Schriftgröße in Pixeln (z. B. 16)' },
+  { name: 'Caption', doc: 'VB6-Alias für Text (Beschriftung)' },
 ];
+
+const CONTROL_PROPS_BY_KIND = {
+  form: ['BackColor'],
+  button: ['Text', 'Left', 'Top', 'Width', 'Height', 'Visible', 'Enabled', 'Color', 'FontSize', 'Caption'],
+  label: ['Text', 'Left', 'Top', 'Width', 'Height', 'Visible', 'Color', 'FontSize', 'Caption'],
+  textbox: ['Text', 'Left', 'Top', 'Width', 'Height', 'Visible', 'Enabled', 'Color', 'FontSize'],
+  checkbox: ['Checked', 'Text', 'Value', 'Left', 'Top', 'Visible', 'Enabled', 'Color', 'FontSize', 'Caption'],
+  slider: ['Value', 'Min', 'Max', 'Step', 'Left', 'Top', 'Width', 'Visible', 'Enabled', 'Color'],
+};
+
+export function getPropsForKind(kind) {
+  const names = CONTROL_PROPS_BY_KIND[String(kind || '').toLowerCase()];
+  if (!names) return CONTROL_PROPS;
+  const byName = new Map(CONTROL_PROPS.map((pr) => [pr.name, pr]));
+  return names.map((n) => byName.get(n)).filter(Boolean);
+}
 
 export const COLOR_VALUES = [
   '"rot"',
@@ -99,6 +115,13 @@ export const VALUE_DOCS = {
  * No $-suffix string functions (project convention).
  */
 export const COMMAND_SPECS = {
+  // --- Runtime bare values ---
+  vbXMin: { kind: 'val', paren: false, doc: 'Linker sichtbarer X-Rand nach aktuellem Zoom/Pan', params: [] },
+  vbXMax: { kind: 'val', paren: false, doc: 'Rechter sichtbarer X-Rand nach aktuellem Zoom/Pan', params: [] },
+  vbYMin: { kind: 'val', paren: false, doc: 'Unterer sichtbarer Y-Rand nach aktuellem Zoom/Pan', params: [] },
+  vbYMax: { kind: 'val', paren: false, doc: 'Oberer sichtbarer Y-Rand nach aktuellem Zoom/Pan', params: [] },
+  vbStep: { kind: 'val', paren: false, doc: 'Passende Schrittweite (~250 Punkte) für FOR x = vbXMin TO vbXMax STEP vbStep', params: [] },
+
   // --- Turtle & basic drawing ---
   FD: {
     kind: 'cmd',

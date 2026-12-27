@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=57" />
+<link rel="stylesheet" href="/styles.css?v=58" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -388,10 +388,23 @@
             <h3>🔢 Mathe, Winkel &amp; Maus</h3>
             <div class="cmd-grid">
               <code>DEG / RAD / ATN2</code><span>Grad / Bogenmaß / Winkel</span>
+              <code>ROUND(x, stellen)</code><span>runden (optional Stellen)</span>
               <code>RND / RND(n) / RANDOMIZE</code><span>Zufallszahl</span>
               <code>MOUSEX / MOUSEY / MOUSEBTN</code><span>Mausposition &amp; Klick</span>
+              <code>vbXMin / vbXMax / vbStep</code><span>Live-Zoom-Grenzen für FOR x</span>
               <code>PAUSE 50</code><span>warten (Animation)</span>
               <code>TRUE / FALSE / vbRed…</code><span>VB6-Konstanten</span>
+            </div>
+          </div>
+          <div class="cmd-group">
+            <h3>🎛 Form-Designer &amp; Events (VB6)</h3>
+            <div class="cmd-grid">
+              <code>BUTTON / TEXTBOX / LABEL</code><span>Schaltfläche / Eingabe / Text</span>
+              <code>CHECKBOX / SLIDER</code><span>Ankreuzfeld / Schieberegler</span>
+              <code>GETVAL / SETVAL</code><span>Slider/Checkbox lesen/setzen</span>
+              <code>btn1.Text / sld1.Value</code><span>Dot-Notation (.Visible, .Color…)</span>
+              <code>Form_Load / Form_Zoom</code><span>Start &amp; Live-Zoom Events</span>
+              <code>Form_Click / Form_KeyDown</code><span>Form-Klick &amp; Tastatur</span>
             </div>
           </div>
         </div>
@@ -410,6 +423,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=57"></script>
+<script type="module" src="/code.js?v=58"></script>
 </body>
 </html>

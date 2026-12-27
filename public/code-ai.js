@@ -75,7 +75,9 @@ export function setupAI({
   updateParamHint,
   refreshEditor,
   runProgram,
+  getSource,
 }) {
+  const readSource = () => (typeof getSource === 'function' ? getSource() : editor.value);
   let proposal = null;
   let diffPreview = null;
   let lastInstruction = '';
@@ -178,7 +180,7 @@ export function setupAI({
     aiSend.disabled = true;
     setAiStatus('Kiki antwortet …');
     try {
-      const source = String(editor.value || '').trim();
+      const source = String(readSource() || '').trim();
       const statusText = String(document.getElementById('status')?.textContent || '').trim();
       const outText = String(document.getElementById('out')?.textContent || '').trim().slice(-800);
       const contextParts = [];
@@ -266,7 +268,7 @@ export function setupAI({
     if (strong) {
       instruction += '\n\nWichtig: Antworte mit einem kurzen Satz Erklärung und dann genau einem Codeblock.';
     }
-    const source = editor.value;
+    const source = readSource();
     const displayInstruction = aiPrompt.value.trim();
     const prompt = buildEditPrompt(source, instruction, { fresh });
     aiSend.disabled = true;

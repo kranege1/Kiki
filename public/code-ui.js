@@ -16,6 +16,16 @@ const EVENTS_BY_KIND = {
   slider: ['Change'],
 };
 
+const MOUSE_ONLY_EVENTS = new Set(['DblClick', 'MouseEnter', 'MouseLeave']);
+
+function escapeAttr(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 const PROP_HELP = {
   Name: 'Eindeutiger Name – bestimmt auch den Event-Namen (z. B. btn1_Click).',
   Text: 'Angezeigter Text oder aktueller Inhalt des Textfelds.',
@@ -172,13 +182,25 @@ function parseBoolLiteral(tok) {
 
 const FORM_START_RE = /^\s*'\s*===\s*FORM_LAYOUT\s*===\s*$/i;
 const FORM_END_RE = /^\s*'\s*===\s*END_FORM_LAYOUT\s*===\s*$/i;
+const FORM_PROPS_RE = /^\s*'\s*@props\s+(\S+)\s+(.+)$/i;
 const FORM_STORAGE_KEY = 'ks_basic_form';
+
+function formatPropsComment(ctrl) {
+  const parts = [];
+  if (ctrl.visible === false) parts.push('visible=0');
+  if (ctrl.enabled === false) parts.push('enabled=0');
+  if (ctrl.color) parts.push(`color=${String(ctrl.color).replace(/\s+/g, '')}`);
+  if (Number(ctrl.fontSize) > 0) parts.push(`fontSize=${Math.round(Number(ctrl.fontSize))}`);
+  if (!parts.length) return '';
+  return `' @props ${sanitizeId(ctrl.id)} ${parts.join(' ')}`;
+}
 
 /**
  * Splits a BASIC source into hidden Form-Designer control specs and clean user logic code.
  */
 export function splitFormLayout(source) {
   const controls = [];
+  const pendingProps = new Map();
   const keptLines = [];
   const lines = String(source || '').replace(/\r/g, '').split('\n');
   let inFormBlock = false;
@@ -186,6 +208,27 @@ export function splitFormLayout(source) {
   for (const raw of lines) {
     if (FORM_START_RE.test(raw)) { inFormBlock = true; continue; }
     if (FORM_END_RE.test(raw)) { inFormBlock = false; continue; }
+
+    const pm = raw.match(FORM_PROPS_RE);
+    if (pm) {
+      const k = pm[1].trim().toLowerCase();
+      const map = pendingProps.get(k) || {};
+      for (const pair of pm[2].trim().split(/\s+/)) {
+        const eq = pair.indexOf('=');
+        if (eq <= 0) continue;
+        const pk = pair.slice(0, eq).toLowerCase();
+        const pv = pair.slice(eq + 1);
+        if (pk === 'visible') map.visible = pv !== '0' && pv.toLowerCase() !== 'false';
+        else if (pk === 'enabled') map.enabled = pv !== '0' && pv.toLowerCase() !== 'false';
+        else if (pk === 'color') map.color = pv;
+        else if (pk === 'fontsize') {
+          const n = Number(pv);
+          if (Number.isFinite(n) && n >= 8 && n <= 48) map.fontSize = Math.round(n);
+        }
+      }
+      pendingProps.set(k, map);
+      continue;
+    }
 
     let line = '';
     let inStr = false;
@@ -285,13 +328,24 @@ export function splitFormLayout(source) {
     keptLines.push(raw);
   }
 
+  for (const c of controls) {
+    const extra = pendingProps.get(String(c.id || '').toLowerCase());
+    if (extra) Object.assign(c, extra);
+  }
   while (keptLines.length && !keptLines[0].trim()) keptLines.shift();
   return { controls, userCode: keptLines.join('\n') };
 }
 
 export function serializeFormControls(ctrls) {
   if (!ctrls || !ctrls.length) return '';
-  return ["' === FORM_LAYOUT ===", ...ctrls.map(formatBasicControlLine), "' === END_FORM_LAYOUT ==="].join('\n');
+  const lines = ["' === FORM_LAYOUT ==="];
+  for (const c of ctrls) {
+    lines.push(formatBasicControlLine(c));
+    const pLine = formatPropsComment(c);
+    if (pLine) lines.push(pLine);
+  }
+  lines.push("' === END_FORM_LAYOUT ===");
+  return lines.join('\n');
 }
 
 export function parseControlsFromCode(source) {
@@ -327,9 +381,12 @@ export function createCanvasUI({
   setBgColor,
   onSyncEditor,
   onFocusLine,
+  onFormChange,
+  onStatus,
 }) {
   const controls = new Map();
   const formSpecs = new Map();
+  const undoStack = [];
   const clickedQueue = new Set();
   const pressedKeys = new Set();
   let lastKey = '';
@@ -345,6 +402,26 @@ export function createCanvasUI({
   let eventHandler = null;
   let suppressEditorSync = false;
 
+  function pushUndo() {
+    undoStack.push([...formSpecs.values()].map((s) => ({ ...s })));
+    if (undoStack.length > 20) undoStack.shift();
+  }
+
+  function undoForm() {
+    if (!undoStack.length || runtimeLocked) return false;
+    const prev = undoStack.pop();
+    formSpecs.clear();
+    for (const spec of prev) formSpecs.set(keyOf(spec.id), spec);
+    for (const ctrl of controls.values()) ctrl.el?.remove();
+    controls.clear();
+    selectedKey = null;
+    applyFormControls();
+    saveFormStorage();
+    renderProps();
+    onStatus?.('Letzte Form-Änderung rückgängig gemacht.');
+    return true;
+  }
+
   function keyOf(id) {
     return String(id || '').trim().toLowerCase();
   }
@@ -359,6 +436,10 @@ export function createCanvasUI({
       h: ctrl.h || 0,
       anchor: ctrl.anchor || 'canvas',
     };
+    if (ctrl.visible === false) base.visible = false;
+    if (ctrl.enabled === false) base.enabled = false;
+    if (ctrl.color) base.color = ctrl.color;
+    if (Number(ctrl.fontSize) > 0) base.fontSize = Math.round(Number(ctrl.fontSize));
     if (ctrl.kind === 'button' || ctrl.kind === 'label') base.label = ctrl.label;
     else if (ctrl.kind === 'checkbox') { base.label = ctrl.label; base.checked = ctrl.checked ? 1 : 0; }
     else if (ctrl.kind === 'slider') {
@@ -377,7 +458,10 @@ export function createCanvasUI({
     const list = [...formSpecs.values()];
     layoutBarEls.bar.hidden = list.length === 0;
     if (layoutBarEls.count) layoutBarEls.count.textContent = list.length === 1 ? '1 Element' : `${list.length} Elemente`;
-    if (layoutBarEls.preview) layoutBarEls.preview.textContent = list.map(formatBasicControlLine).join('\n');
+    if (layoutBarEls.preview) layoutBarEls.preview.textContent = list.map((c) => {
+      const pLine = formatPropsComment(c);
+      return pLine ? `${formatBasicControlLine(c)}\n${pLine}` : formatBasicControlLine(c);
+    }).join('\n');
   }
 
   function saveFormStorage() {
@@ -388,6 +472,7 @@ export function createCanvasUI({
     } catch {}
     updateLayoutBar();
     refreshObjectSelectors();
+    onFormChange?.();
   }
 
   if (layoutBarEls?.toggle && layoutBarEls?.preview) {
@@ -501,7 +586,12 @@ export function createCanvasUI({
       return;
     }
 
-    // Design-mode keyboard shortcuts (nudging, Delete, Ctrl/Cmd+D duplicate)
+    // Design-mode keyboard shortcuts (nudging, Delete, Ctrl/Cmd+D duplicate, Ctrl/Cmd+Z undo)
+    if (designerActive && !runtimeLocked && !isEditorOrFormFocus(e.target)) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') {
+        if (undoForm()) { e.preventDefault?.(); return; }
+      }
+    }
     if (designerActive && !runtimeLocked && selectedKey && !isEditorOrFormFocus(e.target)) {
       const ctrl = controls.get(selectedKey);
       if (ctrl) {
@@ -575,12 +665,12 @@ export function createCanvasUI({
     if (objSelectEl) {
       objSelectEl.innerHTML =
         `<option value="Form" ${curObj === 'Form' ? 'selected' : ''}>(Form)</option>` +
-        items.map((c) => `<option value="${c.id}" ${c.id === curObj ? 'selected' : ''}>${c.id} (${c.kind})</option>`).join('');
+        items.map((c) => `<option value="${escapeAttr(c.id)}" ${c.id === curObj ? 'selected' : ''}>${escapeAttr(c.id)} (${escapeAttr(c.kind)})</option>`).join('');
     }
     if (propsObjSelect) {
       propsObjSelect.innerHTML =
         `<option value="Form" ${curObj === 'Form' ? 'selected' : ''}>Form (Zeichenfläche)</option>` +
-        items.map((c) => `<option value="${c.id}" ${c.id === curObj ? 'selected' : ''}>${c.id} · ${c.kind}</option>`).join('');
+        items.map((c) => `<option value="${escapeAttr(c.id)}" ${c.id === curObj ? 'selected' : ''}>${escapeAttr(c.id)} · ${escapeAttr(c.kind)}</option>`).join('');
     }
     refreshEventSelector();
   }
@@ -597,7 +687,8 @@ export function createCanvasUI({
           const exists = hasSubInEditor(`${objId}_${ev}`);
           const mark = exists ? '● ' : '';
           const cls = exists ? ' class="evt-exists"' : '';
-          return `<option value="${ev}"${cls}>${mark}${ev}</option>`;
+          const hint = MOUSE_ONLY_EVENTS.has(ev) ? ' (Maus)' : '';
+          return `<option value="${escapeAttr(ev)}"${cls}>${mark}${escapeAttr(ev)}${hint}</option>`;
         })
         .join('');
   }
@@ -681,8 +772,8 @@ export function createCanvasUI({
       box.addEventListener('change', () => {
         ctrl.checked = box.checked ? 1 : 0;
         if (runtimeLocked) {
+          // Dispatch single 'change' event; runtime falls back to _Click only if _Change does not exist.
           eventHandler?.('change', ctrl.id);
-          eventHandler?.('click', ctrl.id);
         }
       });
       main.append(box, span);
@@ -915,12 +1006,13 @@ export function createCanvasUI({
     } else {
       const rawW = ctrl.w ? ctrl.w * sxPx : 0;
       const rawH = ctrl.h ? ctrl.h * syPx : 0;
-      const pxW = Math.max(minW, Math.min(480, rawW || minW));
+      const maxAllowW = Math.max(48, cRect.width - 8);
+      const pxW = Math.max(Math.min(minW, maxAllowW), Math.min(maxAllowW, Math.min(480, rawW || minW)));
       const pxH = Math.max(minH, Math.min(180, rawH || minH));
-      ctrl.el.style.left = `${Math.round(offsetX + Math.max(0, Math.min(W - 40, ctrl.x)) * sxPx)}px`;
+      ctrl.el.style.left = `${Math.round(offsetX + Math.max(0, Math.min(Math.max(0, W - pxW / Math.max(0.1, sxPx)), ctrl.x)) * sxPx)}px`;
       ctrl.el.style.top = `${Math.round(offsetY + Math.max(0, Math.min(H - 24, ctrl.y)) * syPx)}px`;
       ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
-      ctrl.el.style.minWidth = `${minW}px`;
+      ctrl.el.style.minWidth = `${Math.min(minW, maxAllowW)}px`;
       ctrl.el.style.height = `${Math.round(pxH)}px`;
     }
     ctrl.el.dataset.uiId = ctrl.id;
@@ -1017,11 +1109,22 @@ export function createCanvasUI({
       return;
     }
 
-    addPropRow('Name', makeTextInput(ctrl.id, (v, commit) => {
+    const nameInp = makeTextInput(ctrl.id, (v, commit) => {
       if (!commit) return;
       const oldId = ctrl.id;
       const nextId = sanitizeId(v);
-      if (keyOf(nextId) === keyOf(oldId) || controls.has(keyOf(nextId))) return;
+      if (!nextId) {
+        onStatus?.('Name darf nicht leer sein.', true);
+        nameInp.value = oldId;
+        return;
+      }
+      if (keyOf(nextId) === keyOf(oldId)) { nameInp.value = oldId; return; }
+      if (controls.has(keyOf(nextId))) {
+        onStatus?.(`Name „${nextId}“ ist schon vergeben.`, true);
+        nameInp.value = oldId;
+        return;
+      }
+      pushUndo();
       controls.delete(keyOf(oldId));
       ctrl.id = nextId;
       controls.set(keyOf(nextId), ctrl);
@@ -1029,7 +1132,12 @@ export function createCanvasUI({
       renameControlInEditor(oldId, ctrl);
       positionOne(ctrl);
       refreshObjectSelectors();
-    }), 'Name');
+      onStatus?.(`Umbenannt: „${oldId}“ → „${nextId}“.`);
+    });
+    nameInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); nameInp.blur(); }
+    });
+    addPropRow('Name', nameInp, 'Name');
 
     if (ctrl.kind === 'button' || ctrl.kind === 'label' || ctrl.kind === 'checkbox') {
       addPropRow('Text', makeTextInput(ctrl.label ?? '', (v) => {
@@ -1100,16 +1208,16 @@ export function createCanvasUI({
     });
     addPropRow('Anchor', aSel, 'Anchor');
 
-    addPropRow('Visible', makeBoolInput(ctrl.visible !== false, (v) => { ctrl.visible = v; applyVisualProps(ctrl); }), 'Visible');
-    addPropRow('Enabled', makeBoolInput(ctrl.enabled !== false, (v) => { ctrl.enabled = v; applyVisualProps(ctrl); }), 'Enabled');
+    addPropRow('Visible', makeBoolInput(ctrl.visible !== false, (v) => { ctrl.visible = v; applyVisualProps(ctrl); upsertControlInEditor(ctrl); }), 'Visible');
+    addPropRow('Enabled', makeBoolInput(ctrl.enabled !== false, (v) => { ctrl.enabled = v; applyVisualProps(ctrl); upsertControlInEditor(ctrl); }), 'Enabled');
 
     const cInp = document.createElement('input');
     cInp.type = 'color';
     cInp.value = ctrl.color && /^#[0-9a-f]{6}$/i.test(ctrl.color) ? ctrl.color : (ctrl.kind === 'button' ? '#e06a3d' : '#2c2a28');
-    cInp.addEventListener('input', () => { ctrl.color = cInp.value; applyVisualProps(ctrl); });
+    cInp.addEventListener('input', () => { ctrl.color = cInp.value; applyVisualProps(ctrl); upsertControlInEditor(ctrl); });
     addPropRow('Color', cInp, 'Color');
 
-    addPropRow('FontSize', makeNumInput(ctrl.fontSize || '', '14', (n) => { ctrl.fontSize = Math.max(8, Math.min(48, n || 0)); applyVisualProps(ctrl); }), 'FontSize');
+    addPropRow('FontSize', makeNumInput(ctrl.fontSize || '', '14', (n) => { ctrl.fontSize = Math.max(8, Math.min(48, n || 0)); applyVisualProps(ctrl); upsertControlInEditor(ctrl); }), 'FontSize');
   }
 
   /* ----------------------- runtime BASIC API ------------------------- */
@@ -1281,14 +1389,18 @@ export function createCanvasUI({
   function syncFromEditor() {
     if (runtimeLocked || suppressEditorSync || !editor) return;
     const { controls: pasted, userCode } = splitFormLayout(editor.value);
-    if (pasted.length) {
-      for (const spec of pasted) formSpecs.set(keyOf(spec.id), spec);
-      saveFormStorage();
-      suppressEditorSync = true;
-      editor.value = userCode;
-      suppressEditorSync = false;
-      onSyncEditor?.();
+    if (!pasted.length) {
+      // Avoid rebuilding controls & Properties sidebar DOM on every normal keystroke!
+      refreshEventSelector();
+      return;
     }
+    pushUndo();
+    for (const spec of pasted) formSpecs.set(keyOf(spec.id), spec);
+    saveFormStorage();
+    suppressEditorSync = true;
+    editor.value = userCode;
+    suppressEditorSync = false;
+    onSyncEditor?.();
     const keepKeys = new Set();
     for (const spec of formSpecs.values()) {
       const k = keyOf(spec.id);
@@ -1303,11 +1415,19 @@ export function createCanvasUI({
   }
 
   function applySingleSpec(spec) {
-    if (spec.kind === 'button') upsertButton(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
-    else if (spec.kind === 'label') upsertLabel(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
-    else if (spec.kind === 'checkbox') upsertCheckbox(spec.id, spec.label, spec.x, spec.y, spec.checked, spec.anchor);
-    else if (spec.kind === 'slider') upsertSlider(spec.id, spec.x, spec.y, spec.min, spec.max, spec.numValue, spec.step, spec.w, spec.anchor);
-    else upsertTextbox(spec.id, spec.x, spec.y, spec.w, spec.h, spec.value, spec.anchor);
+    let ctrl;
+    if (spec.kind === 'button') ctrl = upsertButton(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
+    else if (spec.kind === 'label') ctrl = upsertLabel(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
+    else if (spec.kind === 'checkbox') ctrl = upsertCheckbox(spec.id, spec.label, spec.x, spec.y, spec.checked, spec.anchor);
+    else if (spec.kind === 'slider') ctrl = upsertSlider(spec.id, spec.x, spec.y, spec.min, spec.max, spec.numValue, spec.step, spec.w, spec.anchor);
+    else ctrl = upsertTextbox(spec.id, spec.x, spec.y, spec.w, spec.h, spec.value, spec.anchor);
+    if (ctrl) {
+      ctrl.visible = spec.visible !== false;
+      ctrl.enabled = spec.enabled !== false;
+      if (spec.color) ctrl.color = spec.color;
+      if (Number(spec.fontSize) > 0) ctrl.fontSize = Math.round(Number(spec.fontSize));
+      applyVisualProps(ctrl);
+    }
   }
 
   function applyFormControls() {
@@ -1355,15 +1475,24 @@ export function createCanvasUI({
     if (!selectedKey) return;
     const ctrl = controls.get(selectedKey);
     if (!ctrl) return;
-    formSpecs.delete(keyOf(ctrl.id));
+    pushUndo();
+    const id = ctrl.id;
+    const hasSub = new RegExp(`^[ \\t]*SUB\\s+${escapeRegExp(id)}_`, 'im').test(editor?.value || '');
+    formSpecs.delete(keyOf(id));
     ctrl.el?.remove();
-    controls.delete(keyOf(ctrl.id));
+    controls.delete(keyOf(id));
     selectedKey = null;
     saveFormStorage();
     renderProps();
+    onStatus?.(
+      hasSub
+        ? `Element „${id}“ entfernt (Events bleiben im Code – Strg/⌘+Z macht es rückgängig).`
+        : `Element „${id}“ entfernt (Strg/⌘+Z macht es rückgängig).`
+    );
   }
 
   function duplicateControl(ctrl) {
+    pushUndo();
     const prefix = ctrl.kind === 'button' ? 'btn' : ctrl.kind === 'textbox' ? 'txt' : ctrl.kind === 'label' ? 'lbl' : ctrl.kind === 'checkbox' ? 'chk' : 'sld';
     const nextId = uniqueId(prefix);
     const offset = ctrl.anchor === 'axis' ? 1 : 20;
@@ -1381,6 +1510,7 @@ export function createCanvasUI({
   }
 
   function addControlAt(kind, x, y, anchor = defaultAnchor) {
+    pushUndo();
     const cleanAnchor = anchor === 'axis' ? 'axis' : 'canvas';
     const cx = cleanAnchor === 'axis' ? roundNice(x) : Math.round(x / Math.max(1, snapGrid)) * Math.max(1, snapGrid);
     const cy = cleanAnchor === 'axis' ? roundNice(y) : Math.round(y / Math.max(1, snapGrid)) * Math.max(1, snapGrid);
@@ -1497,6 +1627,7 @@ export function createCanvasUI({
           return;
         }
         setActiveTool(tool);
+        onStatus?.('Auf die Zeichenfläche tippen, um das Element zu platzieren (oder nochmal auf das Werkzeug tippen).');
       });
       if (btn.dataset.tool !== 'select') {
         btn.addEventListener('dragstart', (e) => {
