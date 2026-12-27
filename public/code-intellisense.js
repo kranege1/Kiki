@@ -741,6 +741,18 @@ export const COMMAND_SPECS = {
     doc: 'Musik-Lautstärke einstellen (0–100)',
     params: [p('prozent', 'Lautstärke von 0 (stumm) bis 100 (laut)')],
   },
+  SFX: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Sound-Effekt parallel zur Musik abspielen (Hybrid: echte Datei in /sfx/ oder eingebauter Synth)',
+    params: [p('effekt', 'Effektname oder Dateiname', ['"paper"', '"pickup"', '"oil"', '"unlock"', '"door"', '"bell"', '"cafe"', '"footstep"', '"error"', '"chest"', '"win"', '"click"'])],
+  },
+  SFXVOL: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Lautstärke der Sound-Effekte einstellen (0–100)',
+    params: [p('prozent', 'Lautstärke von 0 (stumm) bis 100 (laut)')],
+  },
   RANDOMIZE: { kind: 'cmd', paren: false, doc: 'Zufallszahlen neu mischen', params: [] },
   DEG: {
     kind: 'cmd',

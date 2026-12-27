@@ -46,7 +46,7 @@ const KEYWORDS = new Set([
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
-  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
+  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
@@ -1085,6 +1085,12 @@ export function validateBasic(source) {
     }
     if (word === 'MUSICVOL' && (!rest.length || commaCount > 0)) {
       add(index, 'MUSICVOL braucht eine Lautstärke 0–100.');
+    }
+    if (word === 'SFX' && (!rest.length || commaCount > 0)) {
+      add(index, 'SFX braucht einen Effektnamen oder Dateinamen, z. B. SFX "bell".');
+    }
+    if (word === 'SFXVOL' && (!rest.length || commaCount > 0)) {
+      add(index, 'SFXVOL braucht eine Lautstärke 0–100.');
     }
     if (word === 'PENWIDTH') {
       if (!rest.length) add(index, 'PENWIDTH braucht eine Zahl, z. B. PENWIDTH 5.');
@@ -2140,6 +2146,28 @@ export function runBasic(source, options = {}) {
       const vol = asNum(p.expression(), line);
       if (!p.atEnd()) p.fail('MUSICVOL nimmt nur eine Zahl (0–100).');
       if (turtle.setMusicVol) turtle.setMusicVol(vol);
+      return {};
+    }
+
+    if (word === 'SFX') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const name = String(p.expression() ?? '');
+      if (!p.atEnd()) p.fail('SFX braucht einen Namen oder Pfad, z. B. SFX "bell".');
+      if (turtle.playSfx) turtle.playSfx(name);
+      return {};
+    }
+
+    if (word === 'SFXVOL') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const vol = asNum(p.expression(), line);
+      if (!p.atEnd()) p.fail('SFXVOL nimmt nur eine Zahl (0–100).');
+      if (turtle.setSfxVol) turtle.setSfxVol(vol);
       return {};
     }
 

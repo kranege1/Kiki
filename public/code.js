@@ -19,7 +19,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v71';
+const APP_VERSION = 'v72';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -104,7 +104,7 @@ const CONTROL = new Set([
   'AND', 'OR', 'NOT', 'MOD', 'STOP',
 ]);
 const COMMANDS = new Set([
-  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
@@ -261,6 +261,8 @@ const DESCRIPTIONS = {
   PLAYMIDI: 'MIDI-Datei abspielen: PLAYMIDI "song.mid" [, TRUE]',
   STOPMUSIC: 'laufende Musik sofort stoppen',
   MUSICVOL: 'Musik-Lautstärke setzen: MUSICVOL 60',
+  SFX: 'Sound-Effekt abspielen (Musik läuft weiter): SFX "bell"',
+  SFXVOL: 'Effekt-Lautstärke setzen: SFXVOL 85',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
@@ -1247,6 +1249,12 @@ const handlers = {
     const lbl = document.getElementById('musicVolVal');
     if (slider) slider.value = String(Math.round(v));
     if (lbl) lbl.textContent = `${Math.round(v)}%`;
+  },
+  playSfx(name) {
+    audioEngine.playSfx(name);
+  },
+  setSfxVol(vol) {
+    audioEngine.setSfxVolume(vol);
   },
   getMouse() {
     return mouseState;

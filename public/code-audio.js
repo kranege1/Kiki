@@ -358,13 +358,46 @@ export async function deleteMidiFile(name) {
 
 /* -------------------------- Web Audio Playback --------------------------- */
 
+export const SFX_PRESET_NAMES = [
+  'paper', 'pickup', 'oil', 'unlock', 'door',
+  'bell', 'cafe', 'footstep', 'error', 'chest', 'win', 'click',
+];
+
+const SFX_ALIASES = {
+  zettel: 'paper', notiz: 'paper',
+  item: 'pickup', nehmen: 'pickup',
+  oel: 'oil', öl: 'oil',
+  key: 'unlock', schluessel: 'unlock', schlüssel: 'unlock', klick: 'unlock',
+  tuer: 'door', tür: 'door', creak: 'door',
+  glocke: 'bell',
+  ding: 'cafe', shop: 'cafe',
+  step: 'footstep', schritt: 'footstep',
+  falsch: 'error', wrong: 'error',
+  truhe: 'chest',
+  fanfare: 'win', sieg: 'win',
+};
+
+const SFX_DUCK_RULES = {
+  win: { ms: 1900, factor: 0.22 },
+  bell: { ms: 1450, factor: 0.36 },
+  door: { ms: 900, factor: 0.55 },
+  chest: { ms: 1100, factor: 0.4 },
+};
+
 export function createAudioEngine({ onStatus } = {}) {
   let ctx = null;
-  let master = null;
+  let master = null;     // music bus (volume * 0.25)
+  let duckGain = null;   // temporary ducking multiplier for music
+  let sfxGain = null;    // independent SFX bus (never stopped by music.stop())
   let volume = 0.6;
+  let sfxVolume = 0.85;
   let activeNodes = [];
   let loopTimer = null;
   let schedToken = 0;
+  let noiseBuf = null;
+  let sfxManifestPromise = null;
+  const sfxManifest = new Map(); // lower basename/filename -> '/sfx/filename'
+  const sfxBuffers = new Map();  // url -> AudioBuffer
 
   function ensureContext() {
     if (typeof window === 'undefined') return null;
@@ -374,10 +407,40 @@ export function createAudioEngine({ onStatus } = {}) {
       ctx = new AudioCtor();
       master = ctx.createGain();
       master.gain.value = volume * 0.25;
-      master.connect(ctx.destination);
+      duckGain = ctx.createGain();
+      duckGain.gain.value = 1;
+      master.connect(duckGain).connect(ctx.destination);
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = sfxVolume * 0.45;
+      sfxGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
+  }
+
+  function getNoiseBuffer(c) {
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(c.sampleRate * 1.5);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
+    return buf;
+  }
+
+  function duckMusic(holdMs = 900, factor = 0.28) {
+    if (!ctx || !duckGain) return;
+    const now = ctx.currentTime;
+    const g = duckGain.gain;
+    const safeFactor = Math.max(0.05, Math.min(1, factor));
+    const holdSec = Math.max(0.1, holdMs / 1000);
+    try {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0.05, g.value), now);
+      g.linearRampToValueAtTime(safeFactor, now + 0.06);
+      g.setValueAtTime(safeFactor, now + 0.06 + holdSec);
+      g.linearRampToValueAtTime(1, now + 0.06 + holdSec + 0.45);
+    } catch {}
   }
 
   function stop() {
@@ -388,6 +451,12 @@ export function createAudioEngine({ onStatus } = {}) {
     for (const n of nodes) {
       try { n.stop(); } catch {}
       try { n.disconnect(); } catch {}
+    }
+    if (ctx && duckGain) {
+      try {
+        duckGain.gain.cancelScheduledValues(ctx.currentTime);
+        duckGain.gain.setValueAtTime(1, ctx.currentTime);
+      } catch {}
     }
   }
 
@@ -400,6 +469,209 @@ export function createAudioEngine({ onStatus } = {}) {
       }
     }
     return v;
+  }
+
+  function setSfxVolume(pct) {
+    const v = Math.max(0, Math.min(100, Number(pct) || 0));
+    sfxVolume = v / 100;
+    if (sfxGain && ctx) {
+      try { sfxGain.gain.setTargetAtTime(sfxVolume * 0.45, ctx.currentTime, 0.02); } catch {
+        sfxGain.gain.value = sfxVolume * 0.45;
+      }
+    }
+    return v;
+  }
+
+  function loadSfxManifest() {
+    if (sfxManifestPromise) return sfxManifestPromise;
+    if (typeof fetch !== 'function') return Promise.resolve(sfxManifest);
+    sfxManifestPromise = fetch('/sfx/index.json')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) {
+          for (const entry of list) {
+            const file = String(entry || '').trim();
+            if (!file) continue;
+            const url = /^https?:|^\//.test(file) ? file : `/sfx/${file}`;
+            const low = file.toLowerCase();
+            sfxManifest.set(low, url);
+            sfxManifest.set(low.replace(/\.(mp3|wav|ogg|m4a)$/i, ''), url);
+          }
+        }
+        return sfxManifest;
+      })
+      .catch(() => sfxManifest);
+    return sfxManifestPromise;
+  }
+
+  function playToneOn(bus, freq, start, dur, { type = 'sine', gain = 0.4, endFreq = null } = {}) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(gain, start + Math.min(0.015, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g).connect(bus);
+    osc.start(start);
+    osc.stop(start + dur + 0.03);
+  }
+
+  function playNoiseOn(bus, start, dur, { filterType = 'bandpass', freq = 1800, endFreq = null, q = 1.4, gain = 0.3 } = {}) {
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    const flt = ctx.createBiquadFilter();
+    flt.type = filterType;
+    flt.frequency.setValueAtTime(freq, start);
+    if (endFreq !== null) flt.frequency.exponentialRampToValueAtTime(Math.max(60, endFreq), start + dur);
+    flt.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(gain, start + Math.min(0.02, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(flt).connect(g).connect(bus);
+    src.start(start, Math.random() * 0.4, dur + 0.04);
+  }
+
+  function playSynthSfx(key) {
+    const c = ensureContext();
+    if (!c || !sfxGain) return false;
+    const t = c.currentTime + 0.005;
+    const duck = SFX_DUCK_RULES[key];
+    if (duck) duckMusic(duck.ms, duck.factor);
+
+    switch (key) {
+      case 'paper':
+        playNoiseOn(sfxGain, t, 0.09, { filterType: 'bandpass', freq: 2600, endFreq: 3800, q: 1.1, gain: 0.36 });
+        playNoiseOn(sfxGain, t + 0.075, 0.11, { filterType: 'highpass', freq: 1900, q: 0.9, gain: 0.26 });
+        playNoiseOn(sfxGain, t + 0.16, 0.08, { filterType: 'bandpass', freq: 3100, endFreq: 2200, q: 1.3, gain: 0.2 });
+        return true;
+      case 'pickup':
+        playToneOn(sfxGain, 659.25, t, 0.18, { type: 'triangle', gain: 0.42 });
+        playToneOn(sfxGain, 880, t + 0.075, 0.28, { type: 'sine', gain: 0.45 });
+        return true;
+      case 'oil':
+        playNoiseOn(sfxGain, t, 0.32, { filterType: 'bandpass', freq: 1400, endFreq: 2900, q: 2.0, gain: 0.32 });
+        playToneOn(sfxGain, 320, t + 0.03, 0.22, { type: 'sine', gain: 0.14, endFreq: 190 });
+        return true;
+      case 'unlock':
+        playNoiseOn(sfxGain, t, 0.035, { filterType: 'highpass', freq: 2200, gain: 0.42 });
+        playToneOn(sfxGain, 1280, t, 0.055, { type: 'square', gain: 0.12, endFreq: 640 });
+        playNoiseOn(sfxGain, t + 0.11, 0.045, { filterType: 'highpass', freq: 1800, gain: 0.45 });
+        playToneOn(sfxGain, 1520, t + 0.11, 0.14, { type: 'triangle', gain: 0.28 });
+        return true;
+      case 'door':
+        playToneOn(sfxGain, 145, t, 0.65, { type: 'sawtooth', gain: 0.16, endFreq: 88 });
+        playNoiseOn(sfxGain, t + 0.05, 0.55, { filterType: 'bandpass', freq: 420, endFreq: 260, q: 4.5, gain: 0.22 });
+        playToneOn(sfxGain, 92, t + 0.58, 0.18, { type: 'triangle', gain: 0.32, endFreq: 55 });
+        return true;
+      case 'bell': {
+        const base = 196; // deep G3 bronze clocktower bell
+        const partials = [
+          [1, 0.45, 2.2],
+          [2.0, 0.3, 1.85],
+          [2.76, 0.18, 1.45],
+          [4.07, 0.12, 1.1],
+        ];
+        playNoiseOn(sfxGain, t, 0.045, { filterType: 'bandpass', freq: 1100, q: 1.5, gain: 0.32 });
+        for (const [ratio, gain, dur] of partials) {
+          playToneOn(sfxGain, base * ratio, t, dur, { type: 'sine', gain });
+        }
+        return true;
+      }
+      case 'cafe':
+        playToneOn(sfxGain, 1318.5, t, 0.42, { type: 'sine', gain: 0.34 });
+        playToneOn(sfxGain, 1046.5, t + 0.14, 0.55, { type: 'sine', gain: 0.3 });
+        return true;
+      case 'footstep':
+        playNoiseOn(sfxGain, t, 0.06, { filterType: 'lowpass', freq: 480, gain: 0.38 });
+        playNoiseOn(sfxGain, t + 0.22, 0.065, { filterType: 'lowpass', freq: 420, gain: 0.32 });
+        return true;
+      case 'error':
+        playToneOn(sfxGain, 240, t, 0.16, { type: 'triangle', gain: 0.36, endFreq: 215 });
+        playToneOn(sfxGain, 185, t + 0.13, 0.24, { type: 'triangle', gain: 0.34, endFreq: 155 });
+        return true;
+      case 'chest':
+        playToneOn(sfxGain, 180, t, 0.35, { type: 'sawtooth', gain: 0.12, endFreq: 115 });
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          playToneOn(sfxGain, f, t + 0.22 + idx * 0.075, 0.48, { type: 'sine', gain: 0.26 });
+        });
+        return true;
+      case 'win': {
+        const arp = [
+          [523.25, 0.00, 0.35],
+          [659.25, 0.11, 0.35],
+          [783.99, 0.22, 0.38],
+          [1046.5, 0.36, 1.15],
+          [1318.5, 0.48, 0.95],
+          [1567.98, 0.60, 0.85],
+        ];
+        for (const [f, off, dur] of arp) {
+          playToneOn(sfxGain, f, t + off, dur, { type: 'triangle', gain: 0.32 });
+          playToneOn(sfxGain, f * 2, t + off, dur * 0.65, { type: 'sine', gain: 0.08 });
+        }
+        return true;
+      }
+      case 'click':
+        playNoiseOn(sfxGain, t, 0.025, { filterType: 'highpass', freq: 2400, gain: 0.28 });
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  async function playSfxFile(url, key) {
+    const c = ensureContext();
+    if (!c || !sfxGain) return false;
+    try {
+      let buf = sfxBuffers.get(url);
+      if (!buf) {
+        const res = await fetch(url);
+        if (!res.ok) return false;
+        const ab = await res.arrayBuffer();
+        buf = await c.decodeAudioData(ab);
+        sfxBuffers.set(url, buf);
+      }
+      const duck = SFX_DUCK_RULES[key];
+      if (duck) duckMusic(duck.ms, duck.factor);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.connect(sfxGain);
+      src.start(c.currentTime);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function playSfx(rawName) {
+    const raw = String(rawName || '').trim();
+    if (!raw) return;
+    const low = raw.toLowerCase();
+    const key = SFX_ALIASES[low] || low;
+    const isExplicitFile = /^https?:|^\//.test(raw) || /\.(mp3|wav|ogg|m4a)$/i.test(raw);
+
+    if (isExplicitFile) {
+      const url = /^https?:|^\//.test(raw) ? raw : `/sfx/${raw}`;
+      playSfxFile(url, key).then((ok) => {
+        if (!ok) onStatus?.(`SFX „${raw}“ nicht gefunden.`, true);
+      });
+      return;
+    }
+
+    const mappedUrl = sfxManifest.get(low) || sfxManifest.get(key);
+    if (mappedUrl) {
+      playSfxFile(mappedUrl, key).then((ok) => {
+        if (!ok) playSynthSfx(key);
+      });
+      return;
+    }
+
+    // Play synth immediately with zero latency; load manifest once for future overrides.
+    const played = playSynthSfx(key);
+    loadSfxManifest();
+    if (!played) onStatus?.(`Unbekannter Sound-Effekt „${raw}“.`, true);
   }
 
   function playNote(note, baseTime) {
@@ -464,7 +736,7 @@ export function createAudioEngine({ onStatus } = {}) {
 
   function tone(freq, ms = 180) {
     const c = ensureContext();
-    if (!c || !master) return;
+    if (!c || !sfxGain) return;
     const f = Math.max(40, Math.min(8000, Number(freq) || 440));
     const dur = Math.max(0.02, Math.min(5, (Number(ms) || 180) / 1000));
     const start = c.currentTime;
@@ -475,7 +747,7 @@ export function createAudioEngine({ onStatus } = {}) {
     g.gain.setValueAtTime(0.0001, start);
     g.gain.exponentialRampToValueAtTime(0.55, start + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    osc.connect(g).connect(master);
+    osc.connect(g).connect(sfxGain);
     osc.start(start);
     osc.stop(start + dur + 0.02);
   }
@@ -512,11 +784,15 @@ export function createAudioEngine({ onStatus } = {}) {
   return {
     tone,
     beep: () => tone(880, 180),
+    playSfx,
     playMml,
     playMidi,
+    duckMusic,
     stop,
     setVolume,
+    setSfxVolume,
     getVolume: () => Math.round(volume * 100),
+    getSfxVolume: () => Math.round(sfxVolume * 100),
     isPlaying: () => activeNodes.length > 0 || loopTimer !== null,
   };
 }

@@ -777,6 +777,7 @@ BUTTON "btnGo", "🚪→", 220, 396, 62, 32, vbCanvas
 BUTTON "btnReset", "↺", 288, 396, 46, 32, vbCanvas
 TEXTBOX "txtCode", 344, 396, 96, 32, "", vbCanvas
 BUTTON "btnCode", "🔑 OK", 446, 396, 80, 32, vbCanvas
+BUTTON "btnMute", "🔊", 582, 396, 46, 32, vbCanvas
 ' === END_FORM_LAYOUT ===
 
 REM Das Geheimnis im alten Uhrturm (mit BGIMAGE + Varianten + Icon-Menü + Musik!)
@@ -789,6 +790,7 @@ sprachLeni = 0
 tuerGeoelt = 0
 tuerOffen = 0
 gewonnen = 0
+stumm = 0
 
 SUB UpdateUI()
   inv = ""
@@ -880,7 +882,7 @@ END SUB
 SUB NimmNotiz()
   IF hatNotiz = 0 THEN
     hatNotiz = 1
-    BEEP
+    SFX "paper"
     CALL Sag("Im Papierkorb liegt ein Zettel: 'III - VI - IX' (3-6-9)!")
     CALL MaleSzene()
   ELSE
@@ -891,7 +893,7 @@ END SUB
 SUB NimmOel()
   IF hatOel = 0 THEN
     hatOel = 1
-    BEEP
+    SFX "pickup"
     CALL Sag("Du nimmst die kupferne Ölkanne vom Regal.")
     CALL MaleSzene()
   ELSE
@@ -903,10 +905,11 @@ SUB NimmSchluessel()
   IF hatSchluessel = 1 THEN
     CALL Sag("Den Uhr-Schlüssel hast du schon.")
   ELSEIF sprachLeni = 0 THEN
+    SFX "error"
     CALL Sag("Frag lieber erst Oma Leni, ob du ihn nehmen darfst!")
   ELSE
     hatSchluessel = 1
-    BEEP
+    SFX "pickup"
     CALL Sag("Du steckst den goldenen Uhr-Schlüssel ein.")
     CALL MaleSzene()
   END IF
@@ -915,20 +918,24 @@ END SUB
 SUB OeffneTuer()
   IF tuerOffen = 1 THEN
     szene = 3
+    SFX "footstep"
     CALL Sag("Du steigst in die dunkle Glockenkammer hinauf.")
     CALL MaleSzene()
   ELSEIF hatOel = 0 THEN
+    SFX "error"
     CALL Sag("Das Schloss ist völlig verrostet! Du brauchst erst Öl.")
   ELSEIF tuerGeoelt = 0 THEN
     tuerGeoelt = 1
-    BEEP
+    SFX "oil"
     CALL Sag("Zisch! Das Öl löst den Rost. Jetzt fehlt der Schlüssel!")
   ELSEIF hatSchluessel = 0 THEN
+    SFX "error"
     CALL Sag("Die Tür ist geölt – jetzt brauchst du den Uhr-Schlüssel.")
   ELSE
     tuerOffen = 1
     szene = 3
-    BEEP
+    SFX "unlock"
+    SFX "door"
     CALL Sag("Klick! Die Eisentür geht auf – willkommen im Uhrturm!")
     CALL MaleSzene()
   END IF
@@ -944,7 +951,13 @@ SUB ResetSpiel()
   tuerOffen = 0
   gewonnen = 0
   txtCode.Text = ""
-  MUSICVOL 80
+  IF stumm = 0 THEN
+    MUSICVOL 80
+    SFXVOL 85
+  ELSE
+    MUSICVOL 0
+    SFXVOL 0
+  END IF
   PLAYMIDI "ruhige_klaviermusik.mid", TRUE
   CALL Sag("Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!")
   CALL MaleSzene()
@@ -952,6 +965,7 @@ END SUB
 
 SUB Form_Load()
   MUSICVOL 80
+  SFXVOL 85
   PLAYMIDI "ruhige_klaviermusik.mid", TRUE
   CALL MaleSzene()
 END SUB
@@ -966,6 +980,7 @@ SUB Form_Click()
       CALL OeffneTuer()
     ELSEIF mx >= 68 AND mx <= 99 AND my >= 25 AND my <= 68 THEN
       szene = 2
+      SFX "cafe"
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
       CALL MaleSzene()
     ELSEIF mx >= 20 AND mx <= 33 AND my >= 22 AND my <= 90 THEN
@@ -981,7 +996,7 @@ SUB Form_Click()
     END IF
   ELSE
     IF mx >= 39 AND mx <= 64 AND my >= 42 AND my <= 80 THEN
-      BEEP
+      SFX "bell"
       CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
     ELSEIF mx >= 11 AND mx <= 37 AND my >= 28 AND my <= 66 THEN
       CALL Sag("Die Zahnräder sind bei III, VI und IX eingerastet.")
@@ -1062,13 +1077,16 @@ SUB btnGo_Click()
   IF szene = 1 THEN
     IF tuerOffen = 1 THEN
       szene = 3
+      SFX "footstep"
       CALL Sag("Zurück in der geheimnisvollen Glockenkammer.")
     ELSE
       szene = 2
+      SFX "cafe"
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
     END IF
   ELSE
     szene = 1
+    SFX "footstep"
     CALL Sag("Wieder in der ruhigen Abendgasse vor dem Uhrturm.")
   END IF
   CALL MaleSzene()
@@ -1077,11 +1095,27 @@ END SUB
 SUB btnCode_Click()
   IF txtCode.Text = "369" THEN
     gewonnen = 1
-    PLAY "T155 O5 Ibell C8 E8 G8 >C4", FALSE
+    SFX "win"
     CALL Sag("KLICK! Der Sonnen-Pokal leuchtet! Abenteuer gelöst!")
     CALL MaleSzene()
   ELSE
+    SFX "error"
     CALL Sag("Falscher Code! Schau auf die Notiz: III - VI - IX.")
+  END IF
+END SUB
+
+SUB btnMute_Click()
+  IF stumm = 0 THEN
+    stumm = 1
+    MUSICVOL 0
+    SFXVOL 0
+    btnMute.Text = "🔇"
+  ELSE
+    stumm = 0
+    MUSICVOL 80
+    SFXVOL 85
+    btnMute.Text = "🔊"
+    SFX "click"
   END IF
 END SUB
 
