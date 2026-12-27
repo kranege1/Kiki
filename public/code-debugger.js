@@ -28,6 +28,7 @@ export function setupDebugger({
   ui,
   hasProposal,
   onRunStateChange,
+  onFormSession,
 }) {
   const reportState = (state, text, perf = null) => {
     if (typeof onRunStateChange === 'function') onRunStateChange(state, text, perf);
@@ -131,9 +132,16 @@ export function setupDebugger({
     updateHighlight();
     renderVariables(snap.variables);
     if (snap.done) {
-      dbgStatus.textContent = 'Fertig.';
+      const enteredForm = debugSession && onFormSession ? Boolean(onFormSession(debugSession)) : false;
       releaseDebugInteraction();
-      reportState('done', 'Fertig');
+      if (enteredForm) {
+        dbgStatus.textContent = 'Form aktiv (Debug) – ⏹ beendet.';
+      } else {
+        dbgStatus.textContent = 'Fertig.';
+        const uiCtl = typeof ui === 'function' ? ui() : ui;
+        uiCtl?.setRuntimeLocked?.(false);
+        reportState('done', 'Fertig');
+      }
     } else {
       acquireDebugInteraction();
       dbgStatus.textContent = message || `Pause bei Zeile ${lineLabelFor(snap.line)}`;
@@ -161,6 +169,7 @@ export function setupDebugger({
       try { debugSession.stop(); } catch {}
       debugSession = null;
     }
+    onFormSession?.(null);
     debugLine = null;
     releaseDebugInteraction();
     updateHighlight();
@@ -180,13 +189,17 @@ export function setupDebugger({
     setStatus('');
     output.textContent = '';
     resetScene();
+    const uiCtl = typeof ui === 'function' ? ui() : ui;
+    uiCtl?.applyFormControls?.();
+    uiCtl?.setDesignerActive?.(false);
+    uiCtl?.setRuntimeLocked?.(true);
     try {
       const result = runBasic(editor.value, {
         onPrint: appendOutput,
         onClear: () => { output.textContent = ''; },
         onWarning: ({ line, message }) => setStatus(`Zeile ${line ?? '?'}: ${message}`, false, true),
         turtle: handlers,
-        ui: typeof ui === 'function' ? ui() : ui,
+        ui: uiCtl,
         ask: (message) => window.prompt(message, ''),
         maxSteps: 200000,
         maxOutput: 20000,

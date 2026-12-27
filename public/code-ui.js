@@ -402,8 +402,12 @@ export function createCanvasUI({
   let eventHandler = null;
   let suppressEditorSync = false;
 
-  function pushUndo() {
-    undoStack.push([...formSpecs.values()].map((s) => ({ ...s })));
+  function snapshotForm() {
+    return [...formSpecs.values()].map((s) => ({ ...s }));
+  }
+
+  function pushUndo(snap = null) {
+    undoStack.push(snap || snapshotForm());
     if (undoStack.length > 20) undoStack.shift();
   }
 
@@ -835,11 +839,13 @@ export function createCanvasUI({
         const curH = parseFloat(wrap.style.height) || wrap.offsetHeight || 36;
         resizeState = {
           ctrl, dir,
+          startSnapshot: snapshotForm(),
           startClientX: e.clientX, startClientY: e.clientY,
           startX: ctrl.x, startY: ctrl.y,
           startPxW: curW, startPxH: curH,
           W, H,
           cRectW: cRect.width || W, cRectH: cRect.height || H,
+          moved: false,
           pointerId: e.pointerId,
         };
         h.setPointerCapture?.(e.pointerId);
@@ -873,13 +879,16 @@ export function createCanvasUI({
           ctrl.x = Math.round(nextX / g) * g;
           ctrl.y = Math.round(nextY / g) * g;
         }
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) resizeState.moved = true;
         positionOne(ctrl);
         renderProps(true);
       });
       const endResize = (e) => {
         if (!resizeState || resizeState.ctrl !== ctrl) return;
+        const { moved, startSnapshot } = resizeState;
         try { h.releasePointerCapture?.(e.pointerId); } catch {}
         resizeState = null;
+        if (moved && startSnapshot) pushUndo(startSnapshot);
         upsertControlInEditor(ctrl);
       };
       h.addEventListener('pointerup', endResize);
@@ -903,6 +912,7 @@ export function createCanvasUI({
       selectControl(ctrl.id);
       dragState = {
         ctrl,
+        startSnapshot: snapshotForm(),
         startClientX: e.clientX,
         startClientY: e.clientY,
         startX: ctrl.x,
@@ -937,11 +947,14 @@ export function createCanvasUI({
     });
     const finishDrag = (e) => {
       if (!dragState || dragState.ctrl !== ctrl) return;
-      const moved = dragState.moved;
+      const { moved, startSnapshot } = dragState;
       wrap.classList.remove('is-dragging');
       try { wrap.releasePointerCapture?.(e.pointerId); } catch {}
       dragState = null;
-      if (moved) upsertControlInEditor(ctrl);
+      if (moved) {
+        if (startSnapshot) pushUndo(startSnapshot);
+        upsertControlInEditor(ctrl);
+      }
     };
     wrap.addEventListener('pointerup', finishDrag);
     wrap.addEventListener('pointercancel', finishDrag);

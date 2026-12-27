@@ -1126,6 +1126,20 @@ const handlers = {
     return mouseState;
   },
   getViewBounds() {
+    if (renderer3D.isActive() && typeof renderer3D.getAxis === 'function') {
+      const ax = renderer3D.getAxis();
+      const cx = (ax.xmin + ax.xmax) / 2 + viewPanX;
+      const cy = (ax.ymin + ax.ymax) / 2 + viewPanY;
+      const hw = Math.max(1e-6, (ax.xmax - ax.xmin) / (2 * viewZoom));
+      const hh = Math.max(1e-6, (ax.ymax - ax.ymin) / (2 * viewZoom));
+      return {
+        xmin: cx - hw,
+        xmax: cx + hw,
+        ymin: cy - hh,
+        ymax: cy + hh,
+        step: Math.max(1e-6, (hw * 2) / 250),
+      };
+    }
     const vw = getViewWorld();
     return {
       xmin: vw.xmin,
@@ -2007,6 +2021,78 @@ function stopFormMode() {
   canvasUI?.setRuntimeLocked?.(false);
 }
 
+function enterFormMode(session, isStillActive, perf = null) {
+  const hasFormEvents =
+    session.hasSub?.('Form_Load') ||
+    session.hasSub?.('Form_Click') ||
+    session.hasSub?.('Form_KeyDown') ||
+    session.hasSub?.('Form_Zoom');
+  if (!canvasUI || (canvasUI.count() === 0 && !hasFormEvents)) return false;
+
+  // VB6-style Form mode: keep program alive waiting for control & form events!
+  activeFormSession = session;
+  if (session.hasSub?.('Form_Zoom')) activePlots = [];
+  if (isPureFormZoomLocked()) {
+    viewZoom = 1;
+    viewZoomX = 1;
+    viewZoomY = 1;
+    viewPanX = 0;
+    viewPanY = 0;
+    axisEqualOverride = null;
+  }
+  updateZoomUI();
+
+  const EVENT_SUFFIX = {
+    click: '_Click',
+    dblclick: '_DblClick',
+    mouseenter: '_MouseEnter',
+    mouseleave: '_MouseLeave',
+    change: '_Change',
+    enter: '_Enter',
+    focus: '_Focus',
+    blur: '_Blur',
+  };
+  canvasUI.setEventHandler((type, id) => {
+    if (activeFormSession !== session || !isStillActive()) return;
+    let subName =
+      type === 'form_click'
+        ? 'Form_Click'
+        : type === 'form_keydown'
+          ? 'Form_KeyDown'
+          : EVENT_SUFFIX[type]
+            ? `${id}${EVENT_SUFFIX[type]}`
+            : null;
+    // Checkbox fires 'change' only; fall back to _Click only if no _Change handler exists.
+    if (type === 'change' && subName && !session.hasSub?.(subName) && session.hasSub?.(`${id}_Click`)) {
+      subName = `${id}_Click`;
+    }
+    if (!subName) return;
+    try {
+      session.callEvent(subName);
+    } catch (err) {
+      if (err instanceof BasicError) {
+        setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+      } else {
+        setStatus('Fehler im Event: ' + err.message, true);
+      }
+    }
+  });
+  if (session.hasSub?.('Form_Load')) {
+    try {
+      session.callEvent('Form_Load');
+    } catch (err) {
+      if (err instanceof BasicError) {
+        setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+      } else {
+        setStatus('Fehler in Form_Load: ' + err.message, true);
+      }
+    }
+  }
+  setStatus('Form aktiv – wartet auf Klick / Eingabe (⏹ Stop beendet).');
+  setRunState('running', 'Form aktiv', perf);
+  return true;
+}
+
 async function runProgram() {
   asyncRunToken += 1;
   const myToken = asyncRunToken;
@@ -2065,73 +2151,7 @@ async function runProgram() {
       if (snap.error) throw snap.error;
       if (snap.done) {
         const elapsed = performance.now() - started;
-        const hasFormEvents =
-          session.hasSub?.('Form_Load') ||
-          session.hasSub?.('Form_Click') ||
-          session.hasSub?.('Form_KeyDown') ||
-          session.hasSub?.('Form_Zoom');
-        if (canvasUI && (canvasUI.count() > 0 || hasFormEvents)) {
-          // VB6-style Form mode: keep program alive waiting for control & form events!
-          activeFormSession = session;
-          if (session.hasSub?.('Form_Zoom')) activePlots = [];
-          if (isPureFormZoomLocked()) {
-            viewZoom = 1;
-            viewZoomX = 1;
-            viewZoomY = 1;
-            viewPanX = 0;
-            viewPanY = 0;
-            axisEqualOverride = null;
-          }
-          updateZoomUI();
-          const EVENT_SUFFIX = {
-            click: '_Click',
-            dblclick: '_DblClick',
-            mouseenter: '_MouseEnter',
-            mouseleave: '_MouseLeave',
-            change: '_Change',
-            enter: '_Enter',
-            focus: '_Focus',
-            blur: '_Blur',
-          };
-          canvasUI.setEventHandler((type, id) => {
-            if (activeFormSession !== session || myToken !== asyncRunToken) return;
-            let subName =
-              type === 'form_click'
-                ? 'Form_Click'
-                : type === 'form_keydown'
-                  ? 'Form_KeyDown'
-                  : EVENT_SUFFIX[type]
-                    ? `${id}${EVENT_SUFFIX[type]}`
-                    : null;
-            // Checkbox fires 'change' only; fall back to _Click only if no _Change handler exists.
-            if (type === 'change' && subName && !session.hasSub?.(subName) && session.hasSub?.(`${id}_Click`)) {
-              subName = `${id}_Click`;
-            }
-            if (!subName) return;
-            try {
-              session.callEvent(subName);
-            } catch (err) {
-              if (err instanceof BasicError) {
-                setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
-              } else {
-                setStatus('Fehler im Event: ' + err.message, true);
-              }
-            }
-          });
-          if (session.hasSub?.('Form_Load')) {
-            try {
-              session.callEvent('Form_Load');
-            } catch (err) {
-              if (err instanceof BasicError) {
-                setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
-              } else {
-                setStatus('Fehler in Form_Load: ' + err.message, true);
-              }
-            }
-          }
-          setStatus('Form aktiv – wartet auf Klick / Eingabe (⏹ Stop beendet).');
-          setRunState('running', 'Form aktiv', { elapsedMs: elapsed, fps: lastFps });
-        } else {
+        if (!enterFormMode(session, () => myToken === asyncRunToken, { elapsedMs: elapsed, fps: lastFps })) {
           if (longLoopWarn) {
             setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
           } else {
@@ -2202,6 +2222,13 @@ debuggerCtl = setupDebugger({
   ui: () => canvasUI,
   hasProposal: () => Boolean(aiCtl?.hasProposal()),
   onRunStateChange: (state, text, perf) => setRunState(state, text, perf ? { ...perf, fps: lastFps } : null),
+  onFormSession: (session) => {
+    if (!session) {
+      stopFormMode();
+      return false;
+    }
+    return enterFormMode(session, () => activeFormSession === session);
+  },
 });
 
 function loadExample(name) {
@@ -2598,6 +2625,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (renderer3D.isActive()) {
     renderer3D.setCamera(panDrag.startYaw + dxPx * 0.45, panDrag.startPitch + dyPx * 0.35);
     render();
+    triggerFormZoom();
     return;
   }
   const rect = canvas.getBoundingClientRect();

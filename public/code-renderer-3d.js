@@ -748,6 +748,7 @@ export function createRenderer3D({ getCtx, getSize, getView, getStrokeScale = ()
       const n = Number(val);
       detailScale = Number.isFinite(n) && n > 0 ? Math.max(0.4, Math.min(2.5, n)) : 1;
     },
+    getAxis: () => ({ ...world3d }),
     setAxis: (w) => {
       mode3d = true;
       world3d = w;
