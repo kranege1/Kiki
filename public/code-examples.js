@@ -958,7 +958,7 @@ SUB ResetSpiel()
     MUSICVOL 0
     SFXVOL 0
   END IF
-  PLAYMIDI "ruhige_klaviermusik.mid", TRUE
+  PLAYMIDI "bekannte_melodien_klavier_5min.mid", TRUE
   CALL Sag("Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!")
   CALL MaleSzene()
 END SUB
