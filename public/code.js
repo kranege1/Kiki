@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v73';
+const APP_VERSION = 'v74';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -198,7 +198,7 @@ const CONTROL = new Set([
   'AND', 'OR', 'NOT', 'MOD', 'STOP',
 ]);
 const COMMANDS = new Set([
-  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY',
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'WALK',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
@@ -358,6 +358,8 @@ const DESCRIPTIONS = {
   SFX: 'Sound-Effekt abspielen (Musik läuft weiter): SFX "bell"',
   SFXVOL: 'Effekt-Lautstärke setzen: SFXVOL 85',
   SAY: 'Text vorlesen: SAY("Hallo!", "W"|"M", "Stimme")',
+  SPRITE: 'Spielfigur setzen: SPRITE "/images/held.png", x, y [, groessePct]',
+  WALK: 'Spielfigur laufen lassen: WALK x, y [, tempo]',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
@@ -685,6 +687,45 @@ let bgColor = '#fffdf9';
 let bgImageUrl = '';
 let lastBgImageObj = null;
 const bgImageCache = new Map();
+let sceneSprite = null;
+let spriteWalkRaf = null;
+
+function stopSpriteWalk() {
+  if (spriteWalkRaf !== null) {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(spriteWalkRaf);
+    spriteWalkRaf = null;
+  }
+  if (sceneSprite) {
+    sceneSprite.walking = false;
+    sceneSprite.phase = 0;
+  }
+}
+
+function tickSpriteWalk(ts) {
+  spriteWalkRaf = null;
+  if (!sceneSprite || !sceneSprite.walking) return;
+  const dt = sceneSprite.lastTs ? Math.min(0.06, Math.max(0.001, (ts - sceneSprite.lastTs) / 1000)) : 0.016;
+  sceneSprite.lastTs = ts;
+  const dx = sceneSprite.tx - sceneSprite.x;
+  const dy = sceneSprite.ty - sceneSprite.y;
+  const dist = Math.hypot(dx, dy);
+  const step = Math.max(8, sceneSprite.speed || 38) * dt;
+  if (dist <= step) {
+    sceneSprite.x = sceneSprite.tx;
+    sceneSprite.y = sceneSprite.ty;
+    sceneSprite.walking = false;
+    sceneSprite.phase = 0;
+    render();
+    return;
+  }
+  sceneSprite.x += (dx / dist) * step;
+  sceneSprite.y += (dy / dist) * step;
+  sceneSprite.phase += dt * 13.5;
+  render();
+  if (typeof requestAnimationFrame === 'function') {
+    spriteWalkRaf = requestAnimationFrame(tickSpriteWalk);
+  }
+}
 
 function isDarkHex(c) {
   const m = String(c || '').match(/^#([0-9a-f]{6})$/i);
@@ -1048,12 +1089,44 @@ function render() {
     ctx.fill();
     ctx.restore();
   }
+
+  if (sceneSprite && sceneSprite.url) {
+    const spImg = getBgImageObj(sceneSprite.url);
+    if (spImg) {
+      const spX = toCanvasX(sceneSprite.x, vw);
+      const spY = toCanvasY(sceneSprite.y, vw);
+      const targetH = Math.max(24, (H * Math.max(5, Math.min(90, sceneSprite.heightPct || 32))) / 100);
+      const ar = spImg.naturalWidth / Math.max(1, spImg.naturalHeight);
+      const targetW = targetH * ar;
+      const bob = sceneSprite.walking ? Math.abs(Math.sin(sceneSprite.phase)) * (targetH * 0.045) : 0;
+      const tilt = sceneSprite.walking ? sceneSprite.facing * Math.sin(sceneSprite.phase) * 0.045 : 0;
+      const stretch = sceneSprite.walking ? 1 + Math.sin(sceneSprite.phase * 2) * 0.018 : 1;
+
+      // Soft ground contact shadow anchored directly under boots
+      const shadowScale = sceneSprite.walking ? Math.max(0.75, 1 - bob / (targetH * 0.25)) : 1;
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 12, 18, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(spX, spY + 2, targetW * 0.36 * shadowScale, Math.max(4, targetH * 0.042 * shadowScale), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(spX, spY - bob);
+      ctx.rotate(tilt);
+      ctx.scale(sceneSprite.facing < 0 ? -1 : 1, stretch);
+      ctx.drawImage(spImg, -targetW / 2, -targetH, targetW, targetH);
+      ctx.restore();
+    }
+  }
   updateAspectUI();
   updateZoomUI();
   canvasUI?.syncPositions();
 }
 
 function resetScene() {
+  stopSpriteWalk();
+  sceneSprite = null;
   bgColor = '#fffdf9';
   bgImageUrl = '';
   lastBgImageObj = null;
@@ -1355,6 +1428,56 @@ const handlers = {
   },
   say(text, gender, voice) {
     sayText(text, gender, voice);
+  },
+  setSprite(url, x, y, heightPct) {
+    const clean = String(url || '').trim();
+    if (!clean) {
+      stopSpriteWalk();
+      sceneSprite = null;
+      render();
+      return;
+    }
+    const prevFacing = sceneSprite?.facing || 1;
+    const nextH = Number.isFinite(heightPct) && heightPct > 0 ? heightPct : (sceneSprite?.heightPct || 32);
+    stopSpriteWalk();
+    sceneSprite = {
+      url: clean,
+      x: Number(x) || 0,
+      y: Number(y) || 0,
+      tx: Number(x) || 0,
+      ty: Number(y) || 0,
+      heightPct: nextH,
+      facing: prevFacing,
+      speed: 38,
+      walking: false,
+      phase: 0,
+      lastTs: 0,
+    };
+    getBgImageObj(clean);
+    render();
+  },
+  walkSprite(tx, ty, speed) {
+    if (!sceneSprite) return;
+    const nx = Number(tx) || 0;
+    const ny = Number(ty) || 0;
+    if (Math.abs(nx - sceneSprite.x) > 0.25) {
+      sceneSprite.facing = nx < sceneSprite.x ? -1 : 1;
+    }
+    sceneSprite.tx = nx;
+    sceneSprite.ty = ny;
+    if (Number.isFinite(speed) && speed > 0) sceneSprite.speed = speed;
+    if (Math.hypot(nx - sceneSprite.x, ny - sceneSprite.y) < 0.4) {
+      sceneSprite.x = nx;
+      sceneSprite.y = ny;
+      stopSpriteWalk();
+      render();
+      return;
+    }
+    sceneSprite.walking = true;
+    sceneSprite.lastTs = 0;
+    if (spriteWalkRaf === null && typeof requestAnimationFrame === 'function') {
+      spriteWalkRaf = requestAnimationFrame(tickSpriteWalk);
+    }
   },
   getMouse() {
     return mouseState;

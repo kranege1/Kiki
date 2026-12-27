@@ -46,7 +46,7 @@ const KEYWORDS = new Set([
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
-  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY',
+  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'WALK',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
@@ -1094,6 +1094,12 @@ export function validateBasic(source) {
     }
     if (word === 'SAY' && (!rest.length || commaCount > 2)) {
       add(index, 'SAY braucht text [, "W"|"M" [, "Stimme"]].');
+    }
+    if (word === 'SPRITE' && (!rest.length || (commaCount !== 0 && commaCount !== 2 && commaCount !== 3))) {
+      add(index, 'SPRITE braucht "" zum Ausblenden oder "bild.png", x, y [, groessePct].');
+    }
+    if (word === 'WALK' && (commaCount !== 1 && commaCount !== 2)) {
+      add(index, 'WALK braucht x, y [, tempo].');
     }
     if (word === 'PENWIDTH') {
       if (!rest.length) add(index, 'PENWIDTH braucht eine Zahl, z. B. PENWIDTH 5.');
@@ -2192,6 +2198,50 @@ export function runBasic(source, options = {}) {
       }
       if (!p.atEnd()) p.fail('SAY braucht text [, "W"|"M" [, "Stimme"]].');
       if (turtle.say) turtle.say(text, gender, voice);
+      return {};
+    }
+
+    if (word === 'SPRITE') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const url = String(p.expression() ?? '');
+      let x = 50;
+      let y = 20;
+      let sizePct = null;
+      if (p.isOp(',')) {
+        p.next();
+        x = asNum(p.expression(), line);
+        if (!p.isOp(',')) p.fail('SPRITE braucht "bild.png", x, y [, groessePct].');
+        p.next();
+        y = asNum(p.expression(), line);
+        if (p.isOp(',')) {
+          p.next();
+          sizePct = asNum(p.expression(), line);
+        }
+      }
+      if (!p.atEnd()) p.fail('SPRITE braucht "bild.png", x, y [, groessePct].');
+      if (turtle.setSprite) turtle.setSprite(url, x, y, sizePct);
+      return {};
+    }
+
+    if (word === 'WALK') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const x = asNum(p.expression(), line);
+      if (!p.isOp(',')) p.fail('WALK braucht x, y [, tempo].');
+      p.next();
+      const y = asNum(p.expression(), line);
+      let speed = null;
+      if (p.isOp(',')) {
+        p.next();
+        speed = asNum(p.expression(), line);
+      }
+      if (!p.atEnd()) p.fail('WALK braucht x, y [, tempo].');
+      if (turtle.walkSprite) turtle.walkSprite(x, y, speed);
       return {};
     }
 

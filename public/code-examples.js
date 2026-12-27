@@ -791,6 +791,7 @@ tuerGeoelt = 0
 tuerOffen = 0
 gewonnen = 0
 stumm = 0
+letzteSzene = 0
 
 SUB UpdateUI()
   inv = ""
@@ -867,19 +868,37 @@ SUB MaleSzene()
   DRAWAXIS 0, 100, 0, 100, vbNone
   IF szene = 1 THEN
     CALL MaleGasse()
+    IF szene <> letzteSzene THEN
+      SPRITE "/images/uhrturm-held.png", 33, 21, 30
+    END IF
   ELSEIF szene = 2 THEN
     CALL MaleCafe()
+    IF szene <> letzteSzene THEN
+      SPRITE "/images/uhrturm-held.png", 20, 15, 42
+    END IF
   ELSE
     CALL MaleKammer()
+    IF szene <> letzteSzene THEN
+      SPRITE "/images/uhrturm-held.png", 26, 17, 33
+    END IF
   END IF
+  letzteSzene = szene
   CALL UpdateUI()
 END SUB
 
 SUB Sag(msg AS STRING)
   lblDialog.Text = msg
+  gesprochen = REPLACE(msg, "'", "")
+  IF LEFT(msg, 5) = "Leni:" THEN
+    gesprochen = REPLACE(gesprochen, "Leni: ", "")
+    SAY gesprochen, "W", "Aoede"
+  ELSE
+    SAY gesprochen, "M", "Charon"
+  END IF
 END SUB
 
 SUB NimmNotiz()
+  WALK 18, 22
   IF hatNotiz = 0 THEN
     hatNotiz = 1
     SFX "paper"
@@ -891,6 +910,7 @@ SUB NimmNotiz()
 END SUB
 
 SUB NimmOel()
+  WALK 78, 15
   IF hatOel = 0 THEN
     hatOel = 1
     SFX "pickup"
@@ -902,6 +922,7 @@ SUB NimmOel()
 END SUB
 
 SUB NimmSchluessel()
+  WALK 28, 15
   IF hatSchluessel = 1 THEN
     CALL Sag("Den Uhr-Schlüssel hast du schon.")
   ELSEIF sprachLeni = 0 THEN
@@ -916,6 +937,7 @@ SUB NimmSchluessel()
 END SUB
 
 SUB OeffneTuer()
+  WALK 47, 25
   IF tuerOffen = 1 THEN
     szene = 3
     SFX "footstep"
@@ -943,6 +965,7 @@ END SUB
 
 SUB ResetSpiel()
   szene = 1
+  letzteSzene = 0
   hatNotiz = 0
   hatOel = 0
   hatSchluessel = 0
@@ -979,12 +1002,22 @@ SUB Form_Click()
     ELSEIF mx >= 37 AND mx <= 58 AND my >= 25 AND my <= 66 THEN
       CALL OeffneTuer()
     ELSEIF mx >= 68 AND mx <= 99 AND my >= 25 AND my <= 68 THEN
+      WALK 78, 24
       szene = 2
       SFX "cafe"
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
       CALL MaleSzene()
     ELSEIF mx >= 20 AND mx <= 33 AND my >= 22 AND my <= 90 THEN
+      WALK 28, 22
       CALL Sag("Die alte Laterne wirft warmes Licht auf das Pflaster.")
+    ELSE
+      zx = mx
+      zy = my
+      IF zx < 10 THEN zx = 10
+      IF zx > 90 THEN zx = 90
+      IF zy < 14 THEN zy = 14
+      IF zy > 25 THEN zy = 25
+      WALK zx, zy
     END IF
   ELSEIF szene = 2 THEN
     IF mx >= 41 AND mx <= 66 AND my >= 32 AND my <= 80 THEN
@@ -993,21 +1026,38 @@ SUB Form_Click()
       CALL NimmOel()
     ELSEIF mx >= 15 AND mx <= 32 AND my >= 35 AND my <= 54 THEN
       CALL NimmSchluessel()
+    ELSE
+      zx = mx
+      IF zx < 12 THEN zx = 12
+      IF zx > 88 THEN zx = 88
+      WALK zx, 15
     END IF
   ELSE
     IF mx >= 39 AND mx <= 64 AND my >= 42 AND my <= 80 THEN
+      WALK 38, 19
       SFX "bell"
       CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
     ELSEIF mx >= 11 AND mx <= 37 AND my >= 28 AND my <= 66 THEN
+      WALK 24, 21
       CALL Sag("Die Zahnräder sind bei III, VI und IX eingerastet.")
     ELSEIF mx >= 69 AND mx <= 93 AND my >= 28 AND my <= 70 THEN
+      WALK 76, 21
       CALL Sag("Das Uhrwerk summt geheimnisvoll: III · VI · IX.")
     ELSEIF mx >= 40 AND mx <= 63 AND my >= 15 AND my <= 36 THEN
+      WALK 38, 19
       IF gewonnen = 1 THEN
         CALL Sag("Der goldene Sonnen-Pokal gehört jetzt dir! Bravo!")
       ELSE
         CALL Sag("Die Truhe hat ein 3-stelliges Zahlenschloss unten.")
       END IF
+    ELSE
+      zx = mx
+      zy = my
+      IF zx < 12 THEN zx = 12
+      IF zx > 88 THEN zx = 88
+      IF zy < 14 THEN zy = 14
+      IF zy > 23 THEN zy = 23
+      WALK zx, zy
     END IF
   END IF
 END SUB
@@ -1048,6 +1098,7 @@ END SUB
 
 SUB btnTalk_Click()
   IF szene = 2 THEN
+    WALK 53, 15
     IF sprachLeni = 0 THEN
       sprachLeni = 1
       CALL Sag("Leni: 'Nimm den Schlüssel & das Öl – such im Papierkorb!'")
@@ -1093,6 +1144,7 @@ SUB btnGo_Click()
 END SUB
 
 SUB btnCode_Click()
+  WALK 38, 19
   IF txtCode.Text = "369" THEN
     gewonnen = 1
     SFX "win"

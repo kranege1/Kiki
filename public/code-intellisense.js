@@ -763,6 +763,27 @@ export const COMMAND_SPECS = {
       p('stimme', 'Optional: Stimmenname (z. B. "Leda", "Charon", "system")', ['"Leda"', '"Aoede"', '"Kore"', '"Zephyr"', '"Charon"', '"Puck"', '"Fenrir"', '"Orus"', '"system"']),
     ],
   },
+  SPRITE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Spielfigur an Position (x, y) setzen (Fußpunkt-Anker)',
+    params: [
+      p('bild', 'Bild-URL (z. B. "/images/uhrturm-held.png") oder "" zum Ausblenden'),
+      p('x', 'X-Position (im DRAWAXIS-Bereich)'),
+      p('y', 'Y-Position der Füße'),
+      p('groessePct', 'Optional: Höhe in % der Zeichenfläche (Standard: 32)'),
+    ],
+  },
+  WALK: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Spielfigur sanft animiert zu (x, y) laufen lassen',
+    params: [
+      p('x', 'Ziel-X'),
+      p('y', 'Ziel-Y (Fußpunkt)'),
+      p('tempo', 'Optional: Geschwindigkeit in Einheiten/Sek. (Standard: 38)'),
+    ],
+  },
   RANDOMIZE: { kind: 'cmd', paren: false, doc: 'Zufallszahlen neu mischen', params: [] },
   DEG: {
     kind: 'cmd',
