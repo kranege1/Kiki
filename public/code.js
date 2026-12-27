@@ -1349,12 +1349,17 @@ function renderProblems(errors) {
   }
 }
 
-function focusLine(index) {
+function focusLine(index, opts = {}) {
   const lines = editor.value.split('\n');
   let offset = 0;
   for (let i = 0; i < index; i++) offset += (lines[i] || '').length + 1;
+  const lineLen = (lines[index] || '').length;
   editor.focus();
-  editor.setSelectionRange(offset, offset + (lines[index] || '').length);
+  if (opts.caretEnd) {
+    editor.setSelectionRange(offset + lineLen, offset + lineLen);
+  } else {
+    editor.setSelectionRange(offset, offset + lineLen);
+  }
   const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 23;
   editor.scrollTop = Math.max(0, index * lineHeight - editor.clientHeight / 2);
   syncScroll();
@@ -2541,7 +2546,7 @@ canvasUI = createCanvasUI({
   clientToWorld,
   getViewWorld,
   onSyncEditor: () => refreshEditor(),
-  onFocusLine: (lineIdx) => focusLine(lineIdx),
+  onFocusLine: (lineIdx, opts) => focusLine(lineIdx, opts),
 });
 
 // Now that canvasUI is initialized, split any hidden Form-Layout out of the loaded program.

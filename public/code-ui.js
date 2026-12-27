@@ -417,21 +417,33 @@ export function createCanvasUI({
     if (!ctrl || !editor) return;
     const suffix = ctrl.kind === 'button' ? '_Click' : '_Change';
     const subName = `${ctrl.id}${suffix}`;
-    const subRe = new RegExp(`^\\s*SUB\\s+${escapeRegExp(subName)}\\b`, 'im');
-    if (!subRe.test(editor.value)) {
+    const subRe = new RegExp(`^[ \\t]*SUB\\s+${escapeRegExp(subName)}\\b`, 'i');
+    let lines = editor.value.split('\n');
+    let subLineIdx = lines.findIndex((l) => subRe.test(l));
+
+    if (subLineIdx === -1) {
       const stub =
         ctrl.kind === 'button'
-          ? `\n\nSUB ${subName}()\n  PRINT "Button ${ctrl.id} geklickt!"\n  BEEP\nEND SUB`
-          : `\n\nSUB ${subName}()\n  PRINT GETTEXT("${ctrl.id}")\nEND SUB`;
+          ? `\n\nSUB ${subName}()\n  \nEND SUB`
+          : `\n\nSUB ${subName}()\n  \nEND SUB`;
       suppressEditorSync = true;
       editor.value = editor.value.replace(/\s*$/, '') + stub;
       suppressEditorSync = false;
       onSyncEditor?.();
+      lines = editor.value.split('\n');
+      subLineIdx = lines.findIndex((l) => subRe.test(l));
     }
-    const match = editor.value.match(subRe);
-    if (match && typeof match.index === 'number') {
-      const lineIdx = editor.value.slice(0, match.index).split('\n').length - 1;
-      onFocusLine?.(lineIdx);
+
+    if (subLineIdx >= 0) {
+      const bodyLineIdx = subLineIdx + 1;
+      if (bodyLineIdx >= lines.length || /^\s*END\s+SUB\b/i.test(lines[bodyLineIdx] || '')) {
+        lines.splice(bodyLineIdx, 0, '  ');
+        suppressEditorSync = true;
+        editor.value = lines.join('\n');
+        suppressEditorSync = false;
+        onSyncEditor?.();
+      }
+      onFocusLine?.(bodyLineIdx, { caretEnd: true });
     }
   }
 
