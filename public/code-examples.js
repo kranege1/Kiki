@@ -944,13 +944,15 @@ SUB ResetSpiel()
   tuerOffen = 0
   gewonnen = 0
   txtCode.Text = ""
+  MUSICVOL 80
+  PLAYMIDI "ruhige_klaviermusik.mid", TRUE
   CALL Sag("Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!")
   CALL MaleSzene()
 END SUB
 
 SUB Form_Load()
-  MUSICVOL 45
-  PLAY "T104 O4 L8 Ibell E4 G# B A G# F# E2 E4 G# B >C# <B A G#2", TRUE
+  MUSICVOL 80
+  PLAYMIDI "ruhige_klaviermusik.mid", TRUE
   CALL MaleSzene()
 END SUB
 
