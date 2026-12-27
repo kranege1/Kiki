@@ -152,22 +152,37 @@ NEXT I
 LEGEND "Sortiert mit SWAP & SELECT CASE"`,
 
   // 3. Mathe & Funktionen
-  parabel: `REM Parabel im Koordinatensystem
+  parabel: `REM Parabel im Koordinatensystem (zoombar mit Form_Zoom!)
 CLS
 HT
 DRAWAXIS -4, 4, -2, 8
-COLOR "blau"
-PENWIDTH 2
-PU
-FOR x = -3 TO 3 STEP 0.2
-  y = x * x - 1
-  SETXY x, y
-  PD
-NEXT x
-COLOR "rot"
-DASHED
-ARROW 0, 0, 2, 3
-LEGEND "f(x) = x^2 - 1"`,
+
+SUB Zeichne()
+  CLS
+  DRAWAXIS vbXMin, vbXMax, vbYMin, vbYMax, vbAxisCenter
+  SOLID
+  COLOR "blau"
+  PENWIDTH 2
+  PU
+  FOR x = vbXMin TO vbXMax STEP vbStep
+    y = x * x - 1
+    SETXY x, y
+    PD
+  NEXT x
+  COLOR "rot"
+  DASHED
+  ARROW 0, 0, 2, 3
+  SOLID
+  LEGEND "f(x) = x^2 - 1"
+END SUB
+
+SUB Form_Load()
+  CALL Zeichne()
+END SUB
+
+SUB Form_Zoom()
+  CALL Zeichne()
+END SUB`,
   dreieck: `REM Dreieck mit echten 1:1 Winkeln
 CLS
 HT
@@ -191,20 +206,33 @@ TEXT "gamma = 71.6°", 0.7, 1.3
 TEXT "c = 9", 0.2, -3.6
 TEXT "h = 6", 2.3, 0.1
 LEGEND "A(-4,-3), B(5,-3), C(2,3) · 1:1 maßstabsgetreu"`,
-  welle: `REM Gedämpfte Schwingung (Rahmen-Achsen + Live f(x))
+  welle: `REM Gedämpfte Schwingung (Rahmen-Achsen + zoombar mit Form_Zoom!)
 CLS
 HT
 RAD
 DRAWAXIS -8, 8, -3.5, 3.5, vbAxisFrame
-COLOR "blau"
-PENWIDTH 2.2
-PU
-FOR x = -8 TO 8 STEP 0.08
-  y = 3 * EXP(-0.2 * x * x) * COS(x)
-  SETXY x, y
-  PD
-NEXT x
-LEGEND "f(x) = 3 * e^(-0.2 * x^2) * COS(x)"`,
+
+SUB Zeichne()
+  CLS
+  DRAWAXIS vbXMin, vbXMax, vbYMin, vbYMax, vbAxisFrame
+  COLOR "blau"
+  PENWIDTH 2.2
+  PU
+  FOR x = vbXMin TO vbXMax STEP vbStep
+    y = 3 * EXP(-0.2 * x * x) * COS(x)
+    SETXY x, y
+    PD
+  NEXT x
+  LEGEND "f(x) = 3 * e^(-0.2 * x^2) * COS(x)"
+END SUB
+
+SUB Form_Load()
+  CALL Zeichne()
+END SUB
+
+SUB Form_Zoom()
+  CALL Zeichne()
+END SUB`,
   lissajous: `REM Lissajous-Figur (parametrisch in RAD)
 CLS
 HT
