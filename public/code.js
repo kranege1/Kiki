@@ -18,7 +18,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v64';
+const APP_VERSION = 'v65';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -1764,6 +1764,11 @@ function hideSuggestions() {
   suggestEl.innerHTML = '';
 }
 
+function hideParamHint() {
+  paramEl.hidden = true;
+  paramEl.innerHTML = '';
+}
+
 function applyEnumValue(value) {
   const caret = editor.selectionStart;
   const userSymbols = getUserSymbols();
@@ -1936,11 +1941,16 @@ function scheduleAutoSave() {
   }, 400);
 }
 
-function refreshEditor() {
+function refreshEditor(opts = {}) {
   updateGutter();
   updateHighlight();
-  updateSuggestions();
-  updateParamHint();
+  if (opts.fromInput) {
+    updateSuggestions();
+    updateParamHint();
+  } else {
+    hideSuggestions();
+    hideParamHint();
+  }
   scheduleValidation();
   scheduleAutoSave();
   if (canvasUI?.isDesignerActive?.()) canvasUI.syncFromEditor();
@@ -2338,7 +2348,7 @@ aiCtl = setupAI({
 
 editor.addEventListener('input', () => {
   debuggerCtl?.stopDebug(true);
-  refreshEditor();
+  refreshEditor({ fromInput: true });
 });
 editor.addEventListener('blur', () => {
   formatEditorAll();
@@ -2346,7 +2356,7 @@ editor.addEventListener('blur', () => {
   setTimeout(() => {
     if (document.activeElement !== editor) {
       hideSuggestions();
-      paramEl.hidden = true;
+      hideParamHint();
     }
   }, 120);
 });
@@ -2356,21 +2366,20 @@ gutter.addEventListener('wheel', (event) => {
   event.preventDefault();
 }, { passive: false });
 editor.addEventListener('click', () => {
-  // Moving the caret with the mouse must not open the suggestion list.
+  // Classic VB6 behavior: clicking with the mouse never pops up IntelliSense or parameter hints.
   hideSuggestions();
-  updateParamHint();
+  hideParamHint();
 });
 editor.addEventListener('keyup', (e) => {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
 
-  // Arrow keys only navigate an already open list; they never open it.
+  // Arrow keys only navigate an already open list; they never open popups.
   if (!suggestEl.hidden && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-    updateParamHint();
     return;
   }
 
   hideSuggestions();
-  updateParamHint();
+  hideParamHint();
 });
 
 editor.addEventListener('keydown', (e) => {
@@ -2379,10 +2388,20 @@ editor.addEventListener('keydown', (e) => {
     runProgram();
     return;
   }
-  if (e.ctrlKey && e.code === 'Space') {
+  if ((e.ctrlKey || e.shiftKey) && e.code === 'Space') {
+    const ctxNow = contextAt(editor.selectionStart ?? 0);
+    // Shift+Space inside strings types a normal space; otherwise opens VB6 IntelliSense.
+    if (e.ctrlKey || (!ctxNow.inString && !ctxNow.inComment)) {
+      e.preventDefault();
+      updateParamHint();
+      updateSuggestions(true);
+      return;
+    }
+  }
+  if (e.key === 'Escape' && (!suggestEl.hidden || !paramEl.hidden)) {
     e.preventDefault();
-    updateParamHint();
-    updateSuggestions(true);
+    hideSuggestions();
+    hideParamHint();
     return;
   }
   if (!suggestEl.hidden && suggestions.length) {

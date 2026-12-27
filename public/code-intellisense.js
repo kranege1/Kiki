@@ -4,6 +4,7 @@
  */
 
 export const AXIS_STYLE_VALUES = ['vbAxisCenter', 'vbAxisFrame', 'vbNone'];
+export const TYPE_VALUES = ['INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN', 'COLOR'];
 
 export const CONTROL_PROPS = [
   { name: 'Text', doc: 'Beschriftung (Button/Label/Checkbox) oder Inhalt (Textfeld)' },
@@ -88,6 +89,13 @@ export const VALUE_DOCS = {
   vbCrLf: 'Zeilenumbruch',
   vbNewLine: 'Zeilenumbruch',
   vbTab: 'Tabulator-Abstand',
+  INTEGER: 'Ganze Zahl (z. B. 42)',
+  LONG: 'Große ganze Zahl',
+  SINGLE: 'Kommazahl',
+  DOUBLE: 'Genaue Kommazahl',
+  STRING: 'Text (z. B. "Hallo")',
+  BOOLEAN: 'Wahr (TRUE / 1) oder Falsch (FALSE / 0)',
+  COLOR: 'Farbe (z. B. "rot", vbBlue, RGB(r, g, b))',
   TRUE: 'Wahr (1)',
   FALSE: 'Falsch (0)',
   PI: 'Kreiszahl π ≈ 3,14159',
@@ -886,11 +894,17 @@ export function extractUserSymbols(source, reserved = null) {
     if (procMatch) {
       const kind = procMatch[1].toUpperCase() === 'FUNCTION' ? 'fn' : 'sub';
       const name = procMatch[2];
-      const params = (procMatch[3] || '')
-        .split(',')
-        .map((s) => s.replace(/^\s*(?:BYVAL|BYREF)\s+/i, '').replace(/\s+AS\s+.+$/i, '').trim())
-        .filter(Boolean);
-      subs.set(name.toUpperCase(), { name, kind, params });
+      const rawParams = (procMatch[3] || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const params = [];
+      const paramTypes = [];
+      for (const rp of rawParams) {
+        const cleaned = rp.replace(/^\s*(?:BYVAL|BYREF)\s+/i, '').trim();
+        const tm = cleaned.match(/^([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*)(?:\s+AS\s+([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*))?/i);
+        if (!tm) continue;
+        params.push(tm[1]);
+        paramTypes.push(tm[2] ? tm[2].toUpperCase() : '');
+      }
+      subs.set(name.toUpperCase(), { name, kind, params, paramTypes });
       for (const param of params) {
         if (/^[A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*$/.test(param) && !isReserved(param)) {
           vars.set(param, { name: param, kind: 'var' });
@@ -1017,6 +1031,27 @@ export function getActiveCallContext(text, caret, userSymbols = { subs: new Map(
   const lineState = isInCommentOrString(text, caret);
   if (lineState.inComment) return null;
 
+  // 0) Type completion right after AS (e.g. SUB Kreis(farbe AS |  or  DIM c AS |)
+  if (!lineState.inString) {
+    const asMatch = text.slice(lineStart, caret).match(/\bAS[ \t]+([A-Za-zÄÖÜäöüß_]*)$/i);
+    if (asMatch) {
+      return {
+        name: 'AS',
+        kind: 'kw',
+        doc: 'Datentyp wählen',
+        note: 'COLOR ist ein Kiki-Alias für Farb-Strings (z. B. RGB(r, g, b), vbRed, "rot")',
+        params: [p('typ', 'Datentyp für Variable oder Parameter', TYPE_VALUES)],
+        argIndex: 0,
+        rawArgIndex: 0,
+        totalArgs: 1,
+        argStart: caret - asMatch[1].length,
+        argText: asMatch[1],
+        inParens: false,
+        inString: false,
+      };
+    }
+  }
+
   // Find current statement bounds (split on top-level ':')
   let stmtStart = lineStart;
   let stmtEnd = lineEnd;
@@ -1079,7 +1114,11 @@ export function getActiveCallContext(text, caret, userSymbols = { subs: new Map(
           const effectiveTotal = Math.max(stats.totalArgs, stats.argIndex + 1);
           const params = builtinSpec
             ? resolveSpecParams(builtinSpec, effectiveTotal, true)
-            : userSub.params.map((name) => p(name, 'Eigener Parameter'));
+            : userSub.params.map((name, idx) => {
+                const t = userSub.paramTypes?.[idx] || '';
+                if (t === 'COLOR') return p(`${name}: COLOR`, 'Farbe übergeben', COLOR_VALUES);
+                return p(t ? `${name}: ${t}` : name, t ? `Eigener Parameter (${t})` : 'Eigener Parameter');
+              });
           if (params.length > 0) {
             return {
               name: userSub && !builtinSpec ? userSub.name : upper,

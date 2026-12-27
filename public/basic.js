@@ -111,7 +111,7 @@ function formatNumber(n) {
 }
 
 
-const TYPES = new Set(['INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN']);
+const TYPES = new Set(['INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN', 'COLOR']);
 
 /** Hard safety cap: an array may have indices 0..MAX_ARRAY_UPPER (inclusive). */
 const MAX_ARRAY_UPPER = 100000;
@@ -143,6 +143,7 @@ function coerce(value, type, line) {
     case 'DOUBLE':
       return asNum(value, line);
     case 'STRING':
+    case 'COLOR':
       return String(value);
     case 'BOOLEAN':
       return truth(value) ? 1 : 0;
@@ -1398,7 +1399,7 @@ export function runBasic(source, options = {}) {
           type = String(typeToken?.v || '').toUpperCase();
           if (!TYPES.has(type)) {
             throw new BasicError(
-              `Den Typ „${type || '?'}" kenne ich nicht. Nimm INTEGER, LONG, SINGLE, DOUBLE, STRING oder BOOLEAN.`,
+              `Den Typ „${type || '?'}" kenne ich nicht. Nimm INTEGER, LONG, SINGLE, DOUBLE, STRING, BOOLEAN oder COLOR.`,
               line
             );
           }
