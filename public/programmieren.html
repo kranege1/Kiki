@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=48" />
+<link rel="stylesheet" href="/styles.css?v=49" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -76,14 +76,6 @@
       <div class="canvas-stage" id="canvasStage">
         <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
         <div class="canvas-ui-layer" id="canvasUiLayer"></div>
-        <div class="canvas-ui-palette" id="canvasUiPalette" hidden>
-          <span class="ui-pal-title">Verankerung:</span>
-          <button type="button" class="ui-pal-mode" data-ui-anchor="canvas" aria-pressed="true" title="Feste Pixel-Position auf dem Canvas (von oben links)">📌 Canvas (px)</button>
-          <button type="button" class="ui-pal-mode" data-ui-anchor="axis" aria-pressed="false" title="In DRAWAXIS-Koordinaten (wandert beim Verschieben/Zoomen mit)">📐 Achsen (x,y)</button>
-          <span class="ui-pal-sep" aria-hidden="true"></span>
-          <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="button">＋ Button</button>
-          <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="textbox">＋ Textfeld</button>
-        </div>
         <div class="canvas-legend" id="canvasLegend" hidden></div>
         <div class="canvas-controls">
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomOut" title="Verkleinern (−)" aria-label="Verkleinern">−</button>
@@ -94,7 +86,6 @@
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomYOut" title="Y-Achse stauchen (Ctrl+Scroll)" aria-label="Y-Achse verkleinern">Y−</button>
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomYIn" title="Y-Achse strecken (Ctrl+Scroll)" aria-label="Y-Achse vergrößern">Y+</button>
           <button type="button" class="canvas-ctrl-btn" id="canvasAspectBtn" title="1:1 Seitenverhältnis umschalten (Winkel exakt vs. Rahmen füllen)" aria-label="1:1 Seitenverhältnis umschalten" aria-pressed="true">1:1</button>
-          <button type="button" class="canvas-ctrl-btn canvas-ui-toggle" id="canvasUiToggle" title="UI-Designer: Buttons &amp; Textfelder per Drag &amp; Drop auf die Zeichenfläche ziehen" aria-label="UI-Designer umschalten" aria-pressed="false">🎛 UI</button>
           <select class="canvas-ctrl-btn canvas-stroke-select" id="canvasStrokeScale" title="Strichdicke (auch beim Zoomen)" aria-label="Strichdicke">
             <option value="0.3">0,3×</option>
             <option value="0.5">0,5×</option>
@@ -132,12 +123,57 @@
       <div class="split-h" id="splitH" role="separator" aria-orientation="horizontal" title="Ziehen, um Höhe zu ändern"></div>
 
       <div class="console-stage" id="consoleStage">
+        <div class="side-tabbar">
+          <div class="side-tabs" role="tablist" aria-label="Ansicht umschalten">
+            <button type="button" class="side-tab" id="tabOutput" role="tab" aria-selected="true">›_ Ausgabe</button>
+            <button type="button" class="side-tab" id="tabDesigner" role="tab" aria-selected="false">🛠 Designer</button>
+          </div>
+          <span class="side-mode-badge" id="sideModeBadge">Design</span>
+          <button type="button" class="pane-fs-btn pane-fs-inline" id="consoleFsBtn" title="Größe wechseln: Rechte Seite → Vollbild → Original" aria-label="Ausgabe Größe umschalten" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>
+            </svg>
+          </button>
+        </div>
         <pre id="out" class="console" aria-live="polite"></pre>
-        <button type="button" class="pane-fs-btn pane-fs-dark" id="consoleFsBtn" title="Größe wechseln: Rechte Seite → Vollbild → Original" aria-label="Ausgabe Größe umschalten" aria-pressed="false">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>
-          </svg>
-        </button>
+        <div class="designer-panel" id="designerPanel" hidden>
+          <div class="designer-toolbox" id="canvasUiPalette">
+            <div class="designer-section-title">Toolbox (ziehen oder tippen)</div>
+            <div class="designer-tool-grid">
+              <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="button">▭ Button</button>
+              <button type="button" class="ui-pal-btn" draggable="true" data-ui-add="textbox">⌨ Textfeld</button>
+            </div>
+            <div class="designer-section-title" style="margin-top:10px">Verankerung</div>
+            <div class="designer-anchor-row">
+              <button type="button" class="ui-pal-mode" data-ui-anchor="canvas" aria-pressed="true" title="Feste Pixel-Position von oben links">📌 Canvas (px)</button>
+              <button type="button" class="ui-pal-mode" data-ui-anchor="axis" aria-pressed="false" title="In DRAWAXIS-Koordinaten (wandert mit)">📐 Achsen (x,y)</button>
+            </div>
+          </div>
+          <div class="designer-props" id="designerProps">
+            <div class="designer-section-title">Eigenschaften</div>
+            <div id="designerPropsEmpty" class="designer-empty">
+              Klicke ein Element auf der Form an oder ziehe ein neues aus der Toolbox.
+            </div>
+            <div id="designerPropsForm" class="designer-form" hidden>
+              <label><span>Name</span><input type="text" id="propName" autocomplete="off" /></label>
+              <label><span id="propTextLabel">Text</span><input type="text" id="propText" autocomplete="off" /></label>
+              <label><span>X</span><input type="number" step="any" id="propX" /></label>
+              <label><span>Y</span><input type="number" step="any" id="propY" /></label>
+              <label><span>Breite</span><input type="number" step="any" id="propW" placeholder="auto" /></label>
+              <label><span>Höhe</span><input type="number" step="any" id="propH" placeholder="auto" /></label>
+              <label class="designer-span2"><span>Anker</span>
+                <select id="propAnchor">
+                  <option value="canvas">vbCanvas – feste Pixel (von oben links)</option>
+                  <option value="axis">vbAxis – DRAWAXIS-Koordinaten (wandert mit)</option>
+                </select>
+              </label>
+              <div class="designer-actions designer-span2">
+                <button type="button" class="btn small" id="propOpenEvent">⚡ Event öffnen</button>
+                <button type="button" class="btn small ghost is-del-btn" id="propDelete">🗑 Löschen</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -345,6 +381,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=48"></script>
+<script type="module" src="/code.js?v=49"></script>
 </body>
 </html>

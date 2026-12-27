@@ -1,6 +1,6 @@
 /**
  * Canvas UI controls (BUTTON, TEXTBOX), Keyboard input (LASTKEY, KEYDOWN, WAITKEY),
- * and Drag & Drop UI-Designer for /programmieren.
+ * VB6-style bottom-right Designer panel (Toolbox + Properties), and live Design↔Run separation.
  */
 
 function normKeyName(k) {
@@ -24,20 +24,132 @@ function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function sanitizeId(raw) {
+  return String(raw || '')
+    .replace(/"/g, '')
+    .replace(/[^\wÄÖÜäöüß-]/g, '')
+    .trim() || 'ctrl1';
+}
+
 function formatBasicControlLine(ctrl) {
-  const id = String(ctrl.id).replace(/"/g, '');
+  const id = sanitizeId(ctrl.id);
   const x = ctrl.anchor === 'axis' ? roundNice(ctrl.x) : Math.round(ctrl.x);
   const y = ctrl.anchor === 'axis' ? roundNice(ctrl.y) : Math.round(ctrl.y);
   const anchorConst = ctrl.anchor === 'axis' ? 'vbAxis' : 'vbCanvas';
+  const w = Number(ctrl.w) > 0 ? roundNice(Number(ctrl.w)) : 0;
+  const h = Number(ctrl.h) > 0 ? roundNice(Number(ctrl.h)) : 0;
   if (ctrl.kind === 'button') {
     const label = String(ctrl.label || 'Button').replace(/"/g, '');
+    if (w || h) return `BUTTON "${id}", "${label}", ${x}, ${y}, ${w}, ${h}, ${anchorConst}`;
     return `BUTTON "${id}", "${label}", ${x}, ${y}, ${anchorConst}`;
   }
   const init = ctrl.value ? String(ctrl.value).replace(/"/g, '') : '';
-  if (init) {
-    return `TEXTBOX "${id}", ${x}, ${y}, ${roundNice(ctrl.w)}, ${roundNice(ctrl.h)}, "${init}", ${anchorConst}`;
-  }
+  if (init) return `TEXTBOX "${id}", ${x}, ${y}, ${w}, ${h}, "${init}", ${anchorConst}`;
+  if (w || h) return `TEXTBOX "${id}", ${x}, ${y}, ${w}, ${h}, ${anchorConst}`;
   return `TEXTBOX "${id}", ${x}, ${y}, ${anchorConst}`;
+}
+
+/** Splits comma-separated BASIC arguments outside quotes. */
+function splitSimpleArgs(str) {
+  const out = [];
+  let cur = '';
+  let inStr = false;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (c === '"') {
+      if (inStr && str[i + 1] === '"') { cur += '"'; i++; continue; }
+      inStr = !inStr;
+      cur += c;
+    } else if (c === ',' && !inStr) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+function unquote(tok) {
+  const m = String(tok || '').match(/^"([\s\S]*)"$/);
+  return m ? m[1] : null;
+}
+
+function parseNumLiteral(tok) {
+  if (tok === undefined) return NaN;
+  const n = Number(tok);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function parseAnchorLiteral(tok) {
+  const up = String(tok || '').trim().toUpperCase();
+  if (up === 'VBAXIS') return 'axis';
+  if (up === 'VBCANVAS') return 'canvas';
+  return null;
+}
+
+/**
+ * Parses literal BUTTON / TEXTBOX declarations from BASIC source for live Design-mode preview.
+ */
+export function parseControlsFromCode(source) {
+  const found = [];
+  const lines = String(source || '').split('\n');
+  for (const raw of lines) {
+    // Strip comment outside quotes
+    let line = '';
+    let inStr = false;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === '"') {
+        if (inStr && raw[i + 1] === '"') { line += '""'; i++; continue; }
+        inStr = !inStr;
+      } else if (!inStr && c === "'") break;
+      line += c;
+    }
+    const m = line.match(/^\s*(?:\d+\s+)?(BUTTON|TEXTBOX)\s+(.+)$/i);
+    if (!m) continue;
+    const kw = m[1].toUpperCase();
+    const args = splitSimpleArgs(m[2]);
+
+    if (kw === 'BUTTON' && args.length >= 4) {
+      const id = unquote(args[0]);
+      const label = unquote(args[1]);
+      const x = parseNumLiteral(args[2]);
+      const y = parseNumLiteral(args[3]);
+      if (id === null || label === null || Number.isNaN(x) || Number.isNaN(y)) continue;
+      let w = 0, h = 0, anchor = 'canvas';
+      if (args.length === 5 && parseAnchorLiteral(args[4])) {
+        anchor = parseAnchorLiteral(args[4]);
+      } else {
+        if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) w = parseNumLiteral(args[4]);
+        if (args[5] !== undefined && !Number.isNaN(parseNumLiteral(args[5]))) h = parseNumLiteral(args[5]);
+        if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
+      }
+      found.push({ kind: 'button', id, label, x, y, w, h, anchor });
+    } else if (kw === 'TEXTBOX' && args.length >= 3) {
+      const id = unquote(args[0]);
+      const x = parseNumLiteral(args[1]);
+      const y = parseNumLiteral(args[2]);
+      if (id === null || Number.isNaN(x) || Number.isNaN(y)) continue;
+      let w = 0, h = 0, value = '', anchor = 'canvas';
+      if (args.length === 4 && parseAnchorLiteral(args[3])) {
+        anchor = parseAnchorLiteral(args[3]);
+      } else {
+        if (args[3] !== undefined && !Number.isNaN(parseNumLiteral(args[3]))) w = parseNumLiteral(args[3]);
+        if (args[4] !== undefined && !Number.isNaN(parseNumLiteral(args[4]))) h = parseNumLiteral(args[4]);
+        if (args[5] !== undefined) {
+          const maybeA = parseAnchorLiteral(args[5]);
+          const maybeS = unquote(args[5]);
+          if (maybeA && args[6] === undefined) anchor = maybeA;
+          else if (maybeS !== null) value = maybeS;
+        }
+        if (args[6] !== undefined && parseAnchorLiteral(args[6])) anchor = parseAnchorLiteral(args[6]);
+      }
+      found.push({ kind: 'textbox', id, value, x, y, w, h, anchor });
+    }
+  }
+  return found;
 }
 
 export function createCanvasUI({
@@ -45,7 +157,12 @@ export function createCanvasUI({
   canvasStage,
   uiLayer,
   uiPalette,
-  uiToggleBtn,
+  outEl,
+  designerPanel,
+  tabOutput,
+  tabDesigner,
+  sideModeBadge,
+  propsEls,
   editor,
   toCanvasX,
   toCanvasY,
@@ -54,39 +171,21 @@ export function createCanvasUI({
   clientToWorld,
   getViewWorld,
   onSyncEditor,
+  onFocusLine,
 }) {
-  const controls = new Map(); // id (case-insensitive key) -> ctrl record
-  const clickedQueue = new Set(); // lowercase id -> clicked since last CLICKED() check
+  const controls = new Map(); // lowercase id -> ctrl record
+  const clickedQueue = new Set();
   const pressedKeys = new Set();
   let lastKey = '';
   let waitKeyResolvers = [];
+  let activeTab = 'output'; // 'output' | 'designer'
   let designerActive = false;
   let runtimeLocked = false;
-  let defaultAnchor = 'canvas'; // 'canvas' (px from top-left) | 'axis' (DRAWAXIS world coords)
+  let defaultAnchor = 'canvas';
+  let selectedKey = null;
   let dragState = null;
   let eventHandler = null;
-
-  function setRuntimeLocked(locked) {
-    runtimeLocked = Boolean(locked);
-    if (runtimeLocked && designerActive) {
-      designerActive = false;
-      if (uiPalette) uiPalette.hidden = true;
-      if (uiLayer) uiLayer.classList.remove('is-designer');
-    }
-    if (uiToggleBtn) {
-      uiToggleBtn.disabled = runtimeLocked;
-      uiToggleBtn.setAttribute('aria-pressed', designerActive ? 'true' : 'false');
-      uiToggleBtn.title = runtimeLocked
-        ? 'Laufzeitmodus aktiv (wie in VB6) – erst ⏹ Stop drücken, um UI zu bearbeiten'
-        : 'UI-Designer: Buttons & Textfelder per Drag & Drop auf die Zeichenfläche ziehen';
-    }
-    if (uiLayer) uiLayer.classList.toggle('is-runtime', runtimeLocked);
-    syncPositions();
-  }
-
-  function setEventHandler(fn) {
-    eventHandler = typeof fn === 'function' ? fn : null;
-  }
+  let suppressEditorSync = false;
 
   function keyOf(id) {
     return String(id || '').trim().toLowerCase();
@@ -95,11 +194,56 @@ export function createCanvasUI({
   function isEditorOrFormFocus(target) {
     if (!target || typeof target.closest !== 'function') return false;
     if (target === editor) return true;
-    if (target.closest('#aiPrompt, #saveName, .admin-shell')) return true;
+    if (target.closest('#aiPrompt, #saveName, #designerPanel, .admin-shell')) return true;
     const tag = String(target.tagName || '').toLowerCase();
     if (tag === 'textarea' || tag === 'select') return true;
     if (tag === 'input' && !target.closest('#canvasUiLayer')) return true;
     return false;
+  }
+
+  function setEventHandler(fn) {
+    eventHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  /* ----------------------- mode tabs (VB6) --------------------------- */
+
+  function setTab(tab) {
+    const next = tab === 'designer' && !runtimeLocked ? 'designer' : 'output';
+    activeTab = next;
+    designerActive = next === 'designer' && !runtimeLocked;
+    if (tabOutput) tabOutput.setAttribute('aria-selected', next === 'output' ? 'true' : 'false');
+    if (tabDesigner) tabDesigner.setAttribute('aria-selected', next === 'designer' ? 'true' : 'false');
+    if (outEl) outEl.hidden = next !== 'output';
+    if (designerPanel) designerPanel.hidden = next !== 'designer';
+    if (uiLayer) {
+      uiLayer.classList.toggle('is-designer', designerActive);
+      uiLayer.classList.toggle('is-runtime', runtimeLocked);
+    }
+    if (designerActive) syncFromEditor();
+    syncPositions();
+    renderProps();
+  }
+
+  function setRuntimeLocked(locked) {
+    runtimeLocked = Boolean(locked);
+    if (tabDesigner) {
+      tabDesigner.disabled = runtimeLocked;
+      tabDesigner.title = runtimeLocked
+        ? 'Laufzeitmodus aktiv (wie in VB6) – erst ⏹ Stop drücken, um die Form zu bearbeiten'
+        : 'Form-Designer öffnen (Toolbox & Eigenschaften)';
+    }
+    if (sideModeBadge) {
+      sideModeBadge.textContent = runtimeLocked ? 'Run' : 'Design';
+      sideModeBadge.classList.toggle('is-run', runtimeLocked);
+    }
+    if (runtimeLocked) {
+      selectedKey = null;
+      setTab('output');
+    } else if (uiLayer) {
+      uiLayer.classList.remove('is-runtime');
+      syncPositions();
+      renderProps();
+    }
   }
 
   /* --------------------------- keyboard API -------------------------- */
@@ -156,21 +300,37 @@ export function createCanvasUI({
     window.addEventListener('blur', handleWindowBlur);
   }
 
-  function getLastKey() {
-    return lastKey;
-  }
-
-  function isKeyDown(name) {
-    return pressedKeys.has(normKeyName(name));
-  }
-
-  function waitKey() {
-    return new Promise((resolve) => {
-      waitKeyResolvers.push(resolve);
-    });
-  }
-
   /* ----------------------- control DOM rendering --------------------- */
+
+  function selectControl(id) {
+    selectedKey = id ? keyOf(id) : null;
+    for (const [k, ctrl] of controls) {
+      ctrl.el?.classList.toggle('is-selected', k === selectedKey && designerActive);
+    }
+    renderProps();
+  }
+
+  function jumpToEvent(ctrl) {
+    if (!ctrl || !editor) return;
+    const suffix = ctrl.kind === 'button' ? '_Click' : '_Change';
+    const subName = `${ctrl.id}${suffix}`;
+    const subRe = new RegExp(`^\\s*SUB\\s+${escapeRegExp(subName)}\\b`, 'im');
+    if (!subRe.test(editor.value)) {
+      const stub =
+        ctrl.kind === 'button'
+          ? `\n\nSUB ${subName}()\n  PRINT "Button ${ctrl.id} geklickt!"\n  BEEP\nEND SUB`
+          : `\n\nSUB ${subName}()\n  PRINT GETTEXT("${ctrl.id}")\nEND SUB`;
+      suppressEditorSync = true;
+      editor.value = editor.value.replace(/\s*$/, '') + stub;
+      suppressEditorSync = false;
+      onSyncEditor?.();
+    }
+    const match = editor.value.match(subRe);
+    if (match && typeof match.index === 'number') {
+      const lineIdx = editor.value.slice(0, match.index).split('\n').length - 1;
+      onFocusLine?.(lineIdx);
+    }
+  }
 
   function createControlElement(ctrl) {
     if (!uiLayer || typeof document === 'undefined') return null;
@@ -204,58 +364,31 @@ export function createCanvasUI({
       });
     }
 
-    const tools = document.createElement('div');
-    tools.className = 'canvas-ui-tools';
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'canvas-ui-tool';
-    editBtn.title = 'Text / Beschriftung ändern';
-    editBtn.textContent = '✎';
-    editBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    editBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const promptText = ctrl.kind === 'button' ? 'Beschriftung des Buttons:' : 'Starttext des Textfelds:';
-      const current = ctrl.kind === 'button' ? ctrl.label : ctrl.value;
-      const next = window.prompt?.(promptText, current);
-      if (next === null || next === undefined) return;
-      if (ctrl.kind === 'button') {
-        ctrl.label = next || 'Button';
-        main.textContent = ctrl.label;
-      } else {
-        ctrl.value = next;
-        main.value = next;
-      }
-      upsertControlInEditor(ctrl);
-    });
+    const badge = document.createElement('span');
+    badge.className = 'canvas-ui-namebadge';
+    badge.textContent = ctrl.id;
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'canvas-ui-tool is-del';
-    delBtn.title = 'Element entfernen';
-    delBtn.textContent = '✕';
-    delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    delBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      removeControlFromEditor(ctrl);
-      controls.delete(keyOf(ctrl.id));
-      wrap.remove();
-    });
+    wrap.append(main, badge);
 
-    tools.append(editBtn, delBtn);
-    wrap.append(main, tools);
-
-    // Dragging inside designer mode (strictly stays in control's own anchor space!)
-    wrap.addEventListener('pointerdown', (e) => {
+    wrap.addEventListener('dblclick', (e) => {
       if (!designerActive) return;
-      if (e.target.closest?.('.canvas-ui-tool')) return;
       e.preventDefault();
       e.stopPropagation();
+      jumpToEvent(ctrl);
+    });
+
+    wrap.addEventListener('pointerdown', (e) => {
+      if (!designerActive) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selectControl(ctrl.id);
       dragState = {
         ctrl,
         startClientX: e.clientX,
         startClientY: e.clientY,
         startX: ctrl.x,
         startY: ctrl.y,
+        moved: false,
         pointerId: e.pointerId,
       };
       wrap.classList.add('is-dragging');
@@ -270,22 +403,28 @@ export function createCanvasUI({
       const H = canvas.height / dpr || cRect.height;
       const dxPx = ((e.clientX - dragState.startClientX) / cRect.width) * W;
       const dyPx = ((e.clientY - dragState.startClientY) / cRect.height) * H;
+      if (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2) dragState.moved = true;
       if (ctrl.anchor === 'axis') {
         const vw = getViewWorld();
         ctrl.x = roundNice(dragState.startX + (dxPx / W) * (vw.xmax - vw.xmin));
         ctrl.y = roundNice(dragState.startY - (dyPx / H) * (vw.ymax - vw.ymin));
       } else {
-        ctrl.x = Math.round(Math.max(0, Math.min(W - 60, dragState.startX + dxPx)));
-        ctrl.y = Math.round(Math.max(0, Math.min(H - 30, dragState.startY + dyPx)));
+        // Subtle 10px snap in Design mode for neat VB6 alignment
+        const nx = Math.round((dragState.startX + dxPx) / 2) * 2;
+        const ny = Math.round((dragState.startY + dyPx) / 2) * 2;
+        ctrl.x = Math.max(0, Math.min(Math.round(W - 60), nx));
+        ctrl.y = Math.max(0, Math.min(Math.round(H - 30), ny));
       }
       positionOne(ctrl);
+      if (selectedKey === keyOf(ctrl.id)) renderProps(true);
     });
     const finishDrag = (e) => {
       if (!dragState || dragState.ctrl !== ctrl) return;
+      const moved = dragState.moved;
       wrap.classList.remove('is-dragging');
       try { wrap.releasePointerCapture?.(e.pointerId); } catch {}
       dragState = null;
-      upsertControlInEditor(ctrl);
+      if (moved) upsertControlInEditor(ctrl);
     };
     wrap.addEventListener('pointerup', finishDrag);
     wrap.addEventListener('pointercancel', finishDrag);
@@ -293,6 +432,7 @@ export function createCanvasUI({
     uiLayer.appendChild(wrap);
     ctrl.el = wrap;
     ctrl.mainEl = main;
+    ctrl.badgeEl = badge;
     return wrap;
   }
 
@@ -315,7 +455,6 @@ export function createCanvasUI({
     const minH = ctrl.kind === 'button' ? 36 : 34;
 
     if (ctrl.anchor === 'axis') {
-      // Axis-anchored: glued to DRAWAXIS world (x, y); moves & zooms with the graph!
       const cx = toCanvasX(ctrl.x, vw);
       const cy = toCanvasY(ctrl.y, vw);
       const pxLeft = offsetX + cx * sxPx;
@@ -329,9 +468,8 @@ export function createCanvasUI({
       ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
       ctrl.el.style.minWidth = `${minW}px`;
       ctrl.el.style.height = `${Math.round(pxH)}px`;
-      ctrl.el.title = `Achsen-Position (${roundNice(ctrl.x)}, ${roundNice(ctrl.y)}) – vbAxis`;
+      ctrl.el.title = `Achse (${roundNice(ctrl.x)}, ${roundNice(ctrl.y)}) – vbAxis`;
     } else {
-      // Canvas pixel mode: pinned cleanly from top-left (x, y) in canvas pixels!
       const rawW = ctrl.w ? ctrl.w * sxPx : 0;
       const rawH = ctrl.h ? ctrl.h * syPx : 0;
       const pxW = Math.max(minW, Math.min(340, rawW || minW));
@@ -343,16 +481,131 @@ export function createCanvasUI({
       ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
       ctrl.el.style.minWidth = `${minW}px`;
       ctrl.el.style.height = `${Math.round(pxH)}px`;
-      ctrl.el.title = `Canvas-Pixel (${Math.round(ctrl.x)}, ${Math.round(ctrl.y)}) – vbCanvas`;
+      ctrl.el.title = `Pixel (${Math.round(ctrl.x)}, ${Math.round(ctrl.y)}) – vbCanvas`;
     }
+    ctrl.el.dataset.uiId = ctrl.id;
+    if (ctrl.badgeEl) ctrl.badgeEl.textContent = ctrl.id;
+    ctrl.el.classList.toggle('is-selected', keyOf(ctrl.id) === selectedKey && designerActive);
   }
 
   function syncPositions() {
     if (!uiLayer) return;
     uiLayer.classList.toggle('is-designer', designerActive);
-    for (const ctrl of controls.values()) {
-      positionOne(ctrl);
+    uiLayer.classList.toggle('is-runtime', runtimeLocked);
+    for (const ctrl of controls.values()) positionOne(ctrl);
+  }
+
+  /* ----------------------- properties panel -------------------------- */
+
+  function renderProps(coordsOnly = false) {
+    if (!propsEls?.form || !propsEls?.empty) return;
+    const ctrl = selectedKey ? controls.get(selectedKey) : null;
+    if (!ctrl || !designerActive) {
+      propsEls.empty.hidden = false;
+      propsEls.form.hidden = true;
+      return;
     }
+    propsEls.empty.hidden = true;
+    propsEls.form.hidden = false;
+    if (propsEls.x) propsEls.x.value = ctrl.anchor === 'axis' ? roundNice(ctrl.x) : Math.round(ctrl.x);
+    if (propsEls.y) propsEls.y.value = ctrl.anchor === 'axis' ? roundNice(ctrl.y) : Math.round(ctrl.y);
+    if (coordsOnly) return;
+    if (propsEls.name) propsEls.name.value = ctrl.id;
+    if (propsEls.textLabel) propsEls.textLabel.textContent = ctrl.kind === 'button' ? 'Text' : 'Starttext';
+    if (propsEls.text) propsEls.text.value = ctrl.kind === 'button' ? ctrl.label || '' : ctrl.value || '';
+    if (propsEls.w) propsEls.w.value = ctrl.w ? ctrl.w : '';
+    if (propsEls.h) propsEls.h.value = ctrl.h ? ctrl.h : '';
+    if (propsEls.anchor) propsEls.anchor.value = ctrl.anchor;
+  }
+
+  if (propsEls?.form) {
+    propsEls.name?.addEventListener('change', () => {
+      const ctrl = selectedKey ? controls.get(selectedKey) : null;
+      if (!ctrl) return;
+      const oldId = ctrl.id;
+      const nextId = sanitizeId(propsEls.name.value);
+      if (!nextId || keyOf(nextId) === keyOf(oldId)) {
+        propsEls.name.value = oldId;
+        return;
+      }
+      if (controls.has(keyOf(nextId))) {
+        propsEls.name.value = oldId;
+        return;
+      }
+      controls.delete(keyOf(oldId));
+      ctrl.id = nextId;
+      controls.set(keyOf(nextId), ctrl);
+      selectedKey = keyOf(nextId);
+      renameControlInEditor(oldId, ctrl);
+      positionOne(ctrl);
+      renderProps();
+    });
+    propsEls.text?.addEventListener('input', () => {
+      const ctrl = selectedKey ? controls.get(selectedKey) : null;
+      if (!ctrl) return;
+      if (ctrl.kind === 'button') {
+        ctrl.label = propsEls.text.value;
+        if (ctrl.mainEl) ctrl.mainEl.textContent = ctrl.label || 'Button';
+      } else {
+        ctrl.value = propsEls.text.value;
+        if (ctrl.mainEl) ctrl.mainEl.value = ctrl.value;
+      }
+      positionOne(ctrl);
+      upsertControlInEditor(ctrl);
+    });
+    const bindNum = (el, field) => {
+      el?.addEventListener('change', () => {
+        const ctrl = selectedKey ? controls.get(selectedKey) : null;
+        if (!ctrl) return;
+        const n = el.value === '' ? 0 : Number(el.value);
+        if (!Number.isFinite(n)) return;
+        ctrl[field] = n;
+        positionOne(ctrl);
+        upsertControlInEditor(ctrl);
+      });
+    };
+    bindNum(propsEls.x, 'x');
+    bindNum(propsEls.y, 'y');
+    bindNum(propsEls.w, 'w');
+    bindNum(propsEls.h, 'h');
+    propsEls.anchor?.addEventListener('change', () => {
+      const ctrl = selectedKey ? controls.get(selectedKey) : null;
+      if (!ctrl) return;
+      const nextAnchor = propsEls.anchor.value === 'axis' ? 'axis' : 'canvas';
+      if (nextAnchor === ctrl.anchor) return;
+      // Convert visually so the button stays right where it is when switching anchor!
+      const cRect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = canvas.width / dpr || cRect.width || 640;
+      const H = canvas.height / dpr || cRect.height || 440;
+      const vw = getViewWorld();
+      if (nextAnchor === 'axis') {
+        ctrl.x = roundNice(vw.xmin + (ctrl.x / W) * (vw.xmax - vw.xmin));
+        ctrl.y = roundNice(vw.ymax - (ctrl.y / H) * (vw.ymax - vw.ymin));
+      } else {
+        ctrl.x = Math.round(toCanvasX(ctrl.x, vw));
+        ctrl.y = Math.round(toCanvasY(ctrl.y, vw));
+      }
+      ctrl.w = 0;
+      ctrl.h = 0;
+      ctrl.anchor = nextAnchor;
+      positionOne(ctrl);
+      upsertControlInEditor(ctrl);
+      renderProps();
+    });
+    propsEls.openEvent?.addEventListener('click', () => {
+      const ctrl = selectedKey ? controls.get(selectedKey) : null;
+      if (ctrl) jumpToEvent(ctrl);
+    });
+    propsEls.del?.addEventListener('click', () => {
+      const ctrl = selectedKey ? controls.get(selectedKey) : null;
+      if (!ctrl) return;
+      removeControlFromEditor(ctrl);
+      ctrl.el?.remove();
+      controls.delete(keyOf(ctrl.id));
+      selectedKey = null;
+      renderProps();
+    });
   }
 
   /* ----------------------- runtime BASIC API ------------------------- */
@@ -364,7 +617,7 @@ export function createCanvasUI({
     let ctrl = controls.get(k);
     if (!ctrl || ctrl.kind !== 'button') {
       if (ctrl?.el) ctrl.el.remove();
-      ctrl = { kind: 'button', id: cleanId, label: String(label ?? cleanId), x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null };
+      ctrl = { kind: 'button', id: cleanId, label: String(label ?? cleanId), x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null, badgeEl: null };
       controls.set(k, ctrl);
       createControlElement(ctrl);
     } else {
@@ -375,9 +628,7 @@ export function createCanvasUI({
       ctrl.w = Number(w) || 0;
       ctrl.h = Number(h) || 0;
       ctrl.anchor = cleanAnchor;
-      if (ctrl.mainEl && ctrl.mainEl.textContent !== ctrl.label) {
-        ctrl.mainEl.textContent = ctrl.label;
-      }
+      if (ctrl.mainEl && ctrl.mainEl.textContent !== ctrl.label) ctrl.mainEl.textContent = ctrl.label;
     }
     positionOne(ctrl);
   }
@@ -389,7 +640,7 @@ export function createCanvasUI({
     let ctrl = controls.get(k);
     if (!ctrl || ctrl.kind !== 'textbox') {
       if (ctrl?.el) ctrl.el.remove();
-      ctrl = { kind: 'textbox', id: cleanId, value: initialText !== null ? String(initialText) : '', x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null };
+      ctrl = { kind: 'textbox', id: cleanId, value: initialText !== null ? String(initialText) : '', x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0, anchor: cleanAnchor, el: null, mainEl: null, badgeEl: null };
       controls.set(k, ctrl);
       createControlElement(ctrl);
     } else {
@@ -399,6 +650,10 @@ export function createCanvasUI({
       ctrl.w = Number(w) || 0;
       ctrl.h = Number(h) || 0;
       ctrl.anchor = cleanAnchor;
+      if (initialText !== null && !runtimeLocked && ctrl.mainEl) {
+        ctrl.value = String(initialText);
+        ctrl.mainEl.value = ctrl.value;
+      }
     }
     positionOne(ctrl);
   }
@@ -434,13 +689,33 @@ export function createCanvasUI({
   function clear() {
     clickedQueue.clear();
     cancelWaitKey();
-    for (const ctrl of controls.values()) {
-      ctrl.el?.remove();
-    }
+    for (const ctrl of controls.values()) ctrl.el?.remove();
     controls.clear();
+    selectedKey = null;
+    renderProps();
   }
 
   /* -------------------- editor sync (UI designer) -------------------- */
+
+  function syncFromEditor() {
+    if (runtimeLocked || suppressEditorSync || !editor) return;
+    const parsed = parseControlsFromCode(editor.value);
+    const keepKeys = new Set();
+    for (const spec of parsed) {
+      const k = keyOf(spec.id);
+      keepKeys.add(k);
+      if (spec.kind === 'button') upsertButton(spec.id, spec.label, spec.x, spec.y, spec.w, spec.h, spec.anchor);
+      else upsertTextbox(spec.id, spec.x, spec.y, spec.w, spec.h, spec.value, spec.anchor);
+    }
+    for (const [k, ctrl] of [...controls.entries()]) {
+      if (!keepKeys.has(k)) {
+        ctrl.el?.remove();
+        controls.delete(k);
+        if (selectedKey === k) selectedKey = null;
+      }
+    }
+    renderProps();
+  }
 
   function upsertControlInEditor(ctrl) {
     if (!editor) return;
@@ -458,12 +733,27 @@ export function createCanvasUI({
       }
     }
     if (!updated) {
-      // Insert before first WHILE/DO loop if present, else append
-      const loopIdx = lines.findIndex((l) => /^\s*(?:\d+\s+)?(WHILE|DO)\b/i.test(l));
-      if (loopIdx >= 0) lines.splice(loopIdx, 0, newLine);
+      const insertIdx = lines.findIndex((l) => /^\s*(?:\d+\s+)?(SUB|FUNCTION|WHILE|DO)\b/i.test(l));
+      if (insertIdx >= 0) lines.splice(insertIdx, 0, newLine);
       else lines.push(newLine);
     }
+    suppressEditorSync = true;
     editor.value = lines.join('\n');
+    suppressEditorSync = false;
+    onSyncEditor?.();
+  }
+
+  function renameControlInEditor(oldId, ctrl) {
+    if (!editor) return;
+    const kw = ctrl.kind === 'button' ? 'BUTTON' : 'TEXTBOX';
+    const declRe = new RegExp(`^(\\s*(?:\\d+\\s+)?)${kw}\\s+"${escapeRegExp(oldId)}".*$`, 'im');
+    let text = editor.value.replace(declRe, `$1${formatBasicControlLine(ctrl)}`);
+    // Rename matching event SUBs (e.g. SUB btn1_Click -> SUB btnStart_Click)
+    const subRe = new RegExp(`(^\\s*(?:\\d+\\s+)?SUB\\s+)${escapeRegExp(oldId)}(_(?:Click|Change|Enter)\\b)`, 'gim');
+    text = text.replace(subRe, `$1${ctrl.id}$2`);
+    suppressEditorSync = true;
+    editor.value = text;
+    suppressEditorSync = false;
     onSyncEditor?.();
   }
 
@@ -474,7 +764,9 @@ export function createCanvasUI({
     const re = new RegExp(`^\\s*(?:\\d+\\s+)?${kw}\\s+"${escapeRegExp(ctrl.id)}"`, 'i');
     const next = lines.filter((l) => !re.test(l));
     if (next.length !== lines.length) {
+      suppressEditorSync = true;
       editor.value = next.join('\n');
+      suppressEditorSync = false;
       onSyncEditor?.();
     }
   }
@@ -490,7 +782,9 @@ export function createCanvasUI({
     const subRe = new RegExp(`^\\s*SUB\\s+${escapeRegExp(id)}_Click\\b`, 'im');
     if (subRe.test(editor.value)) return;
     const stub = `\n\nSUB ${id}_Click()\n  PRINT "Button ${id} geklickt!"\n  BEEP\nEND SUB`;
+    suppressEditorSync = true;
     editor.value = editor.value.replace(/\s*$/, '') + stub;
+    suppressEditorSync = false;
     onSyncEditor?.();
   }
 
@@ -500,19 +794,21 @@ export function createCanvasUI({
     const cy = cleanAnchor === 'axis' ? roundNice(y) : Math.round(y);
     if (kind === 'button') {
       const id = uniqueId('btn');
-      const ctrl = { kind: 'button', id, label: 'Klick mich', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null };
+      const ctrl = { kind: 'button', id, label: 'Klick mich', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null, badgeEl: null };
       controls.set(keyOf(id), ctrl);
       createControlElement(ctrl);
-      positionOne(ctrl);
       upsertControlInEditor(ctrl);
       ensureClickSubInEditor(id);
+      selectControl(id);
+      positionOne(ctrl);
     } else {
       const id = uniqueId('txt');
-      const ctrl = { kind: 'textbox', id, value: '', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null };
+      const ctrl = { kind: 'textbox', id, value: '', x: cx, y: cy, w: 0, h: 0, anchor: cleanAnchor, el: null, mainEl: null, badgeEl: null };
       controls.set(keyOf(id), ctrl);
       createControlElement(ctrl);
-      positionOne(ctrl);
       upsertControlInEditor(ctrl);
+      selectControl(id);
+      positionOne(ctrl);
     }
   }
 
@@ -530,19 +826,17 @@ export function createCanvasUI({
     };
   }
 
-  /* ----------------------- designer toggle & DnD --------------------- */
+  /* ----------------------- event listeners --------------------------- */
 
-  function setDesignerActive(active) {
-    if (active && runtimeLocked) return;
-    designerActive = Boolean(active);
-    if (uiToggleBtn) uiToggleBtn.setAttribute('aria-pressed', designerActive ? 'true' : 'false');
-    if (uiPalette) uiPalette.hidden = !designerActive;
-    if (uiLayer) uiLayer.classList.toggle('is-designer', designerActive);
-    syncPositions();
-  }
+  tabOutput?.addEventListener('click', () => setTab('output'));
+  tabDesigner?.addEventListener('click', () => {
+    if (!runtimeLocked) setTab('designer');
+  });
 
-  if (uiToggleBtn) {
-    uiToggleBtn.addEventListener('click', () => setDesignerActive(!designerActive));
+  if (canvas) {
+    canvas.addEventListener('pointerdown', () => {
+      if (designerActive && selectedKey) selectControl(null);
+    });
   }
 
   if (uiPalette) {
@@ -556,6 +850,7 @@ export function createCanvasUI({
     });
     uiPalette.querySelectorAll('[data-ui-add]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (runtimeLocked) return;
         if (defaultAnchor === 'axis') {
           const vw = getViewWorld();
           addControlAt(btn.dataset.uiAdd, (vw.xmin + vw.xmax) / 2, (vw.ymin + vw.ymax) / 2, 'axis');
@@ -563,7 +858,8 @@ export function createCanvasUI({
           const dpr = Math.min(2, window.devicePixelRatio || 1);
           const W = canvas.width / dpr || 640;
           const H = canvas.height / dpr || 440;
-          addControlAt(btn.dataset.uiAdd, Math.round(W / 2 - 56), Math.round(H / 2 - 18), 'canvas');
+          const offset = (controls.size % 5) * 18;
+          addControlAt(btn.dataset.uiAdd, Math.round(W / 2 - 56 + offset), Math.round(H / 2 - 18 + offset), 'canvas');
         }
       });
       btn.addEventListener('dragstart', (e) => {
@@ -607,14 +903,18 @@ export function createCanvasUI({
     wasClicked,
     clear,
     syncPositions,
-    getLastKey,
-    isKeyDown,
-    waitKey,
+    syncFromEditor,
+    selectControl,
+    getLastKey: () => lastKey,
+    isKeyDown: (name) => pressedKeys.has(normKeyName(name)),
+    waitKey: () => new Promise((resolve) => waitKeyResolvers.push(resolve)),
     cancelWaitKey,
     setEventHandler,
     setRuntimeLocked,
-    setDesignerActive,
+    setTab,
+    setDesignerActive: (active) => setTab(active ? 'designer' : 'output'),
     isDesignerActive: () => designerActive,
+    getTab: () => activeTab,
     count: () => controls.size,
   };
 }

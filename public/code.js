@@ -1771,6 +1771,7 @@ function refreshEditor() {
   updateSuggestions();
   updateParamHint();
   scheduleValidation();
+  if (canvasUI?.isDesignerActive?.()) canvasUI.syncFromEditor();
 }
 
 
@@ -2465,7 +2466,25 @@ canvasUI = createCanvasUI({
   canvasStage: document.getElementById('canvasStage'),
   uiLayer: document.getElementById('canvasUiLayer'),
   uiPalette: document.getElementById('canvasUiPalette'),
-  uiToggleBtn: document.getElementById('canvasUiToggle'),
+  outEl: output,
+  designerPanel: document.getElementById('designerPanel'),
+  tabOutput: document.getElementById('tabOutput'),
+  tabDesigner: document.getElementById('tabDesigner'),
+  sideModeBadge: document.getElementById('sideModeBadge'),
+  propsEls: {
+    empty: document.getElementById('designerPropsEmpty'),
+    form: document.getElementById('designerPropsForm'),
+    name: document.getElementById('propName'),
+    textLabel: document.getElementById('propTextLabel'),
+    text: document.getElementById('propText'),
+    x: document.getElementById('propX'),
+    y: document.getElementById('propY'),
+    w: document.getElementById('propW'),
+    h: document.getElementById('propH'),
+    anchor: document.getElementById('propAnchor'),
+    openEvent: document.getElementById('propOpenEvent'),
+    del: document.getElementById('propDelete'),
+  },
   editor,
   toCanvasX,
   toCanvasY,
@@ -2474,6 +2493,7 @@ canvasUI = createCanvasUI({
   clientToWorld,
   getViewWorld,
   onSyncEditor: () => refreshEditor(),
+  onFocusLine: (lineIdx) => focusLine(lineIdx),
 });
 
 if (canvasCoords) {
