@@ -758,10 +758,469 @@ SUB chkGrid_Change()
   CALL Zeichne()
 END SUB
 
-SUB btnReset_Click()
+  SUB btnReset_Click()
   sldAmp.Value = 2
   sldFreq.Value = 1.5
   chkGrid.Checked = 1
   CALL Zeichne()
+END SUB`,
+
+  uhrturm: `' === FORM_LAYOUT ===
+LABEL "lblScene", "1/3 · Abendgasse", 16, 12, 290, 24, vbCanvas
+LABEL "lblInv", "Inventar: (leer)", 318, 12, 306, 24, vbCanvas
+LABEL "lblDialog", "Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!", 16, 316, 608, 34, vbCanvas
+BUTTON "btnLook", "Schauen", 16, 358, 92, 34, vbCanvas
+BUTTON "btnTake", "Nehmen", 114, 358, 92, 34, vbCanvas
+BUTTON "btnTalk", "Reden", 212, 358, 84, 34, vbCanvas
+BUTTON "btnUse", "Benutzen", 302, 358, 96, 34, vbCanvas
+BUTTON "btnGo", "Ins Café →", 404, 358, 122, 34, vbCanvas
+BUTTON "btnReset", "Neu", 534, 358, 90, 34, vbCanvas
+TEXTBOX "txtCode", 16, 400, 120, 30, "", vbCanvas
+BUTTON "btnCode", "Code prüfen", 144, 400, 132, 30, vbCanvas
+LABEL "lblHint", "Tipp: Klicke Objekte auch direkt oben im Bild an!", 288, 400, 336, 30, vbCanvas
+' === END_FORM_LAYOUT ===
+
+REM Das Geheimnis im alten Uhrturm (Mini-Adventure à la Baphomets Fluch)
+HT
+szene = 1
+hatNotiz = 0
+hatOel = 0
+hatSchluessel = 0
+sprachLeni = 0
+tuerGeoelt = 0
+tuerOffen = 0
+gewonnen = 0
+
+SUB MaleLaterne(x, y, licht AS COLOR)
+  FILL
+  COLOR "#2a2d36"
+  RECT x - 1, y, 2, 24
+  RECT x - 3, y + 24, 6, 4
+  COLOR licht
+  CIRCLE x, y + 26, 6
+  COLOR "#fff5cc"
+  CIRCLE x, y + 26, 2.5
+  NOFILL
+END SUB
+
+SUB MaleZahnrad(x, y, r, farbe AS COLOR)
+  COLOR farbe
+  PENWIDTH 2
+  CIRCLE x, y, r
+  CIRCLE x, y, r * 0.35
+  FOR w = 0 TO 315 STEP 45
+    x1 = x + COS(w) * (r * 0.85)
+    y1 = y + SIN(w) * (r * 0.85)
+    x2 = x + COS(w) * (r * 1.25)
+    y2 = y + SIN(w) * (r * 1.25)
+    LINE x1, y1, x2, y2
+  NEXT w
+END SUB
+
+SUB UpdateUI()
+  inv = ""
+  IF hatNotiz = 1 THEN inv = inv & "Notiz  "
+  IF hatOel = 1 THEN inv = inv & "Ölkanne  "
+  IF hatSchluessel = 1 THEN inv = inv & "Schlüssel"
+  IF inv = "" THEN inv = "(leer)"
+  lblInv.Text = "Inventar: " & inv
+  IF szene = 1 THEN
+    lblScene.Text = "1/3 · Abendgasse"
+    IF tuerOffen = 1 THEN
+      btnGo.Text = "Turm öffnen →"
+    ELSE
+      btnGo.Text = "Ins Café →"
+    END IF
+  ELSEIF szene = 2 THEN
+    lblScene.Text = "2/3 · Kleines Café"
+    btnGo.Text = "← Zur Gasse"
+  ELSE
+    lblScene.Text = "3/3 · Glockenkammer"
+    btnGo.Text = "← Zur Gasse"
+  END IF
+  IF szene = 3 AND gewonnen = 0 THEN
+    txtCode.Visible = TRUE
+    btnCode.Visible = TRUE
+    lblHint.Text = "Zahlenschloss: 3 Ziffern aus der Notiz!"
+  ELSE
+    txtCode.Visible = FALSE
+    btnCode.Visible = FALSE
+    IF gewonnen = 1 THEN
+      lblHint.Text = "Geschafft! Klicke 'Neu' zum Nochmal-Spielen."
+    ELSE
+      lblHint.Text = "Tipp: Klicke Objekte direkt oben im Bild an!"
+    END IF
+  END IF
+END SUB
+
+SUB MaleGasse()
+  FILL
+  ' Nachthimmel & Mond
+  COLOR "#1d2740"
+  RECT 0, 48, 100, 44
+  COLOR "#ffe89e"
+  CIRCLE 82, 81, 5
+  COLOR "#1d2740"
+  CIRCLE 84, 82.5, 4.4
+  ' Kopfsteinpflaster & Hauswand
+  COLOR "#3b3a44"
+  RECT 0, 29, 100, 19
+  COLOR "#594c46"
+  RECT 26, 40, 68, 42
+  COLOR "#3a302d"
+  TRIANGLE 24, 82, 60, 91, 96, 82
+  ' Laterne links
+  CALL MaleLaterne(29, 34, "#ffb74d")
+  ' Papierkorb links
+  COLOR "#4d6b57"
+  RECT 10, 31, 11, 13
+  COLOR "#2f4738"
+  RECT 9, 44, 13, 2.5
+  IF hatNotiz = 0 THEN
+    COLOR "#fff8dc"
+    RECT 13, 45, 4.5, 3.2
+  END IF
+  ' Alte Eisentür (Mitte)
+  IF tuerOffen = 1 THEN
+    COLOR "#ffcf66"
+    RECT 42, 31, 16, 32
+    COLOR "#4a3320"
+    RECT 41, 31, 4, 32
+  ELSE
+    COLOR "#404552"
+    RECT 42, 31, 16, 32
+    COLOR "#252933"
+    ARC 50, 56, 8, 0, 180
+    COLOR "#d9a441"
+    CIRCLE 50, 51, 3.2
+    CIRCLE 54, 44, 1.3
+  END IF
+  ' Warme Café-Tür rechts
+  COLOR "#7a3b2e"
+  RECT 72, 31, 15, 29
+  COLOR "#ffd27a"
+  RECT 74, 42, 11, 14
+  COLOR "#fffdf9"
+  TEXT "CAFE", 74.5, 63
+  NOFILL
+END SUB
+
+SUB MaleCafe()
+  FILL
+  ' Warme Café-Wand & Theke
+  COLOR "#f0d2b0"
+  RECT 0, 44, 100, 48
+  COLOR "#6b3e26"
+  RECT 0, 29, 100, 18
+  COLOR "#8d5533"
+  RECT 0, 46, 100, 3
+  ' Regal rechts
+  COLOR "#59331d"
+  RECT 64, 62, 26, 2.5
+  ' Kupferne Ölkanne (verschwindet nach dem Nehmen)
+  IF hatOel = 0 THEN
+    COLOR "#d97724"
+    RECT 70, 64.5, 8, 9
+    TRIANGLE 78, 69, 85, 74, 78, 72
+    COLOR "#a65212"
+    RECT 72, 73.5, 4, 2
+  END IF
+  ' Oma Leni hinter der Theke
+  COLOR "#b5483a"
+  RECT 41, 48, 14, 15
+  COLOR "#f3c7a2"
+  CIRCLE 48, 69, 6
+  COLOR "#d8d4cf"
+  CIRCLE 48, 75.5, 3.6
+  COLOR "#2c2a28"
+  CIRCLE 46, 70, 0.9
+  CIRCLE 50, 70, 0.9
+  ' Uhr-Schlüssel auf der Theke
+  IF hatSchluessel = 0 THEN
+    COLOR "#e6b800"
+    CIRCLE 19, 52, 2.6
+    RECT 21, 51, 9, 2
+    RECT 27, 49, 1.5, 2.5
+  END IF
+  ' Kaffeetasse links
+  COLOR "#fffdf9"
+  RECT 30, 49, 5.5, 5
+  COLOR "#6e473b"
+  RECT 30.8, 52.8, 3.9, 1.2
+  ' Schild
+  COLOR "#3a2518"
+  TEXT "Oma Leni", 40.5, 82
+  NOFILL
+END SUB
+
+SUB MaleKammer()
+  FILL
+  ' Dunkle Glockenkammer mit Mondlicht
+  COLOR "#2c2426"
+  RECT 0, 29, 100, 63
+  COLOR "#4d5e80"
+  RECT 8, 54, 14, 26
+  ' Zahnräder
+  NOFILL
+  CALL MaleZahnrad(28, 70, 7, "#b8893c")
+  CALL MaleZahnrad(72, 68, 8, "#b8893c")
+  ' Große Bronze-Glocke
+  FILL
+  COLOR "#c4943a"
+  TRIANGLE 38, 63, 50, 86, 62, 63
+  RECT 38, 61, 24, 3
+  COLOR "#6e4f19"
+  CIRCLE 50, 60, 2.8
+  ' Schatztruhe
+  IF gewonnen = 1 THEN
+    COLOR "#ffd54f"
+    RECT 39, 32, 22, 16
+    COLOR "#7a4b23"
+    RECT 39, 32, 22, 9
+    ' Funkelnde Sterne beim Gewinn!
+    FOR i = 1 TO 14
+      sx = 15 + RND(70)
+      sy = 46 + RND(40)
+      COLOR RGB(255, 180 + RND(75), 60 + RND(140))
+      CIRCLE sx, sy, 1.6
+    NEXT i
+    COLOR "#fffdf9"
+    TEXT "GEWONNEN!", 40, 52
+  ELSE
+    COLOR "#7a4b23"
+    RECT 39, 32, 22, 14
+    COLOR "#523116"
+    RECT 39, 44, 22, 4
+    COLOR "#f2c14e"
+    RECT 48, 39, 4, 5
+  END IF
+  NOFILL
+END SUB
+
+SUB MaleSzene()
+  CLS
+  BGCOLOR "#1d2740"
+  DRAWAXIS 0, 100, 0, 100, vbNone
+  IF szene = 1 THEN
+    CALL MaleGasse()
+  ELSEIF szene = 2 THEN
+    CALL MaleCafe()
+  ELSE
+    CALL MaleKammer()
+  END IF
+  CALL UpdateUI()
+END SUB
+
+SUB Sag(msg AS STRING)
+  lblDialog.Text = msg
+END SUB
+
+SUB NimmNotiz()
+  IF hatNotiz = 0 THEN
+    hatNotiz = 1
+    BEEP
+    CALL Sag("Im Papierkorb liegt ein Zettel: 'III - VI - IX' (3-6-9)!")
+    CALL MaleSzene()
+  ELSE
+    CALL Sag("Der Papierkorb ist jetzt leer.")
+  END IF
+END SUB
+
+SUB NimmOel()
+  IF hatOel = 0 THEN
+    hatOel = 1
+    BEEP
+    CALL Sag("Du nimmst die kupferne Ölkanne vom Regal.")
+    CALL MaleSzene()
+  ELSE
+    CALL Sag("Das Regal ist schon leer.")
+  END IF
+END SUB
+
+SUB NimmSchluessel()
+  IF hatSchluessel = 1 THEN
+    CALL Sag("Den Uhr-Schlüssel hast du schon.")
+  ELSEIF sprachLeni = 0 THEN
+    CALL Sag("Frag lieber erst Oma Leni, ob du ihn nehmen darfst!")
+  ELSE
+    hatSchluessel = 1
+    BEEP
+    CALL Sag("Du steckst den goldenen Uhr-Schlüssel ein.")
+    CALL MaleSzene()
+  END IF
+END SUB
+
+SUB OeffneTuer()
+  IF tuerOffen = 1 THEN
+    szene = 3
+    CALL Sag("Du steigst in die dunkle Glockenkammer hinauf.")
+    CALL MaleSzene()
+  ELSEIF hatOel = 0 THEN
+    CALL Sag("Das Schloss ist völlig verrostet! Du brauchst erst Öl.")
+  ELSEIF tuerGeoelt = 0 THEN
+    tuerGeoelt = 1
+    BEEP
+    CALL Sag("Zisch! Das Öl löst den Rost. Jetzt fehlt der Schlüssel!")
+  ELSEIF hatSchluessel = 0 THEN
+    CALL Sag("Die Tür ist geölt – jetzt brauchst du den Uhr-Schlüssel.")
+  ELSE
+    tuerOffen = 1
+    szene = 3
+    BEEP
+    CALL Sag("Klick! Die Eisentür geht auf – willkommen im Uhrturm!")
+    CALL MaleSzene()
+  END IF
+END SUB
+
+SUB ResetSpiel()
+  szene = 1
+  hatNotiz = 0
+  hatOel = 0
+  hatSchluessel = 0
+  sprachLeni = 0
+  tuerGeoelt = 0
+  tuerOffen = 0
+  gewonnen = 0
+  txtCode.Text = ""
+  CALL Sag("Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!")
+  CALL MaleSzene()
+END SUB
+
+SUB Form_Load()
+  CALL MaleSzene()
+END SUB
+
+SUB Form_Click()
+  mx = MOUSEX
+  my = MOUSEY
+  IF szene = 1 THEN
+    IF mx >= 8 AND mx <= 24 AND my >= 29 AND my <= 50 THEN
+      CALL NimmNotiz()
+    ELSEIF mx >= 40 AND mx <= 60 AND my >= 30 AND my <= 68 THEN
+      CALL OeffneTuer()
+    ELSEIF mx >= 70 AND mx <= 90 AND my >= 30 AND my <= 68 THEN
+      szene = 2
+      CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
+      CALL MaleSzene()
+    ELSEIF mx >= 25 AND mx <= 36 AND my >= 42 AND my <= 72 THEN
+      CALL Sag("Die alte Laterne wirft warmes Licht auf das Pflaster.")
+    END IF
+  ELSEIF szene = 2 THEN
+    IF mx >= 38 AND mx <= 60 AND my >= 44 AND my <= 82 THEN
+      CALL btnTalk_Click()
+    ELSEIF mx >= 67 AND mx <= 86 AND my >= 60 AND my <= 78 THEN
+      CALL NimmOel()
+    ELSEIF mx >= 15 AND mx <= 32 AND my >= 47 AND my <= 58 THEN
+      CALL NimmSchluessel()
+    END IF
+  ELSE
+    IF mx >= 36 AND mx <= 64 AND my >= 58 AND my <= 88 THEN
+      BEEP
+      CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
+    ELSEIF mx >= 20 AND mx <= 36 AND my >= 62 AND my <= 78 THEN
+      CALL Sag("Die Zahnräder sind bei III, VI und IX eingerastet.")
+    ELSEIF mx >= 64 AND mx <= 80 AND my >= 60 AND my <= 78 THEN
+      CALL Sag("Ein großes Uhrwerk – drei römische Zahlen: III, VI, IX.")
+    ELSEIF mx >= 38 AND mx <= 62 AND my >= 30 AND my <= 50 THEN
+      IF gewonnen = 1 THEN
+        CALL Sag("Der goldene Sonnen-Pokal gehört jetzt dir! Bravo!")
+      ELSE
+        CALL Sag("Die Truhe hat ein 3-stelliges Zahlenschloss unten.")
+      END IF
+    END IF
+  END IF
+END SUB
+
+SUB btnLook_Click()
+  SELECT CASE szene
+    CASE 1
+      IF hatNotiz = 0 THEN
+        CALL Sag("Eisentür, Laterne, ein Café rechts – und ein Papierkorb!")
+      ELSE
+        CALL Sag("Eisentür (Mitte), Café-Eingang (rechts). Rost am Schloss!")
+      END IF
+    CASE 2
+      CALL Sag("Oma Leni (Mitte), Ölkanne (Regal) & Schlüssel (Theke).")
+    CASE ELSE
+      IF gewonnen = 1 THEN
+        CALL Sag("Die Schatztruhe ist offen – Sonnen-Pokal gefunden!")
+      ELSE
+        CALL Sag("Große Glocke, Zahnräder und eine verschlossene Truhe.")
+      END IF
+  END SELECT
+END SUB
+
+SUB btnTake_Click()
+  SELECT CASE szene
+    CASE 1
+      CALL NimmNotiz()
+    CASE 2
+      IF hatOel = 0 THEN
+        CALL NimmOel()
+      ELSE
+        CALL NimmSchluessel()
+      END IF
+    CASE ELSE
+      CALL Sag("Die Truhe ist zu schwer – knacke erst das Zahlenschloss!")
+  END SELECT
+END SUB
+
+SUB btnTalk_Click()
+  IF szene = 2 THEN
+    IF sprachLeni = 0 THEN
+      sprachLeni = 1
+      CALL Sag("Leni: 'Nimm den Schlüssel & das Öl – such im Papierkorb!'")
+    ELSEIF hatOel = 0 OR hatSchluessel = 0 THEN
+      CALL Sag("Leni: 'Ölkanne steht oben rechts, Schlüssel links!'")
+    ELSE
+      CALL Sag("Leni: 'Viel Glück da oben im alten Uhrturm, Kind!'")
+    END IF
+  ELSEIF szene = 1 THEN
+    CALL Sag("Niemand auf der Gasse. Vielleicht weiß jemand im Café mehr?")
+  ELSE
+    CALL Sag("Nur das Echo der Glocke antwortet dir...")
+  END IF
+END SUB
+
+SUB btnUse_Click()
+  IF szene = 1 THEN
+    CALL OeffneTuer()
+  ELSEIF szene = 2 THEN
+    CALL Sag("Hier brauchst du nichts benutzen – geh zurück zur Gasse!")
+  ELSE
+    CALL Sag("Gib den 3-stelligen Code unten in das Textfeld ein!")
+  END IF
+END SUB
+
+SUB btnGo_Click()
+  IF szene = 1 THEN
+    IF tuerOffen = 1 THEN
+      szene = 3
+      CALL Sag("Zurück in der geheimnisvollen Glockenkammer.")
+    ELSE
+      szene = 2
+      CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
+    END IF
+  ELSE
+    szene = 1
+    CALL Sag("Wieder in der ruhigen Abendgasse vor dem Uhrturm.")
+  END IF
+  CALL MaleSzene()
+END SUB
+
+SUB btnCode_Click()
+  IF txtCode.Text = "369" THEN
+    gewonnen = 1
+    BEEP
+    BEEP
+    CALL Sag("KLICK! Der Sonnen-Pokal leuchtet! Abenteuer gelöst!")
+    CALL MaleSzene()
+  ELSE
+    CALL Sag("Falscher Code! Schau auf die Notiz: III - VI - IX.")
+  END IF
+END SUB
+
+SUB btnReset_Click()
+  CALL ResetSpiel()
 END SUB`,
 };

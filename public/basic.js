@@ -1195,6 +1195,9 @@ export function runBasic(source, options = {}) {
     const clean = type ? coerce(value, type, line) : value;
     if (frame.funcName && frame.funcName === name) {
       frame.returnValue = frame.returnType ? coerce(clean, frame.returnType, line) : clean;
+    } else if (frame.globals && !frame.locals.has(name) && frame.globals.has(name)) {
+      // Classic VB6 behavior: assigning to an existing module-level variable inside a SUB updates it.
+      frame.globals.set(name, clean);
     } else {
       frame.locals.set(name, clean);
     }
@@ -2267,16 +2270,26 @@ export function runBasic(source, options = {}) {
 
       const info = ifInfo[pc];
       if (info) {
-        if (info.kind === 'if' || info.kind === 'elseif') {
-          if (evalCondition(tokens, line, frame)) {
-            pc++;
-          } else {
-            const nextBranch = info.next;
-            // An ELSE marker is followed by its body; skip the marker itself.
-            pc = ifInfo[nextBranch]?.kind === 'else' ? nextBranch + 1 : nextBranch;
+        if (info.kind === 'if') {
+          let cur = pc;
+          while (cur !== undefined && cur < info.end) {
+            const ci = ifInfo[cur];
+            if (!ci) break;
+            if (ci.kind === 'else') {
+              pc = cur + 1;
+              break;
+            }
+            if (evalCondition(entries[cur].tokens, entries[cur].number, frame)) {
+              pc = cur + 1;
+              break;
+            }
+            cur = ci.next;
+            pc = cur + 1;
           }
-        } else if (info.kind === 'else') {
-          pc = info.next;
+          if (cur >= info.end) pc = info.end + 1;
+        } else if (info.kind === 'elseif' || info.kind === 'else') {
+          // Arriving here by fall-through from a taken branch: skip to END IF.
+          pc = info.end + 1;
         } else {
           pc++;
         }
