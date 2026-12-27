@@ -19,7 +19,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v70';
+const APP_VERSION = 'v71';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -586,6 +586,7 @@ let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
 let bgImageUrl = '';
+let lastBgImageObj = null;
 const bgImageCache = new Map();
 
 function isDarkHex(c) {
@@ -601,7 +602,16 @@ function getBgImageObj(url) {
   let img = bgImageCache.get(url);
   if (!img) {
     img = new Image();
-    img.onload = () => render();
+    img.onload = () => {
+      const done = () => {
+        if (bgImageUrl === url) render();
+      };
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(done);
+      } else {
+        done();
+      }
+    };
     img.src = url;
     bgImageCache.set(url, img);
   }
@@ -657,9 +667,11 @@ function render() {
 
   if (bgImageUrl) {
     const img = getBgImageObj(bgImageUrl);
-    if (img) {
+    if (img) lastBgImageObj = img;
+    const drawImg = img || lastBgImageObj;
+    if (drawImg) {
       // Full-bleed cover draw (zero letterboxing bars!)
-      const imgAr = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const imgAr = drawImg.naturalWidth / Math.max(1, drawImg.naturalHeight);
       const canvasAr = W / Math.max(1, H);
       let dw = W, dh = H, dx = 0, dy = 0;
       if (canvasAr > imgAr) {
@@ -669,7 +681,7 @@ function render() {
         dw = H * imgAr;
         dx = (W - dw) / 2;
       }
-      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.drawImage(drawImg, dx, dy, dw, dh);
     }
   }
 
@@ -947,6 +959,7 @@ function render() {
 function resetScene() {
   bgColor = '#fffdf9';
   bgImageUrl = '';
+  lastBgImageObj = null;
   axisEqualOverride = null;
   canvasUI?.clear();
   renderer3D.reset();
@@ -1126,6 +1139,7 @@ const handlers = {
   bgImage(url) {
     bgImageUrl = String(url || '').trim();
     if (bgImageUrl) getBgImageObj(bgImageUrl);
+    else lastBgImageObj = null;
     render();
   },
   arrow(x1, y1, x2, y2) {
