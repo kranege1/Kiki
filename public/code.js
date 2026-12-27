@@ -19,7 +19,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v68';
+const APP_VERSION = 'v69';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -45,6 +45,10 @@ const canvasStrokeScale = document.getElementById('canvasStrokeScale');
 const canvasFitBtn = document.getElementById('canvasFitBtn');
 const canvasMoreBtn = document.getElementById('canvasMoreBtn');
 const canvasMoreMenu = document.getElementById('canvasMoreMenu');
+const canvasCoordsBtn = document.getElementById('canvasCoordsBtn');
+let showCoordsOverlay = (() => {
+  try { return localStorage.getItem('ks_show_coords') !== '0'; } catch { return true; }
+})();
 let canvasUI = null;
 const editor = document.getElementById('code');
 const output = document.getElementById('out');
@@ -307,6 +311,8 @@ let axisEqualOverride = null; // null = auto (fit in vbAxisFrame, 1:1 otherwise)
 
 function isEqualAspect() {
   if (axisEqualOverride !== null) return axisEqualOverride;
+  // When a full-bleed BGIMAGE is active without visible axes, map DRAWAXIS directly to 0..100% of the canvas so hotspots align pixel-perfectly.
+  if (bgImageUrl && world.showAxes && world.axisMode === 'none') return false;
   return !(world.showAxes && world.axisMode === 'frame');
 }
 
@@ -2939,9 +2945,28 @@ if (editor.value && editor.value.trim()) {
   }
 }
 
+// Toggle live coordinate readout (2D x/y and 3D rotation)
+function updateCoordsToggleUI() {
+  if (!canvasCoordsBtn) return;
+  canvasCoordsBtn.setAttribute('aria-pressed', showCoordsOverlay ? 'true' : 'false');
+  canvasCoordsBtn.title = showCoordsOverlay
+    ? 'Koordinaten ausblenden (2D & 3D)'
+    : 'Koordinaten anzeigen (2D & 3D)';
+  if (!showCoordsOverlay && canvasCoords) canvasCoords.hidden = true;
+}
+if (canvasCoordsBtn) {
+  updateCoordsToggleUI();
+  canvasCoordsBtn.addEventListener('click', () => {
+    showCoordsOverlay = !showCoordsOverlay;
+    try { localStorage.setItem('ks_show_coords', showCoordsOverlay ? '1' : '0'); } catch {}
+    updateCoordsToggleUI();
+  });
+}
+
 if (canvasCoords) {
   canvas.addEventListener('pointermove', (e) => {
     if (renderer3D.isActive()) {
+      if (!showCoordsOverlay) { canvasCoords.hidden = true; return; }
       const cam = renderer3D.getCamera();
       canvasCoords.textContent = `Drehung: ${Math.round(cam.yaw)}° / ${Math.round(cam.pitch)}°`;
       canvasCoords.hidden = false;
@@ -2958,8 +2983,12 @@ if (canvasCoords) {
     }
     const fmt = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
     mouseState = { ...mouseState, x: pt.x, y: pt.y };
-    canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
-    canvasCoords.hidden = false;
+    if (showCoordsOverlay) {
+      canvasCoords.textContent = `x: ${fmt(pt.x)} · y: ${fmt(pt.y)}`;
+      canvasCoords.hidden = false;
+    } else {
+      canvasCoords.hidden = true;
+    }
     if (activePlots.length > 0) {
       hoverX = pt.x;
       render();

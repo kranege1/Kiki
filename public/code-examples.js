@@ -766,21 +766,20 @@ END SUB
 END SUB`,
 
   uhrturm: `' === FORM_LAYOUT ===
-LABEL "lblScene", "1/3 · Abendgasse", 16, 10, 220, 24, vbCanvas
-LABEL "lblInv", "Inventar: (leer)", 246, 10, 378, 24, vbCanvas
-LABEL "lblDialog", "Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!", 16, 316, 608, 32, vbCanvas
-BUTTON "btnLook", "Schauen", 16, 356, 92, 32, vbCanvas
-BUTTON "btnTake", "Nehmen", 116, 356, 92, 32, vbCanvas
-BUTTON "btnTalk", "Reden", 216, 356, 84, 32, vbCanvas
-BUTTON "btnUse", "Benutzen", 308, 356, 96, 32, vbCanvas
-BUTTON "btnGo", "Ins Café →", 412, 356, 126, 32, vbCanvas
-BUTTON "btnReset", "Neu", 546, 356, 78, 32, vbCanvas
-TEXTBOX "txtCode", 16, 396, 120, 28, "", vbCanvas
-BUTTON "btnCode", "Code prüfen", 144, 396, 132, 28, vbCanvas
-LABEL "lblHint", "Tipp: Klicke Objekte direkt oben im Bild an!", 288, 396, 336, 28, vbCanvas
+LABEL "lblScene", "1/3 · Abendgasse", 12, 10, 196, 24, vbCanvas
+LABEL "lblInv", "🎒 (leer)", 216, 10, 260, 24, vbCanvas
+LABEL "lblDialog", "Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!", 12, 360, 616, 30, vbCanvas
+BUTTON "btnLook", "👀", 12, 396, 46, 32, vbCanvas
+BUTTON "btnTake", "✋", 64, 396, 46, 32, vbCanvas
+BUTTON "btnTalk", "💬", 116, 396, 46, 32, vbCanvas
+BUTTON "btnUse", "🔧", 168, 396, 46, 32, vbCanvas
+BUTTON "btnGo", "🚪→", 220, 396, 62, 32, vbCanvas
+BUTTON "btnReset", "↺", 288, 396, 46, 32, vbCanvas
+TEXTBOX "txtCode", 344, 396, 96, 32, "", vbCanvas
+BUTTON "btnCode", "🔑 OK", 446, 396, 80, 32, vbCanvas
 ' === END_FORM_LAYOUT ===
 
-REM Das Geheimnis im alten Uhrturm (mit BGIMAGE + Musik + Point-and-Click!)
+REM Das Geheimnis im alten Uhrturm (mit BGIMAGE + Varianten + Icon-Menü + Musik!)
 HT
 szene = 1
 hatNotiz = 0
@@ -793,95 +792,70 @@ gewonnen = 0
 
 SUB UpdateUI()
   inv = ""
-  IF hatNotiz = 1 THEN inv = inv & "Notiz  "
-  IF hatOel = 1 THEN inv = inv & "Ölkanne  "
-  IF hatSchluessel = 1 THEN inv = inv & "Schlüssel"
+  IF hatNotiz = 1 THEN inv = inv & "📜 Notiz  "
+  IF hatOel = 1 THEN inv = inv & "🛢 Öl  "
+  IF hatSchluessel = 1 THEN inv = inv & "🔑 Schlüssel"
   IF inv = "" THEN inv = "(leer)"
-  lblInv.Text = "Inventar: " & inv
+  lblInv.Text = "🎒 " & inv
   IF szene = 1 THEN
     lblScene.Text = "1/3 · Abendgasse"
     IF tuerOffen = 1 THEN
-      btnGo.Text = "Turm öffnen →"
+      btnGo.Text = "🏰→"
     ELSE
-      btnGo.Text = "Ins Café →"
+      btnGo.Text = "☕→"
     END IF
   ELSEIF szene = 2 THEN
     lblScene.Text = "2/3 · Kleines Café"
-    btnGo.Text = "← Zur Gasse"
+    btnGo.Text = "←🌙"
   ELSE
     lblScene.Text = "3/3 · Glockenkammer"
-    btnGo.Text = "← Zur Gasse"
+    btnGo.Text = "←🌙"
   END IF
   IF szene = 3 AND gewonnen = 0 THEN
     txtCode.Visible = TRUE
     btnCode.Visible = TRUE
-    lblHint.Text = "Zahlenschloss: 3 Ziffern aus der Notiz!"
   ELSE
     txtCode.Visible = FALSE
     btnCode.Visible = FALSE
-    IF gewonnen = 1 THEN
-      lblHint.Text = "Geschafft! Klicke 'Neu' zum Nochmal-Spielen."
-    ELSE
-      lblHint.Text = "Tipp: Klicke Objekte direkt oben im Bild an!"
-    END IF
   END IF
 END SUB
 
 SUB MaleGasse()
-  BGIMAGE "/images/uhrturm-gasse.jpg"
-  NOFILL
   IF hatNotiz = 0 THEN
-    ' Dezenter goldener Schimmer am Zettel im Papierkorb (links)
-    COLOR "#ffe28a"
-    PENWIDTH 2
-    CIRCLE 13, 39, 4.5
+    BGIMAGE "/images/uhrturm-gasse.jpg"
+  ELSE
+    BGIMAGE "/images/uhrturm-gasse-leer.jpg"
   END IF
   IF tuerOffen = 1 THEN
     ' Warmes Licht aus der geöffneten Eisentür
     FILL
     COLOR "#ffd66b"
-    CIRCLE 47, 46, 8
+    CIRCLE 47, 46, 7.5
     COLOR "#fff8d6"
-    CIRCLE 47, 46, 4.5
+    CIRCLE 47, 46, 4.2
     NOFILL
   END IF
 END SUB
 
 SUB MaleCafe()
-  BGIMAGE "/images/uhrturm-cafe.jpg"
-  NOFILL
-  IF hatOel = 0 THEN
-    ' Dezenter goldener Schimmer an der Ölkanne (oben rechts)
-    COLOR "#ffe28a"
-    PENWIDTH 2
-    CIRCLE 77, 74, 7.5
-  END IF
-  IF hatSchluessel = 0 THEN
-    ' Dezenter goldener Schimmer am Schlüssel (links auf der Theke)
-    COLOR "#ffe28a"
-    PENWIDTH 2
-    CIRCLE 23, 45, 5.2
+  IF hatOel = 0 AND hatSchluessel = 0 THEN
+    BGIMAGE "/images/uhrturm-cafe.jpg"
+  ELSEIF hatOel = 1 AND hatSchluessel = 0 THEN
+    BGIMAGE "/images/uhrturm-cafe-ohne-oel.jpg"
+  ELSEIF hatOel = 0 AND hatSchluessel = 1 THEN
+    BGIMAGE "/images/uhrturm-cafe-ohne-schluessel.jpg"
+  ELSE
+    BGIMAGE "/images/uhrturm-cafe-leer.jpg"
   END IF
 END SUB
 
 SUB MaleKammer()
-  BGIMAGE "/images/uhrturm-kammer.jpg"
   IF gewonnen = 1 THEN
-    ' Strahlendes Goldlicht & Funkel-Sterne über der Schatztruhe!
-    FILL
-    COLOR "#ffe28a"
-    CIRCLE 52, 26, 7.5
-    COLOR "#fff8d6"
-    CIRCLE 52, 26, 4.2
-    FOR i = 1 TO 24
-      sx = 14 + RND(72)
-      sy = 34 + RND(54)
-      COLOR RGB(255, 195 + RND(60), 90 + RND(140))
-      CIRCLE sx, sy, 1.4
-    NEXT i
-    NOFILL
+    BGIMAGE "/images/uhrturm-kammer-offen.jpg"
     COLOR "#ffe699"
-    TEXT "GEWONNEN!", 43, 39
+    TEXT "GEWONNEN!", 43, 44
+  ELSE
+    BGIMAGE "/images/uhrturm-kammer.jpg"
   END IF
 END SUB
 

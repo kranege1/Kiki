@@ -1023,15 +1023,16 @@ export function createCanvasUI({
       const maxAllowW = Math.max(40, cRect.width - 8);
       const pxW = Math.max(Math.min(minW, maxAllowW), Math.min(maxAllowW, Math.min(620, rawW || autoMinW)));
       const pxH = Math.max(minH, Math.min(180, rawH || minH));
-      // Keep vbCanvas controls proportionally placed inside shorter viewports so bottom HUD rows never clip!
-      const syLayout = ctrl.anchor === 'canvas' && H < 430 ? H / 440 : 1;
-      const yPos = ctrl.y * syLayout;
-      const effH = ctrl.anchor === 'canvas' && H < 430 ? Math.max(24, pxH * syLayout) : pxH;
-      ctrl.el.style.left = `${Math.round(offsetX + Math.max(0, Math.min(Math.max(0, W - pxW / Math.max(0.1, sxPx)), ctrl.x)) * sxPx)}px`;
-      ctrl.el.style.top = `${Math.round(offsetY + Math.max(0, Math.min(H - effH - 2, yPos)) * syPx)}px`;
+      // Anchor lower vbCanvas HUD controls cleanly to the bottom edge so menus never float across the middle on taller canvases!
+      const isBottomHud = ctrl.y >= 260;
+      const rawTop = isBottomHud ? H - (440 - ctrl.y) : ctrl.y;
+      const clampedTop = Math.max(0, Math.min(H - pxH - 2, rawTop));
+      const clampedLeft = Math.max(0, Math.min(Math.max(0, W - pxW / Math.max(0.1, sxPx)), ctrl.x));
+      ctrl.el.style.left = `${Math.round(offsetX + clampedLeft * sxPx)}px`;
+      ctrl.el.style.top = `${Math.round(offsetY + clampedTop * syPx)}px`;
       ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
       ctrl.el.style.minWidth = `${Math.min(minW, maxAllowW)}px`;
-      ctrl.el.style.height = `${Math.round(effH)}px`;
+      ctrl.el.style.height = `${Math.round(pxH)}px`;
     }
     ctrl.el.dataset.uiId = ctrl.id;
     if (ctrl.badgeEl) ctrl.badgeEl.textContent = ctrl.id;

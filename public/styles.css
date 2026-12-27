@@ -1902,9 +1902,9 @@ h2 { font-size: 1.2rem; }
   background: linear-gradient(180deg, #f2885f 0%, #e06a3d 100%);
   color: #fff;
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  padding: 0 14px;
+  padding: 0 8px;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(44, 42, 40, 0.16);
   white-space: nowrap;
