@@ -112,6 +112,7 @@ const BUILTINS = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'ATN2', 'DEG', 'RAD', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN', 'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT', 'GETVAL',
+  'VBXMIN', 'VBXMAX', 'VBYMIN', 'VBYMAX', 'VBSTEP',
   'VBNONE', 'VBAXISNONE', 'VBAXISCENTER', 'VBAXISFRAME', 'VBCANVAS', 'VBAXIS',
   'TRUE', 'FALSE', 'VBRED', 'VBBLUE', 'VBGREEN', 'VBYELLOW', 'VBORANGE', 'VBBLACK', 'VBWHITE', 'VBCYAN', 'VBMAGENTA', 'VBCRLF', 'VBNEWLINE', 'VBTAB',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
@@ -190,6 +191,11 @@ const DESCRIPTIONS = {
   VBAXISFRAME: 'Konstante (2): Achsen als Rahmen am Rand',
   VBCANVAS: 'Position in Canvas-Pixeln von oben links (fest)',
   VBAXIS: 'Position in DRAWAXIS-Koordinaten (wandert mit)',
+  VBXMIN: 'Linker sichtbarer X-Rand nach aktuellem Zoom/Pan',
+  VBXMAX: 'Rechter sichtbarer X-Rand nach aktuellem Zoom/Pan',
+  VBYMIN: 'Unterer sichtbarer Y-Rand nach aktuellem Zoom/Pan',
+  VBYMAX: 'Oberer sichtbarer Y-Rand nach aktuellem Zoom/Pan',
+  VBSTEP: 'Passende Schrittweite zum aktuellen Zoom (~250 Punkte)',
   LABEL: 'Text-Label auf der Form: LABEL "name", "Text", x, y [, b, h [, vbCanvas|vbAxis]]',
   CHECKBOX: 'Kontrollkästchen auf der Form: CHECKBOX "name", "Text", x, y [, 0|1 [, vbCanvas|vbAxis]]',
   SLIDER: 'Schieberegler auf der Form: SLIDER "name", x, y, min, max, wert [, step [, b [, vbCanvas|vbAxis]]]',
@@ -1036,7 +1042,19 @@ const handlers = {
   },
   drawAxis(xmin, xmax, ymin, ymax, axisMode = 'center') {
     renderer3D.reset();
-    world = { xmin, xmax, ymin, ymax, showAxes: true, axisMode };
+    const vw = getViewWorld();
+    const tol = Math.max(1e-6, Math.abs(vw.xmax - vw.xmin) * 1e-4);
+    const sameLiveView =
+      Math.abs(xmin - vw.xmin) <= tol &&
+      Math.abs(xmax - vw.xmax) <= tol &&
+      Math.abs(ymin - vw.ymin) <= tol &&
+      Math.abs(ymax - vw.ymax) <= tol;
+    if (inFormZoom || sameLiveView) {
+      // Preserve live zoom/pan when BASIC echoes vbXMin..vbYMax back into DRAWAXIS
+      world = { ...world, showAxes: true, axisMode };
+    } else {
+      world = { xmin, xmax, ymin, ymax, showAxes: true, axisMode };
+    }
     turtle.wx = 0;
     turtle.wy = 0;
     render();
@@ -1098,6 +1116,16 @@ const handlers = {
   },
   getMouse() {
     return mouseState;
+  },
+  getViewBounds() {
+    const vw = getViewWorld();
+    return {
+      xmin: vw.xmin,
+      xmax: vw.xmax,
+      ymin: vw.ymin,
+      ymax: vw.ymax,
+      step: Math.max(1e-6, (vw.xmax - vw.xmin) / 250),
+    };
   },
   clear() {
     segments = [];
@@ -1920,9 +1948,39 @@ function stopFpsMonitor() {
 }
 
 let activeFormSession = null;
+let inFormZoom = false;
+let formZoomRaf = null;
+
+function triggerFormZoom() {
+  if (!activeFormSession || inFormZoom || !activeFormSession.hasSub?.('Form_Zoom')) return;
+  if (formZoomRaf !== null) return;
+  const run = () => {
+    formZoomRaf = null;
+    if (!activeFormSession || inFormZoom) return;
+    inFormZoom = true;
+    try {
+      activeFormSession.callEvent('Form_Zoom');
+    } catch (err) {
+      if (err instanceof BasicError) {
+        setStatus(`Zeile ${err.line ?? '?'}: ${err.message}`, true);
+      } else {
+        setStatus('Fehler in Form_Zoom: ' + err.message, true);
+      }
+    } finally {
+      inFormZoom = false;
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') formZoomRaf = requestAnimationFrame(run);
+  else run();
+}
 
 function stopFormMode() {
   activeFormSession = null;
+  inFormZoom = false;
+  if (formZoomRaf !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(formZoomRaf);
+    formZoomRaf = null;
+  }
   canvasUI?.setEventHandler?.(null);
   canvasUI?.setRuntimeLocked?.(false);
 }
@@ -1988,10 +2046,12 @@ async function runProgram() {
         const hasFormEvents =
           session.hasSub?.('Form_Load') ||
           session.hasSub?.('Form_Click') ||
-          session.hasSub?.('Form_KeyDown');
+          session.hasSub?.('Form_KeyDown') ||
+          session.hasSub?.('Form_Zoom');
         if (canvasUI && (canvasUI.count() > 0 || hasFormEvents)) {
           // VB6-style Form mode: keep program alive waiting for control & form events!
           activeFormSession = session;
+          if (session.hasSub?.('Form_Zoom')) activePlots = [];
           const EVENT_SUFFIX = {
             click: '_Click',
             dblclick: '_DblClick',
@@ -2348,6 +2408,7 @@ function stepAxisZoom(axis, dir) {
   else if (axis === 'y') viewZoomY = Math.max(0.1, Math.min(10, viewZoomY * factor));
   updateZoomUI();
   render();
+  triggerFormZoom();
 }
 
 function stepZoom(dir) {
@@ -2357,6 +2418,7 @@ function stepZoom(dir) {
   viewZoom = ZOOM_STEPS[nextIdx];
   updateZoomUI();
   render();
+  triggerFormZoom();
 }
 
 const canvasZoomXOut = document.getElementById('canvasZoomXOut');
@@ -2381,6 +2443,7 @@ if (canvasAspectBtn) {
     axisEqualOverride = !isEqualAspect();
     updateAspectUI();
     render();
+    triggerFormZoom();
   });
 }
 
@@ -2398,6 +2461,7 @@ if (canvasZoomOut && canvasZoomIn && canvasZoomReset) {
     updateZoomUI();
     updateAspectUI();
     render();
+    triggerFormZoom();
   });
   updateZoomUI();
   updateAspectUI();
@@ -2462,6 +2526,7 @@ canvas.addEventListener('pointermove', (e) => {
   viewPanX = panDrag.startPanX - (dxPx / rect.width) * (vw.xmax - vw.xmin);
   viewPanY = panDrag.startPanY + (dyPx / rect.height) * (vw.ymax - vw.ymin);
   render();
+  triggerFormZoom();
 });
 const endPanDrag = (e) => {
   mouseState = { ...mouseState, btn: 0 };
@@ -2687,6 +2752,7 @@ if (canvasFitBtn) {
     viewPanY = (minY + maxY) / 2 - (world.ymin + world.ymax) / 2;
     updateZoomUI();
     render();
+    triggerFormZoom();
   });
 }
 

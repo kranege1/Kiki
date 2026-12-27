@@ -61,6 +61,7 @@ const TURTLE_WORDS = new Set([
 let currentRunStartedAt = 0;
 let currentAngleMode = 'DEG';
 let currentMouseGetter = null;
+let currentViewGetter = null;
 let currentUI = null;
 
 function toRad(angle) {
@@ -128,6 +129,7 @@ const BUILTIN_NAMES = new Set([
   'UCASE', 'LCASE', 'LEFT', 'RIGHT', 'MID', 'INSTR', 'VAL', 'STR', 'CHR', 'ASC',
   'SGN', 'TAN', 'ATN', 'EXP', 'LOG', 'FIX', 'UBOUND', 'LBOUND',
   'TRIM', 'REPLACE', 'SPACE', 'TIMER', 'PI', 'MIN', 'MAX', 'MOUSEX', 'MOUSEY', 'MOUSEBTN',
+  'VBXMIN', 'VBXMAX', 'VBYMIN', 'VBYMAX', 'VBSTEP',
   'LASTKEY', 'KEYDOWN', 'CLICKED', 'GETTEXT', 'GETVAL',
   'CINT', 'CLNG', 'CDBL', 'CSTR', 'CBOOL', 'IIF',
 ]);
@@ -201,7 +203,7 @@ function tokenize(line) {
       const raw = line.slice(i, j);
       const upper = raw.toUpperCase();
       // Keywords & built-ins stay case-insensitive; variables & user names are case-sensitive (R !== r)
-      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN' || upper === 'LASTKEY' || Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, upper);
+      const isReserved = KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper) || upper === 'PI' || upper === 'TIMER' || upper === 'MOUSEX' || upper === 'MOUSEY' || upper === 'MOUSEBTN' || upper === 'LASTKEY' || upper === 'VBXMIN' || upper === 'VBXMAX' || upper === 'VBYMIN' || upper === 'VBYMAX' || upper === 'VBSTEP' || Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, upper);
       out.push({ t: 'ident', v: isReserved ? upper : raw });
       i = j;
       continue;
@@ -432,6 +434,16 @@ class Parser {
       if (name === 'MOUSEX') return currentMouseGetter ? (Number(currentMouseGetter().x) || 0) : 0;
       if (name === 'MOUSEY') return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
       if (name === 'MOUSEBTN') return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
+      if (name === 'VBXMIN') return currentViewGetter ? (Number(currentViewGetter().xmin) || -10) : -10;
+      if (name === 'VBXMAX') return currentViewGetter ? (Number(currentViewGetter().xmax) || 10) : 10;
+      if (name === 'VBYMIN') return currentViewGetter ? (Number(currentViewGetter().ymin) || -10) : -10;
+      if (name === 'VBYMAX') return currentViewGetter ? (Number(currentViewGetter().ymax) || 10) : 10;
+      if (name === 'VBSTEP') {
+        if (!currentViewGetter) return 0.1;
+        const vb = currentViewGetter();
+        const span = Math.abs((Number(vb.xmax) || 10) - (Number(vb.xmin) || -10));
+        return Number(vb.step) > 0 ? Number(vb.step) : Math.max(1e-6, span / 250);
+      }
       if (name === 'LASTKEY') return currentUI?.getLastKey ? String(currentUI.getLastKey() || '') : '';
       if (Object.prototype.hasOwnProperty.call(NAMED_CONSTANTS, name)) return NAMED_CONSTANTS[name];
       if (BUILTIN_NAMES.has(name)) {
@@ -532,6 +544,20 @@ class Parser {
         return currentMouseGetter ? (Number(currentMouseGetter().y) || 0) : 0;
       case 'MOUSEBTN':
         return currentMouseGetter ? (currentMouseGetter().btn ? 1 : 0) : 0;
+      case 'VBXMIN':
+        return currentViewGetter ? (Number(currentViewGetter().xmin) || -10) : -10;
+      case 'VBXMAX':
+        return currentViewGetter ? (Number(currentViewGetter().xmax) || 10) : 10;
+      case 'VBYMIN':
+        return currentViewGetter ? (Number(currentViewGetter().ymin) || -10) : -10;
+      case 'VBYMAX':
+        return currentViewGetter ? (Number(currentViewGetter().ymax) || 10) : 10;
+      case 'VBSTEP': {
+        if (!currentViewGetter) return 0.1;
+        const vb = currentViewGetter();
+        const span = Math.abs((Number(vb.xmax) || 10) - (Number(vb.xmin) || -10));
+        return Number(vb.step) > 0 ? Number(vb.step) : Math.max(1e-6, span / 250);
+      }
       case 'LASTKEY':
         return currentUI?.getLastKey ? String(currentUI.getLastKey() || '') : '';
       case 'KEYDOWN':
@@ -899,7 +925,7 @@ export function validateBasic(source) {
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && token.v !== 'LASTKEY' && tokens[i - 1]?.v !== '.' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
+      if (token.t === 'ident' && token.v !== 'TIMER' && token.v !== 'RND' && token.v !== 'PI' && token.v !== 'MOUSEX' && token.v !== 'MOUSEY' && token.v !== 'MOUSEBTN' && token.v !== 'LASTKEY' && token.v !== 'VBXMIN' && token.v !== 'VBXMAX' && token.v !== 'VBYMIN' && token.v !== 'VBYMAX' && token.v !== 'VBSTEP' && tokens[i - 1]?.v !== '.' && BUILTIN_NAMES.has(token.v) && tokens[i + 1]?.v !== '(') {
         add(index, `„${token.v}" braucht Klammern, z. B. ${token.v}(10).`);
       }
     }
@@ -1135,6 +1161,9 @@ export function runBasic(source, options = {}) {
   currentMouseGetter = typeof options.getMouse === 'function'
     ? options.getMouse
     : (typeof turtle.getMouse === 'function' ? turtle.getMouse : null);
+  currentViewGetter = typeof options.getViewBounds === 'function'
+    ? options.getViewBounds
+    : (typeof turtle.getViewBounds === 'function' ? turtle.getViewBounds : null);
   currentUI = options.ui || turtle.ui || null;
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart } = compile(parsed.entries);

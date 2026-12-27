@@ -681,8 +681,9 @@ LABEL "lblInfo", "y = 2.0 * SIN(1.5 * x)", 16, 56, 260, 26, vbCanvas
 BUTTON "btnReset", "Reset", 448, 18, 84, 34, vbCanvas
 ' === END_FORM_LAYOUT ===
 
-REM Live-Sinus mit Slider, Checkbox & Label (VB6 Form-Modus)
+REM Live-Sinus mit Slider, Checkbox, Label & Zoom-Anbindung (VB6 Form-Modus)
 HT
+DRAWAXIS -6, 6, -4.5, 4.5, vbAxisCenter
 
 SUB Zeichne()
   a = sldAmp.Value
@@ -690,15 +691,15 @@ SUB Zeichne()
   CLS
   BGCOLOR "#fffdf9"
   IF chkGrid.Checked = 1 THEN
-    DRAWAXIS -6, 6, -4.5, 4.5, vbAxisCenter
+    DRAWAXIS vbXMin, vbXMax, vbYMin, vbYMax, vbAxisCenter
   ELSE
-    DRAWAXIS -6, 6, -4.5, 4.5, vbNone
+    DRAWAXIS vbXMin, vbXMax, vbYMin, vbYMax, vbNone
   END IF
   lblInfo.Text = "y = " & CSTR(ROUND(a, 1)) & " * SIN(" & CSTR(ROUND(f, 1)) & " * x)"
   COLOR vbBlue
   PENWIDTH 3
   erster = 1
-  FOR x = -6 TO 6 STEP 0.08
+  FOR x = vbXMin TO vbXMax STEP vbStep
     y = a * SIN(DEG(f * x))
     IF erster = 1 THEN
       PU
@@ -712,6 +713,10 @@ SUB Zeichne()
 END SUB
 
 SUB Form_Load()
+  CALL Zeichne()
+END SUB
+
+SUB Form_Zoom()
   CALL Zeichne()
 END SUB
 

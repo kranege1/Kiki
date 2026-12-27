@@ -8,7 +8,7 @@
  */
 
 const EVENTS_BY_KIND = {
-  form: ['Load', 'Click', 'KeyDown'],
+  form: ['Load', 'Click', 'KeyDown', 'Zoom'],
   button: ['Click', 'DblClick', 'MouseEnter', 'MouseLeave'],
   textbox: ['Change', 'Enter', 'Focus', 'Blur'],
   label: ['Click', 'DblClick'],
