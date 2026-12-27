@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v74';
+const APP_VERSION = 'v75';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -198,7 +198,7 @@ const CONTROL = new Set([
   'AND', 'OR', 'NOT', 'MOD', 'STOP',
 ]);
 const COMMANDS = new Set([
-  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'WALK',
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
@@ -359,7 +359,9 @@ const DESCRIPTIONS = {
   SFXVOL: 'Effekt-Lautstärke setzen: SFXVOL 85',
   SAY: 'Text vorlesen: SAY("Hallo!", "W"|"M", "Stimme")',
   SPRITE: 'Spielfigur setzen: SPRITE "/images/held.png", x, y [, groessePct]',
+  SPRITEFRAMES: 'Laufbilder: SPRITEFRAMES "stand.png", "walk1.png", "walk2.png"',
   WALK: 'Spielfigur laufen lassen: WALK x, y [, tempo]',
+  WALKAREA: 'Begehbarer Boden: WALKAREA x1,y1, x2,y2, x3,y3… | DEBUG | OFF',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
@@ -689,6 +691,56 @@ let lastBgImageObj = null;
 const bgImageCache = new Map();
 let sceneSprite = null;
 let spriteWalkRaf = null;
+let spriteWalkFrames = null; // [stand, walk1, walk2]
+let walkArea = null;         // [{ x, y }, ...]
+let walkAreaDebug = false;
+
+function pointInPolygon(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y;
+    const xj = poly[j].x, yj = poly[j].y;
+    const hit = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const abx = bx - ax, aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1e-9) return { x: ax, y: ay };
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  return { x: ax + t * abx, y: ay + t * aby };
+}
+
+function clampToWalkArea(x, y) {
+  if (!walkArea || walkArea.length < 3) return { x, y };
+  if (pointInPolygon(x, y, walkArea)) return { x, y };
+  let best = { x: walkArea[0].x, y: walkArea[0].y };
+  let bestD2 = Infinity;
+  for (let i = 0; i < walkArea.length; i++) {
+    const a = walkArea[i];
+    const b = walkArea[(i + 1) % walkArea.length];
+    const p = closestPointOnSegment(x, y, a.x, a.y, b.x, b.y);
+    const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d2 < bestD2) { bestD2 = d2; best = p; }
+  }
+  return best;
+}
+
+function getWalkDepthScale(y) {
+  if (!walkArea || walkArea.length < 3) return 1;
+  let minY = Infinity, maxY = -Infinity;
+  for (const pt of walkArea) {
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  const span = maxY - minY;
+  if (span <= 1) return 1;
+  const t = Math.max(0, Math.min(1, (y - minY) / span));
+  return 1 - t * 0.16;
+}
 
 function stopSpriteWalk() {
   if (spriteWalkRaf !== null) {
@@ -711,16 +763,18 @@ function tickSpriteWalk(ts) {
   const dist = Math.hypot(dx, dy);
   const step = Math.max(8, sceneSprite.speed || 38) * dt;
   if (dist <= step) {
-    sceneSprite.x = sceneSprite.tx;
-    sceneSprite.y = sceneSprite.ty;
+    const end = clampToWalkArea(sceneSprite.tx, sceneSprite.ty);
+    sceneSprite.x = end.x;
+    sceneSprite.y = end.y;
     sceneSprite.walking = false;
     sceneSprite.phase = 0;
     render();
     return;
   }
-  sceneSprite.x += (dx / dist) * step;
-  sceneSprite.y += (dy / dist) * step;
-  sceneSprite.phase += dt * 13.5;
+  const next = clampToWalkArea(sceneSprite.x + (dx / dist) * step, sceneSprite.y + (dy / dist) * step);
+  sceneSprite.x = next.x;
+  sceneSprite.y = next.y;
+  sceneSprite.phase += dt * 11.5;
   render();
   if (typeof requestAnimationFrame === 'function') {
     spriteWalkRaf = requestAnimationFrame(tickSpriteWalk);
@@ -1090,24 +1144,80 @@ function render() {
     ctx.restore();
   }
 
+  if (walkAreaDebug && walkArea && walkArea.length >= 3) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(67, 160, 71, 0.28)';
+    ctx.strokeStyle = '#66ff77';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    walkArea.forEach((pt, idx) => {
+      const px = toCanvasX(pt.x, vw);
+      const py = toCanvasY(pt.y, vw);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    walkArea.forEach((pt, idx) => {
+      const px = toCanvasX(pt.x, vw);
+      const py = toCanvasY(pt.y, vw);
+      ctx.fillStyle = '#66ff77';
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      const lbl = `${idx + 1}: ${Math.round(pt.x)},${Math.round(pt.y)}`;
+      ctx.strokeText(lbl, px, py - 5);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(lbl, px, py - 5);
+    });
+    ctx.restore();
+  }
+
   if (sceneSprite && sceneSprite.url) {
-    const spImg = getBgImageObj(sceneSprite.url);
+    // Choose stride frame when walking & SPRITEFRAMES are configured
+    let drawUrl = sceneSprite.url;
+    const hasStrideFrames = spriteWalkFrames && spriteWalkFrames.length >= 2;
+    if (sceneSprite.walking && hasStrideFrames) {
+      // Cycle walk1 -> stand -> walk2 -> stand (or walk1 -> stand if 2 frames)
+      const seq = spriteWalkFrames.length >= 3
+        ? [spriteWalkFrames[1], spriteWalkFrames[0], spriteWalkFrames[2], spriteWalkFrames[0]]
+        : [spriteWalkFrames[1], spriteWalkFrames[0]];
+      const frameIdx = Math.floor(sceneSprite.phase / 1.45) % seq.length;
+      const candidate = seq[frameIdx];
+      if (candidate && getBgImageObj(candidate)) drawUrl = candidate;
+    }
+    const spImg = getBgImageObj(drawUrl) || getBgImageObj(sceneSprite.url);
     if (spImg) {
       const spX = toCanvasX(sceneSprite.x, vw);
       const spY = toCanvasY(sceneSprite.y, vw);
-      const targetH = Math.max(24, (H * Math.max(5, Math.min(90, sceneSprite.heightPct || 32))) / 100);
+      const depthScale = getWalkDepthScale(sceneSprite.y);
+      const targetH = Math.max(24, ((H * Math.max(5, Math.min(90, sceneSprite.heightPct || 32))) / 100) * depthScale);
       const ar = spImg.naturalWidth / Math.max(1, spImg.naturalHeight);
       const targetW = targetH * ar;
-      const bob = sceneSprite.walking ? Math.abs(Math.sin(sceneSprite.phase)) * (targetH * 0.045) : 0;
-      const tilt = sceneSprite.walking ? sceneSprite.facing * Math.sin(sceneSprite.phase) * 0.045 : 0;
-      const stretch = sceneSprite.walking ? 1 + Math.sin(sceneSprite.phase * 2) * 0.018 : 1;
+      const bob = sceneSprite.walking
+        ? Math.abs(Math.sin(sceneSprite.phase)) * (targetH * (hasStrideFrames ? 0.025 : 0.048))
+        : 0;
+      const tilt = sceneSprite.walking
+        ? sceneSprite.facing * Math.sin(sceneSprite.phase) * (hasStrideFrames ? 0.015 : 0.045)
+        : 0;
+      const stretch = sceneSprite.walking
+        ? 1 + Math.sin(sceneSprite.phase * 2) * (hasStrideFrames ? 0.01 : 0.018)
+        : 1;
 
       // Soft ground contact shadow anchored directly under boots
       const shadowScale = sceneSprite.walking ? Math.max(0.75, 1 - bob / (targetH * 0.25)) : 1;
       ctx.save();
-      ctx.fillStyle = 'rgba(14, 12, 18, 0.34)';
+      ctx.fillStyle = 'rgba(14, 12, 18, 0.36)';
       ctx.beginPath();
-      ctx.ellipse(spX, spY + 2, targetW * 0.36 * shadowScale, Math.max(4, targetH * 0.042 * shadowScale), 0, 0, Math.PI * 2);
+      ctx.ellipse(spX, spY + 2, targetW * 0.38 * shadowScale, Math.max(4, targetH * 0.042 * shadowScale), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -1127,6 +1237,9 @@ function render() {
 function resetScene() {
   stopSpriteWalk();
   sceneSprite = null;
+  spriteWalkFrames = null;
+  walkArea = null;
+  walkAreaDebug = false;
   bgColor = '#fffdf9';
   bgImageUrl = '';
   lastBgImageObj = null;
@@ -1439,13 +1552,14 @@ const handlers = {
     }
     const prevFacing = sceneSprite?.facing || 1;
     const nextH = Number.isFinite(heightPct) && heightPct > 0 ? heightPct : (sceneSprite?.heightPct || 32);
+    const pos = clampToWalkArea(Number(x) || 0, Number(y) || 0);
     stopSpriteWalk();
     sceneSprite = {
       url: clean,
-      x: Number(x) || 0,
-      y: Number(y) || 0,
-      tx: Number(x) || 0,
-      ty: Number(y) || 0,
+      x: pos.x,
+      y: pos.y,
+      tx: pos.x,
+      ty: pos.y,
       heightPct: nextH,
       facing: prevFacing,
       speed: 38,
@@ -1456,10 +1570,38 @@ const handlers = {
     getBgImageObj(clean);
     render();
   },
+  setSpriteFrames(urls) {
+    const list = (urls || []).map((u) => String(u || '').trim()).filter(Boolean);
+    spriteWalkFrames = list.length >= 2 ? list : null;
+    for (const u of list) getBgImageObj(u);
+    render();
+  },
+  setWalkArea(points) {
+    walkArea = Array.isArray(points) && points.length >= 3 ? points : null;
+    if (sceneSprite && walkArea) {
+      const clamped = clampToWalkArea(sceneSprite.x, sceneSprite.y);
+      sceneSprite.x = clamped.x;
+      sceneSprite.y = clamped.y;
+      const target = clampToWalkArea(sceneSprite.tx, sceneSprite.ty);
+      sceneSprite.tx = target.x;
+      sceneSprite.ty = target.y;
+    }
+    render();
+  },
+  setWalkAreaDebug(on) {
+    walkAreaDebug = Boolean(on);
+    render();
+  },
+  clearWalkArea() {
+    walkArea = null;
+    walkAreaDebug = false;
+    render();
+  },
   walkSprite(tx, ty, speed) {
     if (!sceneSprite) return;
-    const nx = Number(tx) || 0;
-    const ny = Number(ty) || 0;
+    const target = clampToWalkArea(Number(tx) || 0, Number(ty) || 0);
+    const nx = target.x;
+    const ny = target.y;
     if (Math.abs(nx - sceneSprite.x) > 0.25) {
       sceneSprite.facing = nx < sceneSprite.x ? -1 : 1;
     }

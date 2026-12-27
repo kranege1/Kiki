@@ -868,20 +868,24 @@ SUB MaleSzene()
   DRAWAXIS 0, 100, 0, 100, vbNone
   IF szene = 1 THEN
     CALL MaleGasse()
+    WALKAREA 16, 19, 26, 22, 37, 25, 56, 25, 68, 22, 82, 22, 82, 19
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 33, 21, 30
+      SPRITE "/images/uhrturm-held.png", 34, 21, 30
     END IF
   ELSEIF szene = 2 THEN
     CALL MaleCafe()
+    WALKAREA 12, 19, 17, 25, 23, 25, 23, 19, 85, 19, 88, 20
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 20, 15, 42
+      SPRITE "/images/uhrturm-held.png", 18, 21, 38
     END IF
   ELSE
     CALL MaleKammer()
+    WALKAREA 14, 18, 20, 22, 80, 22, 86, 18
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 26, 17, 33
+      SPRITE "/images/uhrturm-held.png", 26, 19, 33
     END IF
   END IF
+  SPRITEFRAMES "/images/uhrturm-held.png", "/images/uhrturm-held-walk1.png", "/images/uhrturm-held-walk2.png"
   letzteSzene = szene
   CALL UpdateUI()
 END SUB
@@ -898,7 +902,7 @@ SUB Sag(msg AS STRING)
 END SUB
 
 SUB NimmNotiz()
-  WALK 18, 22
+  WALK 18, 20
   IF hatNotiz = 0 THEN
     hatNotiz = 1
     SFX "paper"
@@ -910,7 +914,7 @@ SUB NimmNotiz()
 END SUB
 
 SUB NimmOel()
-  WALK 78, 15
+  WALK 82, 19
   IF hatOel = 0 THEN
     hatOel = 1
     SFX "pickup"
@@ -922,7 +926,7 @@ SUB NimmOel()
 END SUB
 
 SUB NimmSchluessel()
-  WALK 28, 15
+  WALK 20, 24
   IF hatSchluessel = 1 THEN
     CALL Sag("Den Uhr-Schlüssel hast du schon.")
   ELSEIF sprachLeni = 0 THEN
@@ -937,7 +941,7 @@ SUB NimmSchluessel()
 END SUB
 
 SUB OeffneTuer()
-  WALK 47, 25
+  WALK 46, 25
   IF tuerOffen = 1 THEN
     szene = 3
     SFX "footstep"
@@ -1002,22 +1006,17 @@ SUB Form_Click()
     ELSEIF mx >= 37 AND mx <= 58 AND my >= 25 AND my <= 66 THEN
       CALL OeffneTuer()
     ELSEIF mx >= 68 AND mx <= 99 AND my >= 25 AND my <= 68 THEN
-      WALK 78, 24
+      WALK 74, 22
       szene = 2
       SFX "cafe"
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
       CALL MaleSzene()
     ELSEIF mx >= 20 AND mx <= 33 AND my >= 22 AND my <= 90 THEN
-      WALK 28, 22
+      WALK 26, 21
       CALL Sag("Die alte Laterne wirft warmes Licht auf das Pflaster.")
     ELSE
-      zx = mx
-      zy = my
-      IF zx < 10 THEN zx = 10
-      IF zx > 90 THEN zx = 90
-      IF zy < 14 THEN zy = 14
-      IF zy > 25 THEN zy = 25
-      WALK zx, zy
+      ' WALKAREA hält die Figur automatisch am Boden!
+      WALK mx, my
     END IF
   ELSEIF szene = 2 THEN
     IF mx >= 41 AND mx <= 66 AND my >= 32 AND my <= 80 THEN
@@ -1027,14 +1026,11 @@ SUB Form_Click()
     ELSEIF mx >= 15 AND mx <= 32 AND my >= 35 AND my <= 54 THEN
       CALL NimmSchluessel()
     ELSE
-      zx = mx
-      IF zx < 12 THEN zx = 12
-      IF zx > 88 THEN zx = 88
-      WALK zx, 15
+      WALK mx, my
     END IF
   ELSE
     IF mx >= 39 AND mx <= 64 AND my >= 42 AND my <= 80 THEN
-      WALK 38, 19
+      WALK 39, 19
       SFX "bell"
       CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
     ELSEIF mx >= 11 AND mx <= 37 AND my >= 28 AND my <= 66 THEN
@@ -1044,20 +1040,14 @@ SUB Form_Click()
       WALK 76, 21
       CALL Sag("Das Uhrwerk summt geheimnisvoll: III · VI · IX.")
     ELSEIF mx >= 40 AND mx <= 63 AND my >= 15 AND my <= 36 THEN
-      WALK 38, 19
+      WALK 39, 19
       IF gewonnen = 1 THEN
         CALL Sag("Der goldene Sonnen-Pokal gehört jetzt dir! Bravo!")
       ELSE
         CALL Sag("Die Truhe hat ein 3-stelliges Zahlenschloss unten.")
       END IF
     ELSE
-      zx = mx
-      zy = my
-      IF zx < 12 THEN zx = 12
-      IF zx > 88 THEN zx = 88
-      IF zy < 14 THEN zy = 14
-      IF zy > 23 THEN zy = 23
-      WALK zx, zy
+      WALK mx, my
     END IF
   END IF
 END SUB
@@ -1098,7 +1088,7 @@ END SUB
 
 SUB btnTalk_Click()
   IF szene = 2 THEN
-    WALK 53, 15
+    WALK 21, 22
     IF sprachLeni = 0 THEN
       sprachLeni = 1
       CALL Sag("Leni: 'Nimm den Schlüssel & das Öl – such im Papierkorb!'")
@@ -1144,7 +1134,7 @@ SUB btnGo_Click()
 END SUB
 
 SUB btnCode_Click()
-  WALK 38, 19
+  WALK 39, 19
   IF txtCode.Text = "369" THEN
     gewonnen = 1
     SFX "win"

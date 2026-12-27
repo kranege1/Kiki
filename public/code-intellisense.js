@@ -777,11 +777,29 @@ export const COMMAND_SPECS = {
   WALK: {
     kind: 'cmd',
     paren: false,
-    doc: 'Spielfigur sanft animiert zu (x, y) laufen lassen',
+    doc: 'Spielfigur sanft animiert zu (x, y) laufen lassen (bleibt im WALKAREA-Boden)',
     params: [
       p('x', 'Ziel-X'),
       p('y', 'Ziel-Y (Fußpunkt)'),
       p('tempo', 'Optional: Geschwindigkeit in Einheiten/Sek. (Standard: 38)'),
+    ],
+  },
+  SPRITEFRAMES: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Lauf-Animationsbilder (Standbild, Schritt 1, Schritt 2…) festlegen',
+    params: [
+      p('stand', 'Bild-URL im Stehen'),
+      p('walk1', 'Bild-URL Schritt 1'),
+      p('walk2', 'Optional: Bild-URL Schritt 2'),
+    ],
+  },
+  WALKAREA: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Begehbaren Bodenbereich als Polygon festlegen – Figur läuft nie in die Luft',
+    params: [
+      p('ecken', 'x1, y1, x2, y2, x3, y3… (mind. 3 Ecken) oder DEBUG / OFF', ['DEBUG', 'OFF']),
     ],
   },
   RANDOMIZE: { kind: 'cmd', paren: false, doc: 'Zufallszahlen neu mischen', params: [] },

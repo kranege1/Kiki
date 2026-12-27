@@ -46,7 +46,7 @@ const KEYWORDS = new Set([
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
-  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'WALK',
+  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
@@ -1100,6 +1100,16 @@ export function validateBasic(source) {
     }
     if (word === 'WALK' && (commaCount !== 1 && commaCount !== 2)) {
       add(index, 'WALK braucht x, y [, tempo].');
+    }
+    if (word === 'SPRITEFRAMES' && (commaCount < 1 || commaCount > 3)) {
+      add(index, 'SPRITEFRAMES braucht 2 bis 4 Bild-URLs, z. B. SPRITEFRAMES "stand.png", "walk1.png", "walk2.png".');
+    }
+    if (word === 'WALKAREA') {
+      const upper1 = rest[0]?.v?.toUpperCase?.();
+      const isMode = rest.length === 1 && (upper1 === 'DEBUG' || upper1 === 'OFF' || upper1 === 'CLEAR');
+      if (!isMode && (!rest.length || commaCount < 5 || (commaCount + 1) % 2 !== 0)) {
+        add(index, 'WALKAREA braucht mindestens 3 Ecken (6 Zahlen: x1, y1, x2, y2, x3, y3…) oder DEBUG / OFF.');
+      }
     }
     if (word === 'PENWIDTH') {
       if (!rest.length) add(index, 'PENWIDTH braucht eine Zahl, z. B. PENWIDTH 5.');
@@ -2242,6 +2252,54 @@ export function runBasic(source, options = {}) {
       }
       if (!p.atEnd()) p.fail('WALK braucht x, y [, tempo].');
       if (turtle.walkSprite) turtle.walkSprite(x, y, speed);
+      return {};
+    }
+
+    if (word === 'SPRITEFRAMES') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const urls = [];
+      while (true) {
+        urls.push(String(p.expression() ?? ''));
+        if (!p.isOp(',')) break;
+        p.next();
+      }
+      if (urls.length < 2 || !p.atEnd()) p.fail('SPRITEFRAMES braucht 2–4 Bild-URLs.');
+      if (turtle.setSpriteFrames) turtle.setSpriteFrames(urls);
+      return {};
+    }
+
+    if (word === 'WALKAREA') {
+      const inner = unwrapArgs(tokens.slice(1));
+      if (inner.length === 1 && inner[0].t === 'ident') {
+        const mode = inner[0].v.toUpperCase();
+        if (mode === 'DEBUG') {
+          if (turtle.setWalkAreaDebug) turtle.setWalkAreaDebug(true);
+          return {};
+        }
+        if (mode === 'OFF' || mode === 'CLEAR') {
+          if (turtle.clearWalkArea) turtle.clearWalkArea();
+          return {};
+        }
+      }
+      const p = new Parser(inner, line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const nums = [];
+      while (true) {
+        nums.push(asNum(p.expression(), line));
+        if (!p.isOp(',')) break;
+        p.next();
+      }
+      if (nums.length < 6 || nums.length % 2 !== 0 || !p.atEnd()) {
+        p.fail('WALKAREA braucht mindestens 3 Ecken (x1, y1, x2, y2, x3, y3…).');
+      }
+      const pts = [];
+      for (let i = 0; i < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] });
+      if (turtle.setWalkArea) turtle.setWalkArea(pts);
       return {};
     }
 
