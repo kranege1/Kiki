@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v75';
+const APP_VERSION = 'v76';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -445,7 +445,27 @@ function getViewWorld() {
   };
 }
 
+function getBgImageRect() {
+  const img = (bgImageUrl && getBgImageObj(bgImageUrl)) || lastBgImageObj;
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+  const imgAr = img.naturalWidth / img.naturalHeight;
+  const canvasAr = W / Math.max(1, H);
+  let dw = W, dh = H, dx = 0, dy = 0;
+  if (canvasAr > imgAr) {
+    dw = H * imgAr;
+    dx = (W - dw) / 2;
+  } else {
+    dh = W / imgAr;
+    dy = (H - dh) / 2;
+  }
+  return { left: dx, top: dy, right: dx + dw, bottom: dy + dh, w: dw, h: dh, img };
+}
+
 function getPlotRect(vw = getViewWorld()) {
+  if (bgImageUrl && vw.showAxes && vw.axisMode === 'none') {
+    const bgRect = getBgImageRect();
+    if (bgRect) return bgRect;
+  }
   if (vw.showAxes && vw.axisMode === 'frame') {
     const left = 48;
     const top = 14;
@@ -860,20 +880,11 @@ function render() {
   if (bgImageUrl) {
     const img = getBgImageObj(bgImageUrl);
     if (img) lastBgImageObj = img;
-    const drawImg = img || lastBgImageObj;
-    if (drawImg) {
-      // Full-bleed cover draw (zero letterboxing bars!)
-      const imgAr = drawImg.naturalWidth / Math.max(1, drawImg.naturalHeight);
-      const canvasAr = W / Math.max(1, H);
-      let dw = W, dh = H, dx = 0, dy = 0;
-      if (canvasAr > imgAr) {
-        dh = W / imgAr;
-        dy = (H - dh) / 2;
-      } else {
-        dw = H * imgAr;
-        dx = (W - dw) / 2;
-      }
-      ctx.drawImage(drawImg, dx, dy, dw, dh);
+    const bgRect = getBgImageRect();
+    if (bgRect) {
+      // Full-scene contain draw so nothing (oil can, floor, door) gets cropped
+      // and SPRITE/WALKAREA/MOUSE stay pixel-locked to the artwork on every screen!
+      ctx.drawImage(bgRect.img, bgRect.left, bgRect.top, bgRect.w, bgRect.h);
     }
   }
 
@@ -1199,7 +1210,8 @@ function render() {
       const spX = toCanvasX(sceneSprite.x, vw);
       const spY = toCanvasY(sceneSprite.y, vw);
       const depthScale = getWalkDepthScale(sceneSprite.y);
-      const targetH = Math.max(24, ((H * Math.max(5, Math.min(90, sceneSprite.heightPct || 32))) / 100) * depthScale);
+      const spRect = getPlotRect(vw);
+      const targetH = Math.max(24, ((spRect.h * Math.max(5, Math.min(90, sceneSprite.heightPct || 32))) / 100) * depthScale);
       const ar = spImg.naturalWidth / Math.max(1, spImg.naturalHeight);
       const targetW = targetH * ar;
       const bob = sceneSprite.walking

@@ -868,21 +868,22 @@ SUB MaleSzene()
   DRAWAXIS 0, 100, 0, 100, vbNone
   IF szene = 1 THEN
     CALL MaleGasse()
-    WALKAREA 16, 19, 26, 22, 37, 25, 56, 25, 68, 22, 82, 22, 82, 19
+    WALKAREA 16, 18, 26, 22, 37, 25, 56, 25, 68, 22, 82, 22, 82, 18
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 34, 21, 30
+      SPRITE "/images/uhrturm-held.png", 34, 21, 34
     END IF
   ELSEIF szene = 2 THEN
     CALL MaleCafe()
-    WALKAREA 12, 19, 17, 25, 23, 25, 23, 19, 85, 19, 88, 20
+    ' Nahaufnahme im Café: Figur steht in natürlicher Kindergröße vor dem Tresen am Boden
+    WALKAREA 12, 1, 12, 7, 86, 7, 86, 1
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 18, 21, 38
+      SPRITE "/images/uhrturm-held.png", 16, 2, 62
     END IF
   ELSE
     CALL MaleKammer()
-    WALKAREA 14, 18, 20, 22, 80, 22, 86, 18
+    WALKAREA 14, 17, 20, 22, 80, 22, 86, 17
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 26, 19, 33
+      SPRITE "/images/uhrturm-held.png", 26, 19, 36
     END IF
   END IF
   SPRITEFRAMES "/images/uhrturm-held.png", "/images/uhrturm-held-walk1.png", "/images/uhrturm-held-walk2.png"
@@ -914,7 +915,7 @@ SUB NimmNotiz()
 END SUB
 
 SUB NimmOel()
-  WALK 82, 19
+  WALK 78, 2
   IF hatOel = 0 THEN
     hatOel = 1
     SFX "pickup"
@@ -926,7 +927,7 @@ SUB NimmOel()
 END SUB
 
 SUB NimmSchluessel()
-  WALK 20, 24
+  WALK 24, 2
   IF hatSchluessel = 1 THEN
     CALL Sag("Den Uhr-Schlüssel hast du schon.")
   ELSEIF sprachLeni = 0 THEN
@@ -1088,7 +1089,7 @@ END SUB
 
 SUB btnTalk_Click()
   IF szene = 2 THEN
-    WALK 21, 22
+    WALK 44, 2
     IF sprachLeni = 0 THEN
       sprachLeni = 1
       CALL Sag("Leni: 'Nimm den Schlüssel & das Öl – such im Papierkorb!'")
