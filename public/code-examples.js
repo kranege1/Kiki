@@ -345,32 +345,30 @@ FOR a = 0 TO 360 STEP 6
 NEXT a
 LEGEND "Radar-Animation"`,
 
-  ui_demo: `REM VB6-Style Form: Buttons, Textfeld & Events (auch per 🎛 UI verschiebbar!)
+  ui_demo: `' === FORM_LAYOUT ===
+LABEL "lblTitle", "Wie heißt du?", 40, 42, 220, 28, vbCanvas
+TEXTBOX "txtName", 40, 78, 220, 36, "Anna", vbCanvas
+BUTTON "btnHallo", "Hallo sagen!", 40, 128, 126, 36, vbCanvas
+BUTTON "btnClear", "Leeren", 176, 128, 84, 36, vbCanvas
+LABEL "lblResult", "Tippe deinen Namen ein und klicke auf Hallo!", 40, 182, 360, 28, vbCanvas
+' === END_FORM_LAYOUT ===
+
+REM VB6-Style Form: feste 100%-Ansicht mit vbCanvas-Elementen
 CLS
 HT
-DRAWAXIS -10, 10, -8, 8, vbNone
-LEGEND "Namen eintippen & auf Hallo klicken!"
-TEXTBOX "txtName", 0, 2.5, 0, 0, "Anna", vbAxis
-BUTTON "btnHallo", "Hallo sagen!", -3.2, -0.5, vbAxis
-BUTTON "btnClear", "Leeren", 3.2, -0.5, vbAxis
-COLOR vbBlue
-TEXT "Tippe etwas ein und drücke einen Button", -5.8, -3.5
 
 SUB btnHallo_Click()
-  n = GETTEXT("txtName")
+  n = txtName.Text
   IF n = "" THEN n = "Freund"
-  CLS
+  lblResult.Text = "Hallo " & n & "!"
   PRINT "Hallo "; n; "!"
-  COLOR vbGreen
-  TEXT "Hallo " & n & "!", -2.8, -3.5
   BEEP
 END SUB
 
 SUB btnClear_Click()
-  SETTEXT "txtName", ""
-  CLS
-  COLOR vbBlack
-  TEXT "Textfeld geleert!", -2.8, -3.5
+  txtName.Text = ""
+  lblResult.Text = "Textfeld geleert!"
+  PRINT "Textfeld geleert!"
 END SUB`,
 
   // 6. Benchmark & Leistung

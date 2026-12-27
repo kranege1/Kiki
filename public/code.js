@@ -852,6 +852,7 @@ function render() {
     ctx.restore();
   }
   updateAspectUI();
+  updateZoomUI();
   canvasUI?.syncPositions();
 }
 
@@ -2058,6 +2059,15 @@ async function runProgram() {
           // VB6-style Form mode: keep program alive waiting for control & form events!
           activeFormSession = session;
           if (session.hasSub?.('Form_Zoom')) activePlots = [];
+          if (isPureFormZoomLocked()) {
+            viewZoom = 1;
+            viewZoomX = 1;
+            viewZoomY = 1;
+            viewPanX = 0;
+            viewPanY = 0;
+            axisEqualOverride = null;
+          }
+          updateZoomUI();
           const EVENT_SUFFIX = {
             click: '_Click',
             dblclick: '_DblClick',
@@ -2177,6 +2187,12 @@ debuggerCtl = setupDebugger({
 
 function loadExample(name) {
   if (EXAMPLES[name]) {
+    viewZoom = 1;
+    viewZoomX = 1;
+    viewZoomY = 1;
+    viewPanX = 0;
+    viewPanY = 0;
+    axisEqualOverride = null;
     editor.value = canvasUI?.loadFromSource ? canvasUI.loadFromSource(EXAMPLES[name]) : EXAMPLES[name];
     refreshEditor();
     runProgram();
@@ -2396,19 +2412,52 @@ if (canvasStrokeScale) {
   });
 }
 
+function isPureFormZoomLocked() {
+  if (renderer3D.isActive()) return false;
+  if (!canvasUI || canvasUI.count() === 0) return false;
+  if (world.showAxes && world.axisMode !== 'none') return false;
+  if (activeFormSession?.hasSub?.('Form_Zoom')) return false;
+  if (/\bSUB\s+Form_Zoom\b/i.test(editor?.value || '')) return false;
+  return true;
+}
+
 function updateZoomUI() {
+  const locked = isPureFormZoomLocked();
   if (canvasZoomReset) {
-    if (Math.abs(viewZoomX - 1) > 0.01 || Math.abs(viewZoomY - 1) > 0.01) {
+    if (locked) {
+      canvasZoomReset.textContent = '100%';
+    } else if (Math.abs(viewZoomX - 1) > 0.01 || Math.abs(viewZoomY - 1) > 0.01) {
       canvasZoomReset.textContent = `X:${Math.round(viewZoom * viewZoomX * 100)}% Y:${Math.round(viewZoom * viewZoomY * 100)}%`;
     } else {
       canvasZoomReset.textContent = `${Math.round(viewZoom * 100)}%`;
     }
+    canvasZoomReset.disabled = locked;
+    canvasZoomReset.title = locked
+      ? 'Form-Modus: feste 100 %-Ansicht'
+      : 'Zoom & Position zurücksetzen (100%)';
   }
-  if (canvasZoomOut) canvasZoomOut.disabled = viewZoom <= ZOOM_STEPS[0];
-  if (canvasZoomIn) canvasZoomIn.disabled = viewZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  if (canvasZoomOut) {
+    canvasZoomOut.disabled = locked || viewZoom <= ZOOM_STEPS[0];
+    canvasZoomOut.title = locked ? 'Form-Modus: feste 100 %-Ansicht' : 'Verkleinern (−)';
+  }
+  if (canvasZoomIn) {
+    canvasZoomIn.disabled = locked || viewZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    canvasZoomIn.title = locked ? 'Form-Modus: feste 100 %-Ansicht' : 'Vergrößern (+)';
+  }
+  const fitBtn = document.getElementById('canvasFitBtn');
+  if (fitBtn) {
+    fitBtn.disabled = locked;
+    fitBtn.title = locked ? 'Form-Modus: feste 100 %-Ansicht' : 'Alles einpassen (Auto-Fit)';
+  }
+  const moreBtn = document.getElementById('canvasMoreBtn');
+  if (moreBtn) {
+    moreBtn.disabled = locked;
+    moreBtn.title = locked ? 'Form-Modus: feste 100 %-Ansicht' : 'Achsen & Strichdicke';
+  }
 }
 
 function stepAxisZoom(axis, dir) {
+  if (isPureFormZoomLocked()) return;
   const factor = dir > 0 ? 1.25 : 0.8;
   if (axis === 'x') viewZoomX = Math.max(0.1, Math.min(10, viewZoomX * factor));
   else if (axis === 'y') viewZoomY = Math.max(0.1, Math.min(10, viewZoomY * factor));
@@ -2418,6 +2467,7 @@ function stepAxisZoom(axis, dir) {
 }
 
 function stepZoom(dir) {
+  if (isPureFormZoomLocked()) return;
   let idx = ZOOM_STEPS.findIndex((z) => z >= viewZoom - 1e-6);
   if (idx < 0) idx = ZOOM_STEPS.length - 1;
   const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, idx + dir));
@@ -2506,6 +2556,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
+  if (isPureFormZoomLocked()) return;
   const cam = renderer3D.getCamera();
   panDrag = { x: e.clientX, y: e.clientY, startPanX: viewPanX, startPanY: viewPanY, startYaw: cam.yaw, startPitch: cam.pitch };
   canvas.classList.add('is-dragging');
