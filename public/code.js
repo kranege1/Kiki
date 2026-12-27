@@ -18,6 +18,10 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
+const APP_VERSION = 'v63';
+const ideVersionEl = document.getElementById('ideVersion');
+if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
+
 const BASE_W = 640;
 const BASE_H = 440;
 let W = BASE_W;
