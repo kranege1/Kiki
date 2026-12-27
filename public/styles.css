@@ -196,6 +196,7 @@ h2 { font-size: 1.2rem; }
 }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .msg .bubble {
+  box-sizing: border-box;
   max-width: min(92%, 1400px);
   padding: 12px 15px;
   border-radius: 20px;
@@ -206,7 +207,18 @@ h2 { font-size: 1.2rem; }
 }
 .msg.user { justify-content: flex-end; }
 .msg.user .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 7px; }
-.msg.assistant .bubble { background: var(--surface); border-bottom-left-radius: 7px; }
+.msg.assistant .bubble {
+  background: var(--surface);
+  border-bottom-left-radius: 7px;
+  min-width: min(calc(100% - 44px), 520px);
+}
+.msg.assistant .bubble:has(pre),
+.msg.assistant .bubble:has(.chat-3d-card),
+.msg.assistant .bubble:has(.math-block),
+.msg.assistant .bubble:has(.table-wrap) {
+  width: min(calc(100% - 44px), 1180px);
+  max-width: min(96%, 1180px);
+}
 .msg .bubble p { margin: 0 0 0.55em; }
 .msg .bubble p:last-child { margin-bottom: 0; }
 .msg .bubble ul, .msg .bubble ol { margin: 0.3em 0 0.6em; padding-left: 1.25em; }
@@ -337,7 +349,7 @@ h2 { font-size: 1.2rem; }
 .msg .meta .voice-toggle-select {
   flex: 0 1 auto;
   width: auto !important;
-  max-width: 170px;
+  max-width: 240px;
   min-width: 0;
   font-size: 12px;
   padding: 3px 6px;
