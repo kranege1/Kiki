@@ -19,7 +19,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v67';
+const APP_VERSION = 'v68';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -102,7 +102,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -230,6 +230,7 @@ const DESCRIPTIONS = {
   DASHED: 'ab jetzt gestrichelte Linien zeichnen',
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
   BGCOLOR: 'Hintergrundfarbe ändern: BGCOLOR "schwarz"',
+  BGIMAGE: 'Hintergrundbild über die ganze Zeichenfläche: BGIMAGE "/images/uhrturm-gasse.png"',
   ARROW: 'Pfeil zeichnen: ARROW x1, y1, x2, y2',
   PAUSE: 'kurz warten (Animation): PAUSE 50',
   WAIT: 'kurz warten (Animation): WAIT 50',
@@ -578,6 +579,28 @@ let mouseState = { x: 0, y: 0, btn: 0 };
 let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
+let bgImageUrl = '';
+const bgImageCache = new Map();
+
+function isDarkHex(c) {
+  const m = String(c || '').match(/^#([0-9a-f]{6})$/i);
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (r * 299 + g * 587 + b * 114) / 1000 < 120;
+}
+
+function getBgImageObj(url) {
+  if (!url || typeof Image === 'undefined') return null;
+  let img = bgImageCache.get(url);
+  if (!img) {
+    img = new Image();
+    img.onload = () => render();
+    img.src = url;
+    bgImageCache.set(url, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 const renderer3D = createRenderer3D({
   getCtx: () => ctx,
   getSize: () => ({ W, H }),
@@ -625,6 +648,24 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
+
+  if (bgImageUrl) {
+    const img = getBgImageObj(bgImageUrl);
+    if (img) {
+      // Full-bleed cover draw (zero letterboxing bars!)
+      const imgAr = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const canvasAr = W / Math.max(1, H);
+      let dw = W, dh = H, dx = 0, dy = 0;
+      if (canvasAr > imgAr) {
+        dh = W / imgAr;
+        dy = (H - dh) / 2;
+      } else {
+        dw = H * imgAr;
+        dx = (W - dw) / 2;
+      }
+      ctx.drawImage(img, dx, dy, dw, dh);
+    }
+  }
 
   const bar3d = document.getElementById('canvas3dBar');
   const is3d = renderer3D.isActive();
@@ -831,10 +872,21 @@ function render() {
       y = found;
     }
     placedTextBoxes.push({ x, y, w, h });
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.78)';
-    ctx.fillRect(x - 2, y - 8, w + 4, 16);
-    ctx.fillStyle = t.color;
-    ctx.fillText(t.text, x, y);
+    if (bgImageUrl || isDarkHex(bgColor)) {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(18, 16, 22, 0.78)';
+      ctx.strokeText(t.text, x, y);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, x, y);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(255, 253, 249, 0.78)';
+      ctx.fillRect(x - 2, y - 8, w + 4, 16);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, x, y);
+    }
   }
 
   updateLegendOverlay(legendTexts);
@@ -888,6 +940,7 @@ function render() {
 
 function resetScene() {
   bgColor = '#fffdf9';
+  bgImageUrl = '';
   axisEqualOverride = null;
   canvasUI?.clear();
   renderer3D.reset();
@@ -1062,6 +1115,11 @@ const handlers = {
   bgColor(name) {
     const key = String(name || '').toLowerCase();
     bgColor = key.startsWith('#') ? key : COLORS[key] || '#fffdf9';
+    render();
+  },
+  bgImage(url) {
+    bgImageUrl = String(url || '').trim();
+    if (bgImageUrl) getBgImageObj(bgImageUrl);
     render();
   },
   arrow(x1, y1, x2, y2) {

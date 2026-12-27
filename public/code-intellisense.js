@@ -214,6 +214,12 @@ export const COMMAND_SPECS = {
     doc: 'Hintergrundfarbe der Zeichenfläche ändern',
     params: [p('farbe', 'Farbname, vb-Konstante oder RGB(r, g, b)', COLOR_VALUES)],
   },
+  BGIMAGE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Hintergrundbild über die ganze Zeichenfläche legen ("" blendet es aus)',
+    params: [p('url', 'Bild-Pfad oder URL, z. B. "/images/uhrturm-gasse.png"')],
+  },
   PENWIDTH: {
     kind: 'cmd',
     paren: false,

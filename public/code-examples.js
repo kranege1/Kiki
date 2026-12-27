@@ -766,21 +766,21 @@ END SUB
 END SUB`,
 
   uhrturm: `' === FORM_LAYOUT ===
-LABEL "lblScene", "1/3 · Abendgasse", 16, 12, 290, 24, vbCanvas
-LABEL "lblInv", "Inventar: (leer)", 318, 12, 306, 24, vbCanvas
-LABEL "lblDialog", "Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!", 16, 316, 608, 34, vbCanvas
-BUTTON "btnLook", "Schauen", 16, 358, 92, 34, vbCanvas
-BUTTON "btnTake", "Nehmen", 114, 358, 92, 34, vbCanvas
-BUTTON "btnTalk", "Reden", 212, 358, 84, 34, vbCanvas
-BUTTON "btnUse", "Benutzen", 302, 358, 96, 34, vbCanvas
-BUTTON "btnGo", "Ins Café →", 404, 358, 122, 34, vbCanvas
-BUTTON "btnReset", "Neu", 534, 358, 90, 34, vbCanvas
-TEXTBOX "txtCode", 16, 400, 120, 30, "", vbCanvas
-BUTTON "btnCode", "Code prüfen", 144, 400, 132, 30, vbCanvas
-LABEL "lblHint", "Tipp: Klicke Objekte auch direkt oben im Bild an!", 288, 400, 336, 30, vbCanvas
+LABEL "lblScene", "1/3 · Abendgasse", 16, 10, 220, 24, vbCanvas
+LABEL "lblInv", "Inventar: (leer)", 246, 10, 378, 24, vbCanvas
+LABEL "lblDialog", "Eine alte Eisentür klemmt. Klicke dich durch den Uhrturm!", 16, 316, 608, 32, vbCanvas
+BUTTON "btnLook", "Schauen", 16, 356, 92, 32, vbCanvas
+BUTTON "btnTake", "Nehmen", 116, 356, 92, 32, vbCanvas
+BUTTON "btnTalk", "Reden", 216, 356, 84, 32, vbCanvas
+BUTTON "btnUse", "Benutzen", 308, 356, 96, 32, vbCanvas
+BUTTON "btnGo", "Ins Café →", 412, 356, 126, 32, vbCanvas
+BUTTON "btnReset", "Neu", 546, 356, 78, 32, vbCanvas
+TEXTBOX "txtCode", 16, 396, 120, 28, "", vbCanvas
+BUTTON "btnCode", "Code prüfen", 144, 396, 132, 28, vbCanvas
+LABEL "lblHint", "Tipp: Klicke Objekte direkt oben im Bild an!", 288, 396, 336, 28, vbCanvas
 ' === END_FORM_LAYOUT ===
 
-REM Das Geheimnis im alten Uhrturm (Mini-Adventure à la Baphomets Fluch)
+REM Das Geheimnis im alten Uhrturm (mit BGIMAGE + Musik + Point-and-Click!)
 HT
 szene = 1
 hatNotiz = 0
@@ -790,32 +790,6 @@ sprachLeni = 0
 tuerGeoelt = 0
 tuerOffen = 0
 gewonnen = 0
-
-SUB MaleLaterne(x, y, licht AS COLOR)
-  FILL
-  COLOR "#2a2d36"
-  RECT x - 1, y, 2, 24
-  RECT x - 3, y + 24, 6, 4
-  COLOR licht
-  CIRCLE x, y + 26, 6
-  COLOR "#fff5cc"
-  CIRCLE x, y + 26, 2.5
-  NOFILL
-END SUB
-
-SUB MaleZahnrad(x, y, r, farbe AS COLOR)
-  COLOR farbe
-  PENWIDTH 2
-  CIRCLE x, y, r
-  CIRCLE x, y, r * 0.35
-  FOR w = 0 TO 315 STEP 45
-    x1 = x + COS(w) * (r * 0.85)
-    y1 = y + SIN(w) * (r * 0.85)
-    x2 = x + COS(w) * (r * 1.25)
-    y2 = y + SIN(w) * (r * 1.25)
-    LINE x1, y1, x2, y2
-  NEXT w
-END SUB
 
 SUB UpdateUI()
   inv = ""
@@ -854,152 +828,66 @@ SUB UpdateUI()
 END SUB
 
 SUB MaleGasse()
-  FILL
-  ' Nachthimmel & Mond
-  COLOR "#1d2740"
-  RECT 0, 48, 100, 44
-  COLOR "#ffe89e"
-  CIRCLE 82, 81, 5
-  COLOR "#1d2740"
-  CIRCLE 84, 82.5, 4.4
-  ' Kopfsteinpflaster & Hauswand
-  COLOR "#3b3a44"
-  RECT 0, 29, 100, 19
-  COLOR "#594c46"
-  RECT 26, 40, 68, 42
-  COLOR "#3a302d"
-  TRIANGLE 24, 82, 60, 91, 96, 82
-  ' Laterne links
-  CALL MaleLaterne(29, 34, "#ffb74d")
-  ' Papierkorb links
-  COLOR "#4d6b57"
-  RECT 10, 31, 11, 13
-  COLOR "#2f4738"
-  RECT 9, 44, 13, 2.5
-  IF hatNotiz = 0 THEN
-    COLOR "#fff8dc"
-    RECT 13, 45, 4.5, 3.2
-  END IF
-  ' Alte Eisentür (Mitte)
-  IF tuerOffen = 1 THEN
-    COLOR "#ffcf66"
-    RECT 42, 31, 16, 32
-    COLOR "#4a3320"
-    RECT 41, 31, 4, 32
-  ELSE
-    COLOR "#404552"
-    RECT 42, 31, 16, 32
-    COLOR "#252933"
-    ARC 50, 56, 8, 0, 180
-    COLOR "#d9a441"
-    CIRCLE 50, 51, 3.2
-    CIRCLE 54, 44, 1.3
-  END IF
-  ' Warme Café-Tür rechts
-  COLOR "#7a3b2e"
-  RECT 72, 31, 15, 29
-  COLOR "#ffd27a"
-  RECT 74, 42, 11, 14
-  COLOR "#fffdf9"
-  TEXT "CAFE", 74.5, 63
+  BGIMAGE "/images/uhrturm-gasse.jpg"
   NOFILL
+  IF hatNotiz = 0 THEN
+    ' Dezenter goldener Schimmer am Zettel im Papierkorb (links)
+    COLOR "#ffe28a"
+    PENWIDTH 2
+    CIRCLE 13, 39, 4.5
+  END IF
+  IF tuerOffen = 1 THEN
+    ' Warmes Licht aus der geöffneten Eisentür
+    FILL
+    COLOR "#ffd66b"
+    CIRCLE 47, 46, 8
+    COLOR "#fff8d6"
+    CIRCLE 47, 46, 4.5
+    NOFILL
+  END IF
 END SUB
 
 SUB MaleCafe()
-  FILL
-  ' Warme Café-Wand & Theke
-  COLOR "#f0d2b0"
-  RECT 0, 44, 100, 48
-  COLOR "#6b3e26"
-  RECT 0, 29, 100, 18
-  COLOR "#8d5533"
-  RECT 0, 46, 100, 3
-  ' Regal rechts
-  COLOR "#59331d"
-  RECT 64, 62, 26, 2.5
-  ' Kupferne Ölkanne (verschwindet nach dem Nehmen)
-  IF hatOel = 0 THEN
-    COLOR "#d97724"
-    RECT 70, 64.5, 8, 9
-    TRIANGLE 78, 69, 85, 74, 78, 72
-    COLOR "#a65212"
-    RECT 72, 73.5, 4, 2
-  END IF
-  ' Oma Leni hinter der Theke
-  COLOR "#b5483a"
-  RECT 41, 48, 14, 15
-  COLOR "#f3c7a2"
-  CIRCLE 48, 69, 6
-  COLOR "#d8d4cf"
-  CIRCLE 48, 75.5, 3.6
-  COLOR "#2c2a28"
-  CIRCLE 46, 70, 0.9
-  CIRCLE 50, 70, 0.9
-  ' Uhr-Schlüssel auf der Theke
-  IF hatSchluessel = 0 THEN
-    COLOR "#e6b800"
-    CIRCLE 19, 52, 2.6
-    RECT 21, 51, 9, 2
-    RECT 27, 49, 1.5, 2.5
-  END IF
-  ' Kaffeetasse links
-  COLOR "#fffdf9"
-  RECT 30, 49, 5.5, 5
-  COLOR "#6e473b"
-  RECT 30.8, 52.8, 3.9, 1.2
-  ' Schild
-  COLOR "#3a2518"
-  TEXT "Oma Leni", 40.5, 82
+  BGIMAGE "/images/uhrturm-cafe.jpg"
   NOFILL
+  IF hatOel = 0 THEN
+    ' Dezenter goldener Schimmer an der Ölkanne (oben rechts)
+    COLOR "#ffe28a"
+    PENWIDTH 2
+    CIRCLE 77, 74, 7.5
+  END IF
+  IF hatSchluessel = 0 THEN
+    ' Dezenter goldener Schimmer am Schlüssel (links auf der Theke)
+    COLOR "#ffe28a"
+    PENWIDTH 2
+    CIRCLE 23, 45, 5.2
+  END IF
 END SUB
 
 SUB MaleKammer()
-  FILL
-  ' Dunkle Glockenkammer mit Mondlicht
-  COLOR "#2c2426"
-  RECT 0, 29, 100, 63
-  COLOR "#4d5e80"
-  RECT 8, 54, 14, 26
-  ' Zahnräder
-  NOFILL
-  CALL MaleZahnrad(28, 70, 7, "#b8893c")
-  CALL MaleZahnrad(72, 68, 8, "#b8893c")
-  ' Große Bronze-Glocke
-  FILL
-  COLOR "#c4943a"
-  TRIANGLE 38, 63, 50, 86, 62, 63
-  RECT 38, 61, 24, 3
-  COLOR "#6e4f19"
-  CIRCLE 50, 60, 2.8
-  ' Schatztruhe
+  BGIMAGE "/images/uhrturm-kammer.jpg"
   IF gewonnen = 1 THEN
-    COLOR "#ffd54f"
-    RECT 39, 32, 22, 16
-    COLOR "#7a4b23"
-    RECT 39, 32, 22, 9
-    ' Funkelnde Sterne beim Gewinn!
-    FOR i = 1 TO 14
-      sx = 15 + RND(70)
-      sy = 46 + RND(40)
-      COLOR RGB(255, 180 + RND(75), 60 + RND(140))
-      CIRCLE sx, sy, 1.6
+    ' Strahlendes Goldlicht & Funkel-Sterne über der Schatztruhe!
+    FILL
+    COLOR "#ffe28a"
+    CIRCLE 52, 26, 7.5
+    COLOR "#fff8d6"
+    CIRCLE 52, 26, 4.2
+    FOR i = 1 TO 24
+      sx = 14 + RND(72)
+      sy = 34 + RND(54)
+      COLOR RGB(255, 195 + RND(60), 90 + RND(140))
+      CIRCLE sx, sy, 1.4
     NEXT i
-    COLOR "#fffdf9"
-    TEXT "GEWONNEN!", 40, 52
-  ELSE
-    COLOR "#7a4b23"
-    RECT 39, 32, 22, 14
-    COLOR "#523116"
-    RECT 39, 44, 22, 4
-    COLOR "#f2c14e"
-    RECT 48, 39, 4, 5
+    NOFILL
+    COLOR "#ffe699"
+    TEXT "GEWONNEN!", 43, 39
   END IF
-  NOFILL
 END SUB
 
 SUB MaleSzene()
   CLS
-  BGCOLOR "#1d2740"
+  BGCOLOR "#151c33"
   DRAWAXIS 0, 100, 0, 100, vbNone
   IF szene = 1 THEN
     CALL MaleGasse()
@@ -1096,34 +984,34 @@ SUB Form_Click()
   mx = MOUSEX
   my = MOUSEY
   IF szene = 1 THEN
-    IF mx >= 8 AND mx <= 24 AND my >= 29 AND my <= 50 THEN
+    IF mx >= 6 AND mx <= 19 AND my >= 18 AND my <= 48 THEN
       CALL NimmNotiz()
-    ELSEIF mx >= 40 AND mx <= 60 AND my >= 30 AND my <= 68 THEN
+    ELSEIF mx >= 37 AND mx <= 58 AND my >= 25 AND my <= 66 THEN
       CALL OeffneTuer()
-    ELSEIF mx >= 70 AND mx <= 90 AND my >= 30 AND my <= 68 THEN
+    ELSEIF mx >= 68 AND mx <= 99 AND my >= 25 AND my <= 68 THEN
       szene = 2
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
       CALL MaleSzene()
-    ELSEIF mx >= 25 AND mx <= 36 AND my >= 42 AND my <= 72 THEN
+    ELSEIF mx >= 20 AND mx <= 33 AND my >= 22 AND my <= 90 THEN
       CALL Sag("Die alte Laterne wirft warmes Licht auf das Pflaster.")
     END IF
   ELSEIF szene = 2 THEN
-    IF mx >= 38 AND mx <= 60 AND my >= 44 AND my <= 82 THEN
+    IF mx >= 41 AND mx <= 66 AND my >= 32 AND my <= 80 THEN
       CALL btnTalk_Click()
-    ELSEIF mx >= 67 AND mx <= 86 AND my >= 60 AND my <= 78 THEN
+    ELSEIF mx >= 68 AND mx <= 88 AND my >= 60 AND my <= 88 THEN
       CALL NimmOel()
-    ELSEIF mx >= 15 AND mx <= 32 AND my >= 47 AND my <= 58 THEN
+    ELSEIF mx >= 15 AND mx <= 32 AND my >= 35 AND my <= 54 THEN
       CALL NimmSchluessel()
     END IF
   ELSE
-    IF mx >= 36 AND mx <= 64 AND my >= 58 AND my <= 88 THEN
+    IF mx >= 39 AND mx <= 64 AND my >= 42 AND my <= 80 THEN
       BEEP
       CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
-    ELSEIF mx >= 20 AND mx <= 36 AND my >= 62 AND my <= 78 THEN
+    ELSEIF mx >= 11 AND mx <= 37 AND my >= 28 AND my <= 66 THEN
       CALL Sag("Die Zahnräder sind bei III, VI und IX eingerastet.")
-    ELSEIF mx >= 64 AND mx <= 80 AND my >= 60 AND my <= 78 THEN
-      CALL Sag("Ein großes Uhrwerk – drei römische Zahlen: III, VI, IX.")
-    ELSEIF mx >= 38 AND mx <= 62 AND my >= 30 AND my <= 50 THEN
+    ELSEIF mx >= 69 AND mx <= 93 AND my >= 28 AND my <= 70 THEN
+      CALL Sag("Das Uhrwerk summt geheimnisvoll: III · VI · IX.")
+    ELSEIF mx >= 40 AND mx <= 63 AND my >= 15 AND my <= 36 THEN
       IF gewonnen = 1 THEN
         CALL Sag("Der goldene Sonnen-Pokal gehört jetzt dir! Bravo!")
       ELSE

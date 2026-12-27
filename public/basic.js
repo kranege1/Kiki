@@ -48,7 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
+  'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
@@ -1068,6 +1068,9 @@ export function validateBasic(source) {
     if (word === 'BEEP' && tokens.length > 1) {
       add(index, 'BEEP braucht keine Angaben.');
     }
+    if (word === 'BGIMAGE' && (!rest.length || commaCount > 0)) {
+      add(index, 'BGIMAGE braucht eine Bild-Adresse in Anführungszeichen (oder "" zum Ausblenden).');
+    }
     if (word === 'STOPMUSIC' && tokens.length > 1) {
       add(index, 'STOPMUSIC braucht keine Angaben.');
     }
@@ -2059,6 +2062,17 @@ export function runBasic(source, options = {}) {
       }
       if (!p.atEnd()) p.fail(`${word} braucht genau ${spec.count} Zahlen.`);
       if (turtle[spec.fn]) turtle[spec.fn](...nums);
+      return {};
+    }
+
+    if (word === 'BGIMAGE') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const url = String(p.expression() ?? '');
+      if (!p.atEnd()) p.fail('BGIMAGE braucht genau eine Bild-Adresse.');
+      if (turtle.bgImage) turtle.bgImage(url);
       return {};
     }
 

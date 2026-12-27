@@ -1001,15 +1001,16 @@ export function createCanvasUI({
     const sxPx = cRect.width / Math.max(1, W);
     const syPx = cRect.height / Math.max(1, H);
 
-    const minW = ctrl.kind === 'button' ? 108 : ctrl.kind === 'slider' ? 140 : ctrl.kind === 'label' ? 60 : 120;
-    const minH = ctrl.kind === 'label' ? 24 : 34;
+    const autoMinW = ctrl.kind === 'button' ? 96 : ctrl.kind === 'slider' ? 140 : ctrl.kind === 'label' ? 60 : 110;
+    const minW = ctrl.w > 0 ? 40 : autoMinW;
+    const minH = ctrl.h > 0 ? 22 : (ctrl.kind === 'label' ? 24 : 30);
 
     if (ctrl.anchor === 'axis') {
       const pxLeft = offsetX + toCanvasX(ctrl.x, vw) * sxPx;
       const pxTop = offsetY + toCanvasY(ctrl.y, vw) * syPx;
       const rawW = ctrl.w ? Math.abs(scaleX(ctrl.w, vw)) * sxPx : 0;
       const rawH = ctrl.h ? Math.abs(scaleY(ctrl.h, vw)) * syPx : 0;
-      const pxW = Math.max(minW, Math.min(480, rawW || minW));
+      const pxW = Math.max(minW, Math.min(480, rawW || autoMinW));
       const pxH = Math.max(minH, Math.min(180, rawH || minH));
       ctrl.el.style.left = `${Math.round(pxLeft - pxW / 2)}px`;
       ctrl.el.style.top = `${Math.round(pxTop - pxH / 2)}px`;
@@ -1019,14 +1020,18 @@ export function createCanvasUI({
     } else {
       const rawW = ctrl.w ? ctrl.w * sxPx : 0;
       const rawH = ctrl.h ? ctrl.h * syPx : 0;
-      const maxAllowW = Math.max(48, cRect.width - 8);
-      const pxW = Math.max(Math.min(minW, maxAllowW), Math.min(maxAllowW, Math.min(480, rawW || minW)));
+      const maxAllowW = Math.max(40, cRect.width - 8);
+      const pxW = Math.max(Math.min(minW, maxAllowW), Math.min(maxAllowW, Math.min(620, rawW || autoMinW)));
       const pxH = Math.max(minH, Math.min(180, rawH || minH));
+      // Keep vbCanvas controls proportionally placed inside shorter viewports so bottom HUD rows never clip!
+      const syLayout = ctrl.anchor === 'canvas' && H < 430 ? H / 440 : 1;
+      const yPos = ctrl.y * syLayout;
+      const effH = ctrl.anchor === 'canvas' && H < 430 ? Math.max(24, pxH * syLayout) : pxH;
       ctrl.el.style.left = `${Math.round(offsetX + Math.max(0, Math.min(Math.max(0, W - pxW / Math.max(0.1, sxPx)), ctrl.x)) * sxPx)}px`;
-      ctrl.el.style.top = `${Math.round(offsetY + Math.max(0, Math.min(H - 24, ctrl.y)) * syPx)}px`;
+      ctrl.el.style.top = `${Math.round(offsetY + Math.max(0, Math.min(H - effH - 2, yPos)) * syPx)}px`;
       ctrl.el.style.width = rawW ? `${Math.round(pxW)}px` : 'auto';
       ctrl.el.style.minWidth = `${Math.min(minW, maxAllowW)}px`;
-      ctrl.el.style.height = `${Math.round(pxH)}px`;
+      ctrl.el.style.height = `${Math.round(effH)}px`;
     }
     ctrl.el.dataset.uiId = ctrl.id;
     if (ctrl.badgeEl) ctrl.badgeEl.textContent = ctrl.id;
