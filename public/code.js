@@ -47,6 +47,13 @@ function playBeep() {
 const canvas = document.getElementById('turtle');
 const ctx = canvas.getContext('2d');
 const canvasAspectBtn = document.getElementById('canvasAspectBtn');
+const canvasZoomOut = document.getElementById('canvasZoomOut');
+const canvasZoomIn = document.getElementById('canvasZoomIn');
+const canvasZoomReset = document.getElementById('canvasZoomReset');
+const canvasStrokeScale = document.getElementById('canvasStrokeScale');
+const canvasFitBtn = document.getElementById('canvasFitBtn');
+const canvasMoreBtn = document.getElementById('canvasMoreBtn');
+const canvasMoreMenu = document.getElementById('canvasMoreMenu');
 let canvasUI = null;
 const editor = document.getElementById('code');
 const output = document.getElementById('out');
@@ -2450,10 +2457,6 @@ if (typeof ResizeObserver !== 'undefined') {
   }
 }
 
-const canvasZoomOut = document.getElementById('canvasZoomOut');
-const canvasZoomIn = document.getElementById('canvasZoomIn');
-const canvasZoomReset = document.getElementById('canvasZoomReset');
-const canvasStrokeScale = document.getElementById('canvasStrokeScale');
 if (canvasStrokeScale) {
   canvasStrokeScale.addEventListener('change', () => {
     const val = parseFloat(canvasStrokeScale.value);
@@ -2721,8 +2724,6 @@ function clientToWorld(clientX, clientY) {
 }
 
 // Compact ⚙ popover for X± / Y± / 1:1 / stroke-width
-const canvasMoreBtn = document.getElementById('canvasMoreBtn');
-const canvasMoreMenu = document.getElementById('canvasMoreMenu');
 if (canvasMoreBtn && canvasMoreMenu) {
   const closeMore = () => {
     canvasMoreMenu.hidden = true;
@@ -2829,7 +2830,6 @@ if (canvasCoords) {
 }
 
 // Auto-Fit button (⊡): zoom & pan so all drawn objects fit nicely inside the canvas
-const canvasFitBtn = document.getElementById('canvasFitBtn');
 if (canvasFitBtn) {
   canvasFitBtn.addEventListener('click', () => {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
