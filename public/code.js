@@ -8,6 +8,7 @@ import { setupLayout } from '/code-layout.js';
 import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
 import { detectPlottedFunctions, formatCoordValue } from '/code-plot.js';
+import { createAudioEngine, saveMidiFile, listMidiFiles, deleteMidiFile } from '/code-audio.js';
 import {
   extractUserSymbols,
   getActiveCallContext,
@@ -18,7 +19,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v66';
+const APP_VERSION = 'v67';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -27,25 +28,11 @@ const BASE_H = 440;
 let W = BASE_W;
 let H = BASE_H;
 
-let audioCtx = null;
+const audioEngine = createAudioEngine({
+  onStatus: (msg, err) => setStatus(msg, err),
+});
 function playBeep() {
-  try {
-    const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtor) return;
-    audioCtx = audioCtx || new AudioCtor();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    const now = audioCtx.currentTime;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.2);
-  } catch {}
+  audioEngine.beep();
 }
 
 const canvas = document.getElementById('turtle');
@@ -113,7 +100,7 @@ const CONTROL = new Set([
   'AND', 'OR', 'NOT', 'MOD', 'STOP',
 ]);
 const COMMANDS = new Set([
-  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP',
+  'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
@@ -264,6 +251,11 @@ const DESCRIPTIONS = {
   WHILE: 'Schleife solange Bedingung wahr ist (mit WEND)',
   WEND: 'beendet WHILE-Schleife',
   BEEP: 'kurzer Ton',
+  TONE: 'einzelner Ton: TONE frequenz, dauerMs',
+  PLAY: 'Melodie abspielen: PLAY "T120 O4 C4 D4 E4 G2" [, TRUE]',
+  PLAYMIDI: 'MIDI-Datei abspielen: PLAYMIDI "song.mid" [, TRUE]',
+  STOPMUSIC: 'laufende Musik sofort stoppen',
+  MUSICVOL: 'Musik-Lautstärke setzen: MUSICVOL 60',
   TRIM: 'Leerzeichen am Rand entfernen',
   REPLACE: 'Text ersetzen: REPLACE(text, alt, neu)',
   SPACE: 'Leerzeichen erzeugen: SPACE(5)',
@@ -1158,6 +1150,25 @@ const handlers = {
   },
   beep() {
     playBeep();
+  },
+  tone(freq, ms) {
+    audioEngine.tone(freq, ms);
+  },
+  playMml(mml, loop) {
+    audioEngine.playMml(mml, loop);
+  },
+  playMidi(file, loop) {
+    audioEngine.playMidi(file, loop);
+  },
+  stopMusic() {
+    audioEngine.stop();
+  },
+  setMusicVol(vol) {
+    const v = audioEngine.setVolume(vol);
+    const slider = document.getElementById('musicVolSlider');
+    const lbl = document.getElementById('musicVolVal');
+    if (slider) slider.value = String(Math.round(v));
+    if (lbl) lbl.textContent = `${Math.round(v)}%`;
   },
   getMouse() {
     return mouseState;
@@ -2083,6 +2094,7 @@ function triggerFormZoom() {
 }
 
 function stopFormMode() {
+  audioEngine.stop();
   activeFormSession = null;
   inFormZoom = false;
   if (formZoomRaf !== null && typeof cancelAnimationFrame === 'function') {
@@ -2478,6 +2490,7 @@ document.getElementById('clearOut').addEventListener('click', () => {
 if (dbgStop) {
   dbgStop.addEventListener('click', () => {
     asyncRunToken += 1;
+    audioEngine.stop();
     stopFormMode();
     canvasUI?.cancelWaitKey();
     setRunState('idle', 'Bereit');
@@ -3010,3 +3023,82 @@ if (ideDock) {
 if (ideDrawerClose) {
   ideDrawerClose.addEventListener('click', () => setDockTab(null));
 }
+
+// 🎵 Musik & MIDI drawer (upload, preview, insert PLAYMIDI, volume & stop)
+const midiFileInput = document.getElementById('midiFileInput');
+const midiListEl = document.getElementById('midiList');
+const musicStopBtn = document.getElementById('musicStopBtn');
+const musicTestBtn = document.getElementById('musicTestBtn');
+const musicVolSlider = document.getElementById('musicVolSlider');
+const musicVolVal = document.getElementById('musicVolVal');
+
+async function refreshMidiList() {
+  if (!midiListEl) return;
+  const files = await listMidiFiles();
+  midiListEl.innerHTML = '';
+  if (!files.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'Noch keine .mid-Dateien gespeichert. Lade oben eine Datei hoch!';
+    midiListEl.append(li);
+    return;
+  }
+  for (const name of files) {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.className = 'name';
+    span.textContent = name;
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn small';
+    playBtn.textContent = '▶';
+    playBtn.title = 'Anhören';
+    playBtn.addEventListener('click', () => audioEngine.playMidi(name, false));
+    const insBtn = document.createElement('button');
+    insBtn.type = 'button';
+    insBtn.className = 'btn small ghost';
+    insBtn.textContent = 'Einfügen';
+    insBtn.title = 'PLAYMIDI-Befehl in den Code einfügen';
+    insBtn.addEventListener('click', () => {
+      const snippet = `\nPLAYMIDI "${name}", TRUE\n`;
+      const pos = editor.selectionStart ?? editor.value.length;
+      replaceRangeUndoSafe(pos, editor.selectionEnd ?? pos, snippet);
+      refreshEditor();
+      setStatus(`PLAYMIDI "${name}", TRUE eingefügt.`);
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn small ghost is-del-btn';
+    delBtn.textContent = '🗑';
+    delBtn.title = 'Löschen';
+    delBtn.addEventListener('click', async () => {
+      await deleteMidiFile(name);
+      await refreshMidiList();
+      setStatus(`MIDI „${name}“ entfernt.`);
+    });
+    li.append(span, playBtn, insBtn, delBtn);
+    midiListEl.append(li);
+  }
+}
+
+midiFileInput?.addEventListener('change', async () => {
+  const file = midiFileInput.files?.[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    await saveMidiFile(file.name, buf);
+    await refreshMidiList();
+    setStatus(`MIDI „${file.name}“ gespeichert!`);
+  } catch (err) {
+    setStatus(err.message || 'Konnte .mid nicht laden.', true);
+  } finally {
+    midiFileInput.value = '';
+  }
+});
+musicStopBtn?.addEventListener('click', () => audioEngine.stop());
+musicTestBtn?.addEventListener('click', () => audioEngine.playMml('T130 O4 Ibell C8 E8 G8 >C4 <G8 >C4', false));
+musicVolSlider?.addEventListener('input', () => {
+  const v = audioEngine.setVolume(musicVolSlider.value);
+  if (musicVolVal) musicVolVal.textContent = `${Math.round(v)}%`;
+});
+refreshMidiList();

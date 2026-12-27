@@ -46,7 +46,7 @@ const KEYWORDS = new Set([
   'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT',
   'DIM', 'AS', 'INTEGER', 'LONG', 'SINGLE', 'DOUBLE', 'STRING', 'BOOLEAN',
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
-  'CONST', 'PSET', 'LINE', 'BEEP',
+  'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
   'BGCOLOR', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
@@ -1068,6 +1068,21 @@ export function validateBasic(source) {
     if (word === 'BEEP' && tokens.length > 1) {
       add(index, 'BEEP braucht keine Angaben.');
     }
+    if (word === 'STOPMUSIC' && tokens.length > 1) {
+      add(index, 'STOPMUSIC braucht keine Angaben.');
+    }
+    if (word === 'TONE' && commaCount !== 1) {
+      add(index, 'TONE braucht frequenz, dauerMs (z. B. TONE 440, 250).');
+    }
+    if (word === 'PLAY' && commaCount > 1) {
+      add(index, 'PLAY braucht "melodie" [, TRUE|FALSE].');
+    }
+    if (word === 'PLAYMIDI' && commaCount > 1) {
+      add(index, 'PLAYMIDI braucht "datei.mid" [, TRUE|FALSE].');
+    }
+    if (word === 'MUSICVOL' && (!rest.length || commaCount > 0)) {
+      add(index, 'MUSICVOL braucht eine Lautstärke 0–100.');
+    }
     if (word === 'PENWIDTH') {
       if (!rest.length) add(index, 'PENWIDTH braucht eine Zahl, z. B. PENWIDTH 5.');
       else if (commaCount > 0) add(index, 'PENWIDTH nimmt nur eine Zahl.');
@@ -2049,6 +2064,68 @@ export function runBasic(source, options = {}) {
 
     if (word === 'BEEP') {
       if (turtle.beep) turtle.beep();
+      return {};
+    }
+
+    if (word === 'TONE') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const freq = asNum(p.expression(), line);
+      if (!p.isOp(',')) p.fail('TONE braucht frequenz, dauerMs.');
+      p.next();
+      const ms = asNum(p.expression(), line);
+      if (!p.atEnd()) p.fail('TONE nimmt genau zwei Zahlen: frequenz, dauerMs.');
+      if (turtle.tone) turtle.tone(freq, ms);
+      return {};
+    }
+
+    if (word === 'PLAY') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const mml = String(p.expression() ?? '');
+      let loop = false;
+      if (p.isOp(',')) {
+        p.next();
+        loop = truth(p.expression());
+      }
+      if (!p.atEnd()) p.fail('PLAY braucht "melodie" [, TRUE|FALSE].');
+      if (turtle.playMml) turtle.playMml(mml, loop);
+      return {};
+    }
+
+    if (word === 'PLAYMIDI') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const file = String(p.expression() ?? '');
+      let loop = false;
+      if (p.isOp(',')) {
+        p.next();
+        loop = truth(p.expression());
+      }
+      if (!p.atEnd()) p.fail('PLAYMIDI braucht "datei.mid" [, TRUE|FALSE].');
+      if (turtle.playMidi) turtle.playMidi(file, loop);
+      return {};
+    }
+
+    if (word === 'STOPMUSIC') {
+      if (turtle.stopMusic) turtle.stopMusic();
+      return {};
+    }
+
+    if (word === 'MUSICVOL') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.getArrayItem = (name, idx) => getArrayItem(frame, name, idx, line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const vol = asNum(p.expression(), line);
+      if (!p.atEnd()) p.fail('MUSICVOL nimmt nur eine Zahl (0–100).');
+      if (turtle.setMusicVol) turtle.setMusicVol(vol);
       return {};
     }
 

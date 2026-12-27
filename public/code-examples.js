@@ -1087,6 +1087,8 @@ SUB ResetSpiel()
 END SUB
 
 SUB Form_Load()
+  MUSICVOL 45
+  PLAY "T104 O4 L8 Ibell E4 G# B A G# F# E2 E4 G# B >C# <B A G#2", TRUE
   CALL MaleSzene()
 END SUB
 
@@ -1211,8 +1213,7 @@ END SUB
 SUB btnCode_Click()
   IF txtCode.Text = "369" THEN
     gewonnen = 1
-    BEEP
-    BEEP
+    PLAY "T155 O5 Ibell C8 E8 G8 >C4", FALSE
     CALL Sag("KLICK! Der Sonnen-Pokal leuchtet! Abenteuer gelöst!")
     CALL MaleSzene()
   ELSE

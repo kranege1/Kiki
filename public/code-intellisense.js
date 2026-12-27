@@ -704,6 +704,37 @@ export const COMMAND_SPECS = {
   ST: { kind: 'cmd', paren: false, doc: 'Schildkröte einblenden', params: [] },
   SHOWTURTLE: { kind: 'cmd', paren: false, doc: 'Schildkröte einblenden', params: [] },
   BEEP: { kind: 'cmd', paren: false, doc: 'Kurzen Signalton abspielen', params: [] },
+  TONE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Einzelnen Ton in Hertz für eine Dauer spielen',
+    params: [p('freq', 'Tonhöhe in Hz (z. B. 440 = A4)'), p('ms', 'Dauer in Millisekunden (z. B. 250)')],
+  },
+  PLAY: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Melodie in QBasic-MML-Notation abspielen',
+    params: [
+      p('melodie', 'z. B. "T120 O4 Ibell C4 D4 E4 G2"'),
+      p('loop', 'Optional: TRUE für Endlosschleife', ['TRUE', 'FALSE']),
+    ],
+  },
+  PLAYMIDI: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Hochgeladene .mid-Musikdatei abspielen',
+    params: [
+      p('datei', 'Dateiname aus dem 🎵 Musik-Menü, z. B. "song.mid"'),
+      p('loop', 'Optional: TRUE für Endlosschleife', ['TRUE', 'FALSE']),
+    ],
+  },
+  STOPMUSIC: { kind: 'cmd', paren: false, doc: 'Laufende Musik / MIDI sofort stoppen', params: [] },
+  MUSICVOL: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Musik-Lautstärke einstellen (0–100)',
+    params: [p('prozent', 'Lautstärke von 0 (stumm) bis 100 (laut)')],
+  },
   RANDOMIZE: { kind: 'cmd', paren: false, doc: 'Zufallszahlen neu mischen', params: [] },
   DEG: {
     kind: 'cmd',

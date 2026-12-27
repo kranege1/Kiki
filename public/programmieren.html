@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=66" />
+<link rel="stylesheet" href="/styles.css?v=67" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -13,7 +13,7 @@
     <div class="ide-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧪 Programmieren mit Kiki</h1>
-      <span class="ide-version-badge" id="ideVersion" title="Aktuelle Version von /programmieren">v66</span>
+      <span class="ide-version-badge" id="ideVersion" title="Aktuelle Version von /programmieren">v67</span>
     </div>
     <a class="btn small ghost" href="/sprache">📖 Sprache &amp; Befehle</a>
   </header>
@@ -409,7 +409,37 @@
               <code>Form_Click / Form_KeyDown</code><span>Form-Klick &amp; Tastatur</span>
             </div>
           </div>
+          <div class="cmd-group">
+            <h3>🎵 Musik &amp; MIDI</h3>
+            <div class="cmd-grid">
+              <code>TONE freq, ms</code><span>einzelner Ton (z. B. 440, 250)</span>
+              <code>PLAY "T120 O4 C4 E4 G2"</code><span>Melodie (optional , TRUE = Loop)</span>
+              <code>PLAYMIDI "song.mid"</code><span>hochgeladene .mid-Datei</span>
+              <code>MUSICVOL 60</code><span>Lautstärke 0–100</span>
+              <code>STOPMUSIC</code><span>Musik sofort stoppen</span>
+            </div>
+          </div>
         </div>
+      </section>
+    </div>
+
+    <div class="ide-drawer-panel" data-dock-panel="music" hidden>
+      <section class="save-panel ide-panel-flat">
+        <div class="music-controls-row">
+          <label class="btn small" for="midiFileInput">📂 .mid hochladen</label>
+          <input type="file" id="midiFileInput" accept=".mid,.midi,audio/midi" hidden />
+          <button type="button" class="btn small ghost" id="musicTestBtn">♪ Test-Melodie</button>
+          <button type="button" class="btn small ghost" id="musicStopBtn">⏹ Stop</button>
+          <label class="music-vol-wrap">
+            <span>Lautstärke</span>
+            <input type="range" id="musicVolSlider" min="0" max="100" value="60" />
+            <span id="musicVolVal">60%</span>
+          </label>
+        </div>
+        <p class="muted" style="font-size:.78rem;margin:8px 0 0">
+          Beispiel: <code>PLAY "T115 O4 Ibell E8 G8 B8 A8 G2", TRUE</code> · Stimmen: <code>Ipiano</code>, <code>Ibell</code>, <code>Isynth</code>, <code>Iretro</code>
+        </p>
+        <ul class="saved-list" id="midiList"></ul>
       </section>
     </div>
   </div>
@@ -418,6 +448,7 @@
     <button type="button" class="ide-dock-btn" data-dock="ai">✨ KI-Hilfe</button>
     <button type="button" class="ide-dock-btn" data-dock="save">💾 Meine Programme</button>
     <button type="button" class="ide-dock-btn" data-dock="examples">💡 Beispiele</button>
+    <button type="button" class="ide-dock-btn" data-dock="music">🎵 Musik</button>
     <button type="button" class="ide-dock-btn" data-dock="help">📘 Kurz-Hilfe</button>
     <span class="ide-dock-hint muted">⌘/Ctrl+Enter Start · F5 Debug · F8 Schritt · F9 Haltepunkt · Alt/Ctrl+Scroll X/Y</span>
     <button type="button" class="ide-dock-close" id="ideDrawerClose" hidden title="Bereich schließen" aria-label="Bereich schließen">✕</button>
@@ -425,6 +456,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=66"></script>
+<script type="module" src="/code.js?v=67"></script>
 </body>
 </html>
