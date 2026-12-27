@@ -868,22 +868,22 @@ SUB MaleSzene()
   DRAWAXIS 0, 100, 0, 100, vbNone
   IF szene = 1 THEN
     CALL MaleGasse()
-    WALKAREA 16, 18, 26, 22, 37, 25, 56, 25, 68, 22, 82, 22, 82, 18
+    WALKAREA 14, 14, 18, 18, 28, 21, 34, 25, 56, 25, 66, 24, 84, 22, 88, 17, 74, 12, 28, 12
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 34, 21, 34
+      SPRITE "/images/uhrturm-held.png", 34, 20, 32
     END IF
   ELSEIF szene = 2 THEN
     CALL MaleCafe()
     ' Nahaufnahme im Café: Figur steht in natürlicher Kindergröße vor dem Tresen am Boden
-    WALKAREA 12, 1, 12, 7, 86, 7, 86, 1
+    WALKAREA 10, 2, 10, 15, 24, 10, 48, 4, 82, 4, 86, 10, 86, 2
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 16, 2, 62
+      SPRITE "/images/uhrturm-held.png", 16, 4, 62
     END IF
   ELSE
     CALL MaleKammer()
-    WALKAREA 14, 17, 20, 22, 80, 22, 86, 17
+    WALKAREA 12, 13, 20, 16, 33, 18.5, 69, 18.5, 84, 13, 88, 9, 12, 9
     IF szene <> letzteSzene THEN
-      SPRITE "/images/uhrturm-held.png", 26, 19, 36
+      SPRITE "/images/uhrturm-held.png", 28, 14, 36
     END IF
   END IF
   SPRITEFRAMES "/images/uhrturm-held.png", "/images/uhrturm-held-walk1.png", "/images/uhrturm-held-walk2.png"
@@ -903,7 +903,7 @@ SUB Sag(msg AS STRING)
 END SUB
 
 SUB NimmNotiz()
-  WALK 18, 20
+  WALK 20, 17
   IF hatNotiz = 0 THEN
     hatNotiz = 1
     SFX "paper"
@@ -915,7 +915,7 @@ SUB NimmNotiz()
 END SUB
 
 SUB NimmOel()
-  WALK 78, 2
+  WALK 78, 3
   IF hatOel = 0 THEN
     hatOel = 1
     SFX "pickup"
@@ -927,7 +927,7 @@ SUB NimmOel()
 END SUB
 
 SUB NimmSchluessel()
-  WALK 24, 2
+  WALK 24, 4
   IF hatSchluessel = 1 THEN
     CALL Sag("Den Uhr-Schlüssel hast du schon.")
   ELSEIF sprachLeni = 0 THEN
@@ -1007,13 +1007,13 @@ SUB Form_Click()
     ELSEIF mx >= 37 AND mx <= 58 AND my >= 25 AND my <= 66 THEN
       CALL OeffneTuer()
     ELSEIF mx >= 68 AND mx <= 99 AND my >= 25 AND my <= 68 THEN
-      WALK 74, 22
+      WALK 75, 23
       szene = 2
       SFX "cafe"
       CALL Sag("Warmes Licht und Kaffeeduft. Oma Leni winkt dir zu.")
       CALL MaleSzene()
     ELSEIF mx >= 20 AND mx <= 33 AND my >= 22 AND my <= 90 THEN
-      WALK 26, 21
+      WALK 26, 19
       CALL Sag("Die alte Laterne wirft warmes Licht auf das Pflaster.")
     ELSE
       ' WALKAREA hält die Figur automatisch am Boden!
@@ -1031,17 +1031,17 @@ SUB Form_Click()
     END IF
   ELSE
     IF mx >= 39 AND mx <= 64 AND my >= 42 AND my <= 80 THEN
-      WALK 39, 19
+      WALK 36, 14
       SFX "bell"
       CALL Sag("DONNNG! Die alte Bronze-Glocke hallt durch den Turm.")
     ELSEIF mx >= 11 AND mx <= 37 AND my >= 28 AND my <= 66 THEN
-      WALK 24, 21
+      WALK 24, 15
       CALL Sag("Die Zahnräder sind bei III, VI und IX eingerastet.")
     ELSEIF mx >= 69 AND mx <= 93 AND my >= 28 AND my <= 70 THEN
-      WALK 76, 21
+      WALK 76, 14
       CALL Sag("Das Uhrwerk summt geheimnisvoll: III · VI · IX.")
     ELSEIF mx >= 40 AND mx <= 63 AND my >= 15 AND my <= 36 THEN
-      WALK 39, 19
+      WALK 36, 14
       IF gewonnen = 1 THEN
         CALL Sag("Der goldene Sonnen-Pokal gehört jetzt dir! Bravo!")
       ELSE
@@ -1089,7 +1089,7 @@ END SUB
 
 SUB btnTalk_Click()
   IF szene = 2 THEN
-    WALK 44, 2
+    WALK 48, 3
     IF sprachLeni = 0 THEN
       sprachLeni = 1
       CALL Sag("Leni: 'Nimm den Schlüssel & das Öl – such im Papierkorb!'")
@@ -1135,7 +1135,7 @@ SUB btnGo_Click()
 END SUB
 
 SUB btnCode_Click()
-  WALK 39, 19
+  WALK 36, 14
   IF txtCode.Text = "369" THEN
     gewonnen = 1
     SFX "win"
