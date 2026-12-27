@@ -597,8 +597,14 @@ function render() {
   ctx.fillRect(0, 0, W, H);
 
   const bar3d = document.getElementById('canvas3dBar');
-  if (bar3d) bar3d.hidden = !renderer3D.isActive();
-  if (renderer3D.isActive()) {
+  const is3d = renderer3D.isActive();
+  if (bar3d) bar3d.hidden = !is3d;
+  const opts2dX = document.getElementById('canvas2dOpts');
+  const opts2dY = document.getElementById('canvas2dOptsY');
+  if (opts2dX) opts2dX.hidden = is3d;
+  if (opts2dY) opts2dY.hidden = is3d;
+  if (canvasAspectBtn) canvasAspectBtn.disabled = is3d;
+  if (is3d) {
     updateLegendOverlay(texts.filter((t) => t.isLegend));
     renderer3D.render();
     return;
@@ -2612,6 +2618,30 @@ function clientToWorld(clientX, clientY) {
   };
 }
 
+// Compact ⚙ popover for X± / Y± / 1:1 / stroke-width
+const canvasMoreBtn = document.getElementById('canvasMoreBtn');
+const canvasMoreMenu = document.getElementById('canvasMoreMenu');
+if (canvasMoreBtn && canvasMoreMenu) {
+  const closeMore = () => {
+    canvasMoreMenu.hidden = true;
+    canvasMoreBtn.setAttribute('aria-expanded', 'false');
+  };
+  canvasMoreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const nextOpen = canvasMoreMenu.hidden;
+    canvasMoreMenu.hidden = !nextOpen;
+    canvasMoreBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (canvasMoreMenu.hidden) return;
+    if (e.target.closest?.('.canvas-more-wrap')) return;
+    closeMore();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !canvasMoreMenu.hidden) closeMore();
+  });
+}
+
 canvasUI = createCanvasUI({
   canvas,
   canvasStage: document.getElementById('canvasStage'),
@@ -2625,8 +2655,7 @@ canvasUI = createCanvasUI({
   objSelectEl: document.getElementById('vbObjSelect'),
   evtSelectEl: document.getElementById('vbEvtSelect'),
   outEl: output,
-  tabOutput: document.getElementById('tabOutput'),
-  tabDesigner: document.getElementById('tabDesigner'),
+  designGridToggle: document.getElementById('designGridToggle'),
   sideModeBadge: document.getElementById('sideModeBadge'),
   layoutBarEls: {
     bar: document.getElementById('formLayoutBar'),

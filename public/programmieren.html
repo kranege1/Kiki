@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=55" />
+<link rel="stylesheet" href="/styles.css?v=56" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -112,36 +112,55 @@
     <div class="split-v" id="splitV" role="separator" aria-orientation="vertical" title="Ziehen, um Breite zu ändern"></div>
 
     <section class="code-side ide-side-pane" id="codeSide">
-      <div class="canvas-stage" id="canvasStage">
-        <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
-        <div class="canvas-ui-layer" id="canvasUiLayer"></div>
-        <div class="canvas-legend" id="canvasLegend" hidden></div>
-        <div class="canvas-controls">
+      <div class="canvas-toolbar" id="canvasToolbar" aria-label="Zeichenfläche und Zoom">
+        <div class="canvas-toolbar-left">
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomOut" title="Verkleinern (−)" aria-label="Verkleinern">−</button>
           <button type="button" class="canvas-ctrl-btn canvas-zoom-label" id="canvasZoomReset" title="Zoom &amp; Position zurücksetzen (100%)" aria-label="Zoom zurücksetzen">100%</button>
           <button type="button" class="canvas-ctrl-btn" id="canvasZoomIn" title="Vergrößern (+)" aria-label="Vergrößern">+</button>
-          <button type="button" class="canvas-ctrl-btn" id="canvasZoomXOut" title="X-Achse stauchen (Alt+Scroll)" aria-label="X-Achse verkleinern">X−</button>
-          <button type="button" class="canvas-ctrl-btn" id="canvasZoomXIn" title="X-Achse strecken (Alt+Scroll)" aria-label="X-Achse vergrößern">X+</button>
-          <button type="button" class="canvas-ctrl-btn" id="canvasZoomYOut" title="Y-Achse stauchen (Ctrl+Scroll)" aria-label="Y-Achse verkleinern">Y−</button>
-          <button type="button" class="canvas-ctrl-btn" id="canvasZoomYIn" title="Y-Achse strecken (Ctrl+Scroll)" aria-label="Y-Achse vergrößern">Y+</button>
-          <button type="button" class="canvas-ctrl-btn" id="canvasAspectBtn" title="1:1 Seitenverhältnis umschalten (Winkel exakt vs. Rahmen füllen)" aria-label="1:1 Seitenverhältnis umschalten" aria-pressed="true">1:1</button>
-          <select class="canvas-ctrl-btn canvas-stroke-select" id="canvasStrokeScale" title="Strichdicke (auch beim Zoomen)" aria-label="Strichdicke">
-            <option value="0.3">0,3×</option>
-            <option value="0.5">0,5×</option>
-            <option value="0.75">0,75×</option>
-            <option value="1" selected>1×</option>
-            <option value="1.5">1,5×</option>
-            <option value="2">2×</option>
-            <option value="3">3×</option>
-          </select>
+        </div>
+        <div class="canvas-toolbar-right">
           <button type="button" class="canvas-ctrl-btn" id="canvasFitBtn" title="Alles einpassen (Auto-Fit)" aria-label="Alles einpassen">⊡</button>
           <button type="button" class="canvas-ctrl-btn" id="canvasSaveBtn" title="Als PNG-Bild speichern" aria-label="Als PNG speichern">📷</button>
+          <div class="canvas-more-wrap">
+            <button type="button" class="canvas-ctrl-btn" id="canvasMoreBtn" title="Achsen &amp; Strichdicke" aria-label="Weitere Grafik-Optionen" aria-expanded="false" aria-controls="canvasMoreMenu">⚙</button>
+            <div class="canvas-more-menu" id="canvasMoreMenu" hidden>
+              <div class="canvas-more-row" id="canvas2dOpts">
+                <span class="canvas-more-lbl">X-Achse</span>
+                <button type="button" class="canvas-ctrl-btn" id="canvasZoomXOut" title="X-Achse stauchen (Alt+Scroll)" aria-label="X-Achse verkleinern">X−</button>
+                <button type="button" class="canvas-ctrl-btn" id="canvasZoomXIn" title="X-Achse strecken (Alt+Scroll)" aria-label="X-Achse vergrößern">X+</button>
+              </div>
+              <div class="canvas-more-row" id="canvas2dOptsY">
+                <span class="canvas-more-lbl">Y-Achse</span>
+                <button type="button" class="canvas-ctrl-btn" id="canvasZoomYOut" title="Y-Achse stauchen (Ctrl+Scroll)" aria-label="Y-Achse verkleinern">Y−</button>
+                <button type="button" class="canvas-ctrl-btn" id="canvasZoomYIn" title="Y-Achse strecken (Ctrl+Scroll)" aria-label="Y-Achse vergrößern">Y+</button>
+              </div>
+              <div class="canvas-more-row">
+                <span class="canvas-more-lbl">Format</span>
+                <button type="button" class="canvas-ctrl-btn" id="canvasAspectBtn" title="1:1 Seitenverhältnis umschalten (Winkel exakt vs. Rahmen füllen)" aria-label="1:1 Seitenverhältnis umschalten" aria-pressed="true">1:1</button>
+                <select class="canvas-ctrl-btn canvas-stroke-select" id="canvasStrokeScale" title="Strichdicke (auch beim Zoomen)" aria-label="Strichdicke">
+                  <option value="0.3">0,3×</option>
+                  <option value="0.5">0,5×</option>
+                  <option value="0.75">0,75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1,5×</option>
+                  <option value="2">2×</option>
+                  <option value="3">3×</option>
+                </select>
+              </div>
+            </div>
+          </div>
           <button type="button" class="canvas-ctrl-btn canvas-fs-btn" id="canvasFsBtn" title="Größe wechseln: Rechte Seite → Vollbild → Original" aria-label="Zeichenfläche Größe umschalten" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
             </svg>
           </button>
         </div>
+      </div>
+
+      <div class="canvas-stage" id="canvasStage">
+        <canvas id="turtle" aria-label="Zeichenfläche"></canvas>
+        <div class="canvas-ui-layer" id="canvasUiLayer"></div>
+        <div class="canvas-legend" id="canvasLegend" hidden></div>
         <div class="canvas-coords" id="canvasCoords" hidden>x: 0 · y: 0</div>
         <div class="canvas-3d-bar" id="canvas3dBar" hidden>
           <button type="button" data-view="front" title="Ansicht von vorne">Vorne</button>
@@ -163,10 +182,8 @@
 
       <div class="console-stage" id="consoleStage">
         <div class="side-tabbar">
-          <div class="side-tabs" role="tablist" aria-label="Ansicht umschalten">
-            <button type="button" class="side-tab" id="tabOutput" role="tab" aria-selected="true">›_ Ausgabe</button>
-            <button type="button" class="side-tab" id="tabDesigner" role="tab" aria-selected="false">🛠 Designer</button>
-          </div>
+          <span class="console-head-title">›_ Ausgabe</span>
+          <button type="button" class="design-grid-toggle" id="designGridToggle" aria-pressed="true" title="Designer-Raster &amp; Anfasser ein-/ausblenden">⊞ Raster</button>
           <span class="side-mode-badge" id="sideModeBadge">Design</span>
           <button type="button" class="pane-fs-btn pane-fs-inline" id="consoleFsBtn" title="Größe wechseln: Rechte Seite → Vollbild → Original" aria-label="Ausgabe Größe umschalten" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -393,6 +410,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=55"></script>
+<script type="module" src="/code.js?v=56"></script>
 </body>
 </html>

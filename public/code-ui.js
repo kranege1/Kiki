@@ -313,6 +313,7 @@ export function createCanvasUI({
   outEl,
   tabOutput,
   tabDesigner,
+  designGridToggle,
   sideModeBadge,
   layoutBarEls,
   editor,
@@ -432,6 +433,10 @@ export function createCanvasUI({
       tabDesigner.setAttribute('aria-selected', inDesign ? 'true' : 'false');
     }
     if (tabOutput) tabOutput.setAttribute('aria-selected', inDesign ? 'false' : 'true');
+    if (designGridToggle) {
+      designGridToggle.disabled = runtimeLocked;
+      designGridToggle.setAttribute('aria-pressed', inDesign ? 'true' : 'false');
+    }
     if (sideModeBadge) {
       sideModeBadge.textContent = runtimeLocked ? 'Run' : 'Design';
       sideModeBadge.classList.toggle('is-run', runtimeLocked);
@@ -1428,6 +1433,10 @@ export function createCanvasUI({
 
   tabOutput?.addEventListener('click', () => setTab('output'));
   tabDesigner?.addEventListener('click', () => setTab('designer'));
+  designGridToggle?.addEventListener('click', () => {
+    if (runtimeLocked) return;
+    setTab(designerActive ? 'output' : 'designer');
+  });
   propsDeleteBtn?.addEventListener('click', deleteSelected);
 
   objSelectEl?.addEventListener('change', () => {
