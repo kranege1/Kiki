@@ -2,18 +2,15 @@
  * Helpers for "change my program" prompts. Pure functions so they can be tested.
  */
 
-/** Adds the line numbers the editor shows on the left (10, 20, 30 …). */
+/** Adds the line numbers the editor shows on the left (1, 2, 3 …). */
 export function numberedListing(code) {
-  let n = 10;
   return String(code)
     .replace(/\r/g, '')
     .split('\n')
-    .map((line) => {
+    .map((line, i) => {
       if (!line.trim()) return '';
       if (/^\s*\d+\s/.test(line)) return line;
-      const out = `${n} ${line}`;
-      n += 10;
-      return out;
+      return `${i + 1} ${line}`;
     })
     .join('\n');
 }

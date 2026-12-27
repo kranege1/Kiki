@@ -121,11 +121,11 @@ assert.deepEqual(run("10 REM das ist ein Kommentar: mit Doppelpunkt\n20 PRINT 5 
 // line numbers are optional and can be assigned by the editor
 assert.deepEqual(run('PRINT 1\nPRINT 2').lines, ['1', '2']);
 assert.deepEqual(
-  run('PRINT "a"\nGOTO 30\nPRINT "b"').lines,
+  run('PRINT "a"\nGOTO 3\nPRINT "b"').lines,
   ['a', 'b'],
-  'implicit numbers 10/20/30 make GOTO 30 work'
+  'implicit numbers 1/2/3 make GOTO 3 work'
 );
-assert.equal(withImplicitLineNumbers('PRINT 1\nPRINT 2'), '10 PRINT 1\n20 PRINT 2');
+assert.equal(withImplicitLineNumbers('PRINT 1\nPRINT 2'), '1 PRINT 1\n2 PRINT 2');
 assert.equal(withImplicitLineNumbers('10 PRINT 1'), '10 PRINT 1');
 assert.throws(() => withImplicitLineNumbers('10 PRINT 1\nPRINT 2'), /alle Zeilen/);
 

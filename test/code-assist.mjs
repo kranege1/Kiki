@@ -11,17 +11,17 @@ import {
 
 assert.equal(
   numberedListing('PRINT 1\nPRINT 2'),
-  '10 PRINT 1\n20 PRINT 2'
+  '1 PRINT 1\n2 PRINT 2'
 );
 assert.equal(
   numberedListing('10 PRINT 1\n20 PRINT 2'),
   '10 PRINT 1\n20 PRINT 2',
   'existing numbers preserved'
 );
-assert.equal(numberedListing('PRINT 1\n\nPRINT 2'), '10 PRINT 1\n\n20 PRINT 2', 'blank lines skipped');
+assert.equal(numberedListing('PRINT 1\n\nPRINT 2'), '1 PRINT 1\n\n3 PRINT 2', 'real line numbers kept across blank lines');
 
 const prompt = buildEditPrompt('FOR i = 1 TO 3\nPRINT i\nNEXT i', 'rückwärts zählen');
-assert.ok(prompt.includes('10 FOR i = 1 TO 3'), 'listing has line numbers');
+assert.ok(prompt.includes('1 FOR i = 1 TO 3'), 'listing has line numbers');
 assert.ok(prompt.includes('Aufgabe: rückwärts zählen'));
 assert.ok(/ohne Zeilennummern/i.test(prompt));
 assert.ok(prompt.includes('--- CODE ANFANG ---'), 'code is delimited');

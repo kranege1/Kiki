@@ -662,13 +662,10 @@ export function withImplicitLineNumbers(source) {
   const numbered = nonEmpty.filter((l) => /^\s*\d+\s*/.test(l)).length;
 
   if (numbered === 0) {
-    let n = 10;
     return lines
-      .map((line) => {
+      .map((line, i) => {
         if (!line.trim()) return line;
-        const out = `${n} ${line}`;
-        n += 10;
-        return out;
+        return `${i + 1} ${line}`;
       })
       .join('\n');
   }

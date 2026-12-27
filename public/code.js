@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v78';
+const APP_VERSION = 'v79';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -1973,14 +1973,10 @@ function scheduleValidation() {
 
 function lineNumberLabels() {
   const lines = editor.value.split('\n');
-  let n = 10;
-  return lines.map((line) => {
+  return lines.map((line, i) => {
     const numbered = line.match(/^\s*(\d+)\s/);
     if (numbered) return numbered[1];
-    if (!line.trim()) return '';
-    const label = String(n);
-    n += 10;
-    return label;
+    return String(i + 1);
   });
 }
 
