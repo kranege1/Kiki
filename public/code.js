@@ -18,7 +18,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -1214,9 +1214,19 @@ function userNames() {
   return names;
 }
 
-function formatBasicLine(raw) {
+function userSubCaseMap() {
+  const map = new Map();
+  for (const line of editor.value.split('\n')) {
+    const m = line.match(/^\s*(?:SUB|FUNCTION)\s+([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*)/i);
+    if (m) map.set(m[1].toUpperCase(), m[1]);
+  }
+  return map;
+}
+
+function formatBasicLine(raw, subCase = userSubCaseMap()) {
   let out = '';
   let i = 0;
+  let prevTokenUp = '';
   while (i < raw.length) {
     const c = raw[i];
     if (c === '"') {
@@ -1236,6 +1246,7 @@ function formatBasicLine(raw) {
         s += raw[j++];
       }
       out += s;
+      prevTokenUp = 'STR';
       i = j;
       continue;
     }
@@ -1252,6 +1263,12 @@ function formatBasicLine(raw) {
         out += 'REM' + raw.slice(j);
         break;
       }
+      const nextNonSpace = raw.slice(j).match(/^\s*(.)/)?.[1] || '';
+      const isMember = prevTokenUp === '.';
+      const isDecl = prevTokenUp === 'SUB' || prevTokenUp === 'FUNCTION' || prevTokenUp === 'DIM' || prevTokenUp === 'LET' || prevTokenUp === 'CONST';
+      const isAssign = nextNonSpace === '=';
+      const isCallContext = !isMember && !isDecl && !isAssign && (prevTokenUp === 'CALL' || nextNonSpace === '(' || prevTokenUp === '');
+
       if (up === 'ENDIF') {
         out += 'END IF';
       } else if (up === 'ENDSUB') {
@@ -1264,12 +1281,17 @@ function formatBasicLine(raw) {
         out += VB_CASE[up];
       } else if (CONTROL.has(up) || COMMANDS.has(up) || BUILTINS.has(up)) {
         out += up;
+      } else if (isCallContext && subCase.has(up)) {
+        out += subCase.get(up);
       } else {
         out += word;
       }
+      prevTokenUp = up;
       i = j;
       continue;
     }
+    if (c === '.') prevTokenUp = '.';
+    else if (!/\s/.test(c)) prevTokenUp = c;
     out += c;
     i++;
   }
@@ -1318,7 +1340,8 @@ function insertIndentedNewline() {
 
 function formatEditorAll() {
   const val = editor.value;
-  const formatted = val.split('\n').map(formatBasicLine).join('\n');
+  const subCase = userSubCaseMap();
+  const formatted = val.split('\n').map((l) => formatBasicLine(l, subCase)).join('\n');
   if (formatted === val) return;
   const pos = editor.selectionStart;
   const endPos = editor.selectionEnd;
