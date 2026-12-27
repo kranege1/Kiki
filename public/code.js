@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v77';
+const APP_VERSION = 'v78';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -2434,7 +2434,7 @@ function refreshEditor(opts = {}) {
 
 /* ---------------------------- program library ------------------------ */
 
-setupLibrary({
+const libraryCtl = setupLibrary({
   editor,
   saveName,
   saveProgram,
@@ -2446,6 +2446,83 @@ setupLibrary({
   setSource: (raw) => {
     editor.value = canvasUI?.loadFromSource ? canvasUI.loadFromSource(raw) : raw;
   },
+});
+
+const newProgramBtn = document.getElementById('newProgram');
+const newProgModal = document.getElementById('newProgModal');
+const newProgNameInput = document.getElementById('newProgNameInput');
+const newProgCancel = document.getElementById('newProgCancel');
+const newProgDiscard = document.getElementById('newProgDiscard');
+const newProgSaveAndNew = document.getElementById('newProgSaveAndNew');
+
+function closeNewProgModal() {
+  if (newProgModal) newProgModal.hidden = true;
+}
+
+function doNewProgram(savedAs = '') {
+  asyncRunToken += 1;
+  stopSaySpeech();
+  audioEngine.stop();
+  stopFormMode();
+  canvasUI?.cancelWaitKey();
+  if (aiCtl?.hasProposal()) aiCtl.endProposal();
+  if (canvasUI?.loadFromSource) editor.value = canvasUI.loadFromSource('');
+  else editor.value = '';
+  saveName.value = '';
+  output.textContent = '';
+  try { localStorage.removeItem('ks_basic_program'); } catch {}
+  viewZoom = 1;
+  viewZoomX = 1;
+  viewZoomY = 1;
+  viewPanX = 0;
+  viewPanY = 0;
+  resetScene();
+  refreshEditor();
+  setRunState('idle', 'Bereit');
+  setStatus(savedAs ? `„${savedAs}" gespeichert – neues leeres Programm bereit.` : 'Neues leeres Programm bereit.');
+  closeNewProgModal();
+  editor.focus();
+}
+
+if (newProgramBtn) {
+  newProgramBtn.addEventListener('click', () => {
+    const src = (canvasUI?.getCombinedSource ? canvasUI.getCombinedSource() : editor.value) || '';
+    if (!src.trim()) {
+      doNewProgram();
+      return;
+    }
+    if (newProgModal) {
+      if (newProgNameInput) newProgNameInput.value = saveName.value.trim();
+      newProgModal.hidden = false;
+      setTimeout(() => newProgNameInput?.focus(), 0);
+    } else if (confirm('Aktuelles Programm verwerfen und neu beginnen?')) {
+      doNewProgram();
+    }
+  });
+}
+newProgCancel?.addEventListener('click', closeNewProgModal);
+newProgDiscard?.addEventListener('click', () => doNewProgram());
+newProgSaveAndNew?.addEventListener('click', () => {
+  const savedAs = libraryCtl.saveCurrent(newProgNameInput?.value || '');
+  doNewProgram(savedAs);
+});
+newProgNameInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    newProgSaveAndNew?.click();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeNewProgModal();
+  }
+});
+newProgModal?.addEventListener('click', (e) => {
+  if (e.target === newProgModal) closeNewProgModal();
+});
+newProgModal?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeNewProgModal();
+  }
 });
 
 /* ------------------------------ running ----------------------------- */

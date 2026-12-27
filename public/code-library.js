@@ -76,8 +76,9 @@ export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, set
     }
   }
 
-  saveProgram.addEventListener('click', () => {
+  function saveCurrent(customName = '') {
     const name =
+      String(customName || '').trim() ||
       saveName.value.trim() ||
       `Programm ${new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}`;
     const library = readLibrary();
@@ -88,6 +89,11 @@ export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, set
     renderLibrary();
     saveName.value = '';
     setStatus(existed ? `„${name}" überschrieben.` : `„${name}" gespeichert.`);
+    return name;
+  }
+
+  saveProgram.addEventListener('click', () => {
+    saveCurrent();
   });
 
   saveName.addEventListener('keydown', (event) => {
@@ -98,5 +104,5 @@ export function setupLibrary({ editor, saveName, saveProgram, savedPrograms, set
   });
 
   renderLibrary();
-  return { renderLibrary };
+  return { renderLibrary, saveCurrent };
 }
