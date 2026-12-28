@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v131';
+const APP_VERSION = 'v132';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -200,7 +200,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'SAVEDATA', 'LOADDATA', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -332,6 +332,8 @@ const DESCRIPTIONS = {
   DRAWIMAGE: 'Bild/Sprite zentriert an (x, y) zeichnen (negatives groesse spiegelt links/rechts): DRAWIMAGE "/images/brawl-gem.png", x, y, groesse [, winkel [, deckkraft]]',
   SAVEFILE: 'Text- oder Map-Datei herunterladen: SAVEFILE "meine-map.txt", inhalt$',
   LOADFILE: 'Text- oder Map-Datei vom Gerät hochladen: LOADFILE inhalt$',
+  SAVEDATA: 'Spielstand dauerhaft im Browser speichern: SAVEDATA "kiki_brawl", daten$',
+  LOADDATA: 'Gespeicherten Spielstand aus dem Browser laden: LOADDATA "kiki_brawl", daten$',
   ARROW: 'Pfeil zeichnen: ARROW x1, y1, x2, y2',
   PAUSE: 'kurz warten (Animation): PAUSE 50',
   WAIT: 'kurz warten (Animation): WAIT 50',
@@ -1660,6 +1662,18 @@ const handlers = {
   },
   say(text, gender, voice) {
     sayText(text, gender, voice);
+  },
+  saveData(key, value) {
+    try {
+      localStorage.setItem('kiki-basic-data:' + String(key), String(value ?? ''));
+    } catch { /* ignore quota / private mode */ }
+  },
+  loadData(key) {
+    try {
+      return localStorage.getItem('kiki-basic-data:' + String(key)) ?? '';
+    } catch {
+      return '';
+    }
   },
   setSprite(url, x, y, heightPct) {
     const clean = String(url || '').trim();

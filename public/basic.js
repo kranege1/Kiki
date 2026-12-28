@@ -48,7 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'SAVEDATA', 'LOADDATA', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
@@ -1074,6 +1074,12 @@ export function validateBasic(source) {
     if (word === 'LOADFILE' && rest.length !== 1) {
       add(index, 'LOADFILE braucht genau eine Variable, z. B. LOADFILE inhalt$.');
     }
+    if (word === 'SAVEDATA' && commaCount !== 1) {
+      add(index, 'SAVEDATA braucht "schluessel", wert.');
+    }
+    if (word === 'LOADDATA' && commaCount !== 1) {
+      add(index, 'LOADDATA braucht "schluessel", variable.');
+    }
     if (word === 'STOPMUSIC' && tokens.length > 1) {
       add(index, 'STOPMUSIC braucht keine Angaben.');
     }
@@ -2071,6 +2077,43 @@ export function runBasic(source, options = {}) {
       }
       state.pendingLoadFile = true;
       state.loadFileTarget = { frame, name: rest[0].v };
+      return {};
+    }
+
+    if (word === 'SAVEDATA') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const key = String(p.expression() ?? '').trim();
+      if (!p.isOp(',')) p.fail('SAVEDATA braucht "schluessel", wert.');
+      p.next();
+      const val = String(p.expression() ?? '');
+      if (!p.atEnd()) p.fail('SAVEDATA braucht genau 2 Angaben: "schluessel", wert.');
+      if (key && turtle.saveData) turtle.saveData(key, val);
+      return {};
+    }
+
+    if (word === 'LOADDATA') {
+      const argTokens = unwrapArgs(tokens.slice(1));
+      const commaIdx = argTokens.findIndex((t) => t.t === 'op' && t.v === ',');
+      if (commaIdx <= 0 || commaIdx !== argTokens.length - 2 || argTokens[commaIdx + 1]?.t !== 'ident') {
+        throw new BasicError('LOADDATA braucht "schluessel", variable.', line);
+      }
+      const p = new Parser(argTokens.slice(0, commaIdx), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const key = String(p.expression() ?? '').trim();
+      const targetName = argTokens[commaIdx + 1].v;
+      const loaded = (key && turtle.loadData) ? String(turtle.loadData(key) ?? '') : '';
+      setVar(frame, targetName, loaded);
       return {};
     }
 

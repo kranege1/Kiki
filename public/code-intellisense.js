@@ -245,6 +245,18 @@ export const COMMAND_SPECS = {
     doc: 'Text- oder Map-Datei vom Gerät hochladen und in eine Variable laden',
     params: [p('variable', 'Ziel-Variable für den Datei-Inhalt, z. B. mapText')],
   },
+  SAVEDATA: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Spielstand dauerhaft im Browser (localStorage) speichern',
+    params: [p('schluessel', 'Name des Spielstands, z. B. "kiki_brawl"'), p('wert', 'Text/Daten zum Speichern')],
+  },
+  LOADDATA: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Dauerhaft gespeicherten Spielstand aus dem Browser laden',
+    params: [p('schluessel', 'Name des Spielstands, z. B. "kiki_brawl"'), p('variable', 'Ziel-Variable, z. B. saveStr')],
+  },
   PENWIDTH: {
     kind: 'cmd',
     paren: false,
