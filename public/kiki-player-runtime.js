@@ -47,7 +47,6 @@ export function createKikiPlayerRuntime({
     let img = imgCache.get(full);
     if (!img) {
       img = new Image();
-      img.crossOrigin = 'anonymous';
       img.onload = () => { if (!deferRender) render(); };
       img.src = full;
       imgCache.set(full, img);
@@ -312,14 +311,23 @@ export function createKikiPlayerRuntime({
       world = { xmin, xmax, ymin, ymax, showAxes: axisMode !== 'none', axisMode };
       if (!deferRender) render();
     },
-    setColor(c) { state.color = String(c || '#ffffff'); },
-    setPenWidth(w) { state.width = Math.max(0.5, Number(w) || 2); },
+    color(c) { state.color = String(c || '#ffffff'); },
+    setColor(c) { this.color(c); },
+    penWidth(w) { state.width = Math.max(0.5, Number(w) || 2); },
+    setPenWidth(w) { this.penWidth(w); },
+    setDashed(d) { state.dashed = Boolean(d); },
     setLineStyle(s) { state.dashed = s === 'dashed'; },
-    setFill(f) { state.filled = Boolean(f); },
-    setBgColor(c) { bgColor = String(c || '#0b1020'); if (!deferRender) render(); },
-    setBgImage(u) { bgImageUrl = String(u || '').trim(); if (bgImageUrl) getImg(bgImageUrl); if (!deferRender) render(); },
+    fill(f) { state.filled = Boolean(f); },
+    setFill(f) { this.fill(f); },
+    bgColor(c) { bgColor = String(c || '#0b1020'); if (!deferRender) render(); },
+    setBgColor(c) { this.bgColor(c); },
+    bgImage(u) { bgImageUrl = String(u || '').trim(); if (bgImageUrl) getImg(bgImageUrl); if (!deferRender) render(); },
+    setBgImage(u) { this.bgImage(u); },
+    hideTurtle() { state.visible = false; },
+    showTurtle() { state.visible = true; },
     hide() { state.visible = false; },
     show() { state.visible = true; },
+    pause() { render(); },
     penUp() { state.penDown = false; },
     penDown() { state.penDown = true; },
     moveTo(x, y) { state.wx = x; state.wy = y; },

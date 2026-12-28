@@ -1,7 +1,7 @@
 // ⚔️ Kiki Arena – Native 60 FPS Standalone JavaScript Engine (Zero BASIC Overhead)
 // Shares progress seamlessly with Kiki BASIC via localStorage ('kiki-basic-data:kiki_brawl_v1').
 
-import { createAudioEngine } from '/code-audio.js?v=133';
+import { createAudioEngine } from '/code-audio.js?v=134';
 
 const MAP_W = 20, MAP_H = 12, TILE = 5;
 const ZIEL_JUWELEN = 7;
