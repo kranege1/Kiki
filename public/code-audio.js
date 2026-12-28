@@ -106,7 +106,7 @@ export function parseMml(input) {
     if (up === 'T') {
       i++;
       const v = readInt();
-      if (v) tempo = Math.max(40, Math.min(260, v));
+      if (v) tempo = Math.max(5, Math.min(260, v));
       continue;
     }
     if (up === 'O') {
@@ -271,7 +271,7 @@ export function parseMidi(buffer) {
   tempoEvents.sort((a, b) => a.tick - b.tick);
   const tick0Events = tempoEvents.filter((te) => te.tick === 0);
   const initialUsPerBeat = tick0Events.length ? tick0Events[tick0Events.length - 1].usPerBeat : 500000;
-  const firstBpm = Math.max(40, Math.min(260, Math.round(60000000 / initialUsPerBeat)));
+  const firstBpm = Math.max(5, Math.min(260, Math.round(60000000 / initialUsPerBeat)));
   const tickToSec = (targetTick) => {
     let sec = 0;
     let lastTick = 0;
@@ -335,7 +335,7 @@ function makeChunk(tag, dataBytes) {
  * Each track: { name, voice, isDrum, volume (0..1), notes: [{ midi, startBeat, durBeat, vel }] }
  */
 export function encodeMidi({ bpm = 120, timeSigNum = 4, timeSigDen = 4, tracks = [], ticksPerBeat = 480 } = {}) {
-  const safeBpm = Math.max(40, Math.min(260, Math.round(Number(bpm) || 120)));
+  const safeBpm = Math.max(5, Math.min(260, Math.round(Number(bpm) || 120)));
   const usPerBeat = Math.round(60000000 / safeBpm);
   const denPow = Math.max(0, Math.round(Math.log2(timeSigDen || 4)));
 
@@ -434,7 +434,7 @@ function stepsToMmlPieces(stepCount, prefix) {
  * Uses highest note at each step for polyphonic tracks.
  */
 export function notesToMml(notes, { bpm = 120, voice = 'piano', totalSteps = 0 } = {}) {
-  const safeBpm = Math.max(40, Math.min(260, Math.round(Number(bpm) || 120)));
+  const safeBpm = Math.max(5, Math.min(260, Math.round(Number(bpm) || 120)));
   const cleanVoice = VOICE_MAP[String(voice || 'piano').toLowerCase()] ? String(voice).toLowerCase() : 'piano';
   const sorted = [...(notes || [])]
     .filter((n) => n && Number.isFinite(n.step))

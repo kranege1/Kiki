@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=111';
+} from '/code-audio.js?v=112';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=111';
+} from '/musik-notation.js?v=112';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=111';
+} from '/musik-falling.js?v=112';
 
-const APP_VERSION = 'v111';
+const APP_VERSION = 'v112';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -1273,7 +1273,7 @@ function releaseAllLiveKeys() {
 /* -------------------------- Lookahead Scheduler -------------------------- */
 
 function stepDurationSec() {
-  return 60 / Math.max(40, Math.min(260, song.bpm || 120)) / STEPS_PER_BEAT;
+  return 60 / Math.max(5, Math.min(240, song.bpm || 120)) / STEPS_PER_BEAT;
 }
 
 function buildTimeline() {
@@ -1359,7 +1359,7 @@ function schedulerTick() {
 
 function getRawTempoScale() {
   if (!rawMidi) return 1;
-  return Math.max(0.25, Math.min(4, (song.bpm || rawMidi.bpm || 120) / Math.max(40, rawMidi.bpm || 120)));
+  return Math.max(0.02, Math.min(6, (song.bpm || rawMidi.bpm || 120) / Math.max(5, rawMidi.bpm || 120)));
 }
 
 function getScaledRawMidi() {
@@ -1433,7 +1433,7 @@ function rebuildTimelineNotesSec() {
 function getCurrentRawCanonSec() {
   if (!rawMidi) return 0;
   if (!isPlaying) return origOffsetSec;
-  const scale = Math.max(0.25, Math.min(4, (runningRawBpm || rawMidi.bpm || 120) / Math.max(40, rawMidi.bpm || 120)));
+  const scale = Math.max(0.02, Math.min(6, (runningRawBpm || rawMidi.bpm || 120) / Math.max(5, rawMidi.bpm || 120)));
   const scaledTotal = Math.max(0.2, (rawMidi.parsed.totalSec || 1) / scale);
   const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime) + (origOffsetSec / scale);
   const period = Math.max(0.2, scaledTotal + (loopEnabled ? 0.04 : 0));
@@ -1698,7 +1698,7 @@ function stopPlayback(resetPos = true) {
 
 function buildMidiBytesFromSong() {
   if (playMode === 'original' && rawMidi?.bytes) return rawMidi.bytes;
-  const bpm = Math.max(40, Math.min(260, Number(song.bpm) || 120));
+  const bpm = Math.max(5, Math.min(240, Number(song.bpm) || 120));
   const spb = stepsPerBar();
   const tracksByKey = new Map();
   let beatCursor = 0;
@@ -1753,7 +1753,7 @@ function downloadBlob(blob, filename) {
 function importMidiBytes(bytes, filename) {
   const parsed = parseMidi(bytes);
   if (!parsed.notes.length) throw new Error('Diese MIDI-Datei enthält keine Noten.');
-  const bpm = Math.max(40, Math.min(240, parsed.bpm || 120));
+  const bpm = Math.max(5, Math.min(240, parsed.bpm || 120));
   const beatSec = 60 / bpm;
   const stepSec = beatSec / STEPS_PER_BEAT;
   const spb = 16; // 4/4
@@ -2089,7 +2089,7 @@ modeOriginalBtn?.addEventListener('click', () => {
 });
 
 const applyBpm = (val, immediate = false) => {
-  const n = Math.max(40, Math.min(240, Math.round(Number(val) || 120)));
+  const n = Math.max(5, Math.min(240, Math.round(Number(val) || 120)));
   if (n === song.bpm) return;
 
   if (playMode === 'original' && rawMidi) {

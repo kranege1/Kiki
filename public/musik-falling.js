@@ -113,7 +113,7 @@ export function renderFallingNotesCanvas(canvas, {
   }
 
   // Horizontal beat guide lines drifting down in sync with BPM
-  const beatSec = 60 / Math.max(40, Math.min(260, bpm || 120));
+  const beatSec = 60 / Math.max(5, Math.min(240, bpm || 120));
   const pxPerSec = (cssH - 6) / lookAheadSec;
   const firstBeat = Math.floor(nowSec / beatSec);
   const lastBeat = Math.ceil((nowSec + lookAheadSec) / beatSec);
