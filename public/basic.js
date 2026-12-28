@@ -48,7 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
@@ -1068,6 +1068,9 @@ export function validateBasic(source) {
     if (word === 'BGIMAGE' && (!rest.length || commaCount > 0)) {
       add(index, 'BGIMAGE braucht eine Bild-Adresse in Anführungszeichen (oder "" zum Ausblenden).');
     }
+    if (word === 'DRAWIMAGE' && (commaCount < 3 || commaCount > 5)) {
+      add(index, 'DRAWIMAGE braucht "bild.png", x, y, groesse [, winkel [, deckkraft]].');
+    }
     if (word === 'STOPMUSIC' && tokens.length > 1) {
       add(index, 'STOPMUSIC braucht keine Angaben.');
     }
@@ -1243,8 +1246,10 @@ export function runBasic(source, options = {}) {
     }
   };
 
+  const findArray = (frame, name) => frame.arrays.get(name) || frame.globalArrays?.get(name) || null;
+
   function getArrayItem(frame, name, index, line) {
-    const arr = frame.arrays.get(name);
+    const arr = findArray(frame, name);
     if (!arr) throw new BasicError(`„${name}" ist kein Feld.`, line);
     const position = Math.round(asNum(index, line));
     if (position < arr.lower || position > arr.upper) {
@@ -1257,7 +1262,7 @@ export function runBasic(source, options = {}) {
   }
 
   function setArrayItem(frame, name, index, value, line) {
-    const arr = frame.arrays.get(name);
+    const arr = findArray(frame, name);
     if (!arr) throw new BasicError(`„${name}" ist kein Feld.`, line);
     const position = Math.round(asNum(index, line));
     if (position < arr.lower || position > arr.upper) {
@@ -1273,10 +1278,10 @@ export function runBasic(source, options = {}) {
     const p = new Parser(tokens, line);
     p.getVar = (name) => getVar(frame, name);
     p.callUser = (name, args) => callUser(name, args, frame, line);
-    p.hasArray = (name) => frame.arrays.has(name);
+    p.hasArray = (name) => Boolean(findArray(frame, name));
     p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
     p.arrayBounds = (name) => {
-      const arr = frame.arrays.get(name);
+      const arr = findArray(frame, name);
       return arr ? { lower: arr.lower, upper: arr.upper } : null;
     }
     return p.expression();
@@ -1286,10 +1291,10 @@ export function runBasic(source, options = {}) {
     const p = new Parser(tokens, line);
     p.getVar = (name) => getVar(frame, name);
     p.callUser = (name, args) => callUser(name, args, frame, line);
-    p.hasArray = (name) => frame.arrays.has(name);
+    p.hasArray = (name) => Boolean(findArray(frame, name));
     p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
     p.arrayBounds = (name) => {
-      const arr = frame.arrays.get(name);
+      const arr = findArray(frame, name);
       return arr ? { lower: arr.lower, upper: arr.upper } : null;
     }
     const value = p.expression();
@@ -1318,6 +1323,7 @@ export function runBasic(source, options = {}) {
     const callFrame = {
       locals,
       globals: frame.globals,
+      globalArrays: frame.globalArrays || frame.arrays,
       types: new Map(),
       arrays: new Map(),
       consts: new Set(),
@@ -1380,10 +1386,10 @@ export function runBasic(source, options = {}) {
       const p = new Parser(tokens.slice(1), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      p.hasArray = (name) => frame.arrays.has(name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
       p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
       p.arrayBounds = (name) => {
-        const arr = frame.arrays.get(name);
+        const arr = findArray(frame, name);
         return arr ? { lower: arr.lower, upper: arr.upper } : null;
       }
       let text = '';
@@ -1538,10 +1544,10 @@ export function runBasic(source, options = {}) {
       const p = new Parser(tokens.slice(1), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      p.hasArray = (name) => frame.arrays.has(name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
       p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
       p.arrayBounds = (name) => {
-        const arr = frame.arrays.get(name);
+        const arr = findArray(frame, name);
         return arr ? { lower: arr.lower, upper: arr.upper } : null;
       }
       const nameToken = p.next();
@@ -1574,10 +1580,10 @@ export function runBasic(source, options = {}) {
         const p = new Parser(tokens.slice(1), line);
         p.getVar = (name) => getVar(frame, name);
         p.callUser = (name, args) => callUser(name, args, frame, line);
-        p.hasArray = (name) => frame.arrays.has(name);
+        p.hasArray = (name) => Boolean(findArray(frame, name));
         p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
         p.arrayBounds = (name) => {
-          const arr = frame.arrays.get(name);
+          const arr = findArray(frame, name);
           return arr ? { lower: arr.lower, upper: arr.upper } : null;
         }
         p.eatOp('(');
@@ -1618,10 +1624,10 @@ export function runBasic(source, options = {}) {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      p.hasArray = (name) => frame.arrays.has(name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
       p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
       p.arrayBounds = (name) => {
-        const arr = frame.arrays.get(name);
+        const arr = findArray(frame, name);
         return arr ? { lower: arr.lower, upper: arr.upper } : null;
       }
       const text = String(p.expression());
@@ -1660,6 +1666,12 @@ export function runBasic(source, options = {}) {
     if (word === 'PSET') {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
       p.callUser = (name, args) => callUser(name, args, frame, line);
       const x = asNum(p.expression(), line);
       if (!p.isOp(',')) p.fail('PSET braucht x und y, z. B. PSET 10, 20.');
@@ -1673,6 +1685,12 @@ export function runBasic(source, options = {}) {
     if (word === 'LINE') {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
       p.callUser = (name, args) => callUser(name, args, frame, line);
       const x1 = asNum(p.expression(), line);
       if (!p.isOp(',')) p.fail('LINE braucht x1, y1, x2, y2.');
@@ -1698,6 +1716,12 @@ export function runBasic(source, options = {}) {
       }[word];
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
       p.callUser = (name, args) => callUser(name, args, frame, line);
       const nums = [];
       for (let i = 0; i < spec.count; i += 1) {
@@ -2098,6 +2122,41 @@ export function runBasic(source, options = {}) {
       return {};
     }
 
+    if (word === 'DRAWIMAGE') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const url = String(p.expression() ?? '');
+      if (!p.isOp(',')) p.fail('DRAWIMAGE braucht "bild.png", x, y, groesse.');
+      p.next();
+      const x = asNum(p.expression(), line);
+      if (!p.isOp(',')) p.fail('DRAWIMAGE braucht "bild.png", x, y, groesse.');
+      p.next();
+      const y = asNum(p.expression(), line);
+      if (!p.isOp(',')) p.fail('DRAWIMAGE braucht "bild.png", x, y, groesse.');
+      p.next();
+      const size = asNum(p.expression(), line);
+      let angle = 0;
+      let alpha = 1;
+      if (p.isOp(',')) {
+        p.next();
+        angle = asNum(p.expression(), line);
+      }
+      if (p.isOp(',')) {
+        p.next();
+        alpha = asNum(p.expression(), line);
+      }
+      if (!p.atEnd()) p.fail('DRAWIMAGE nimmt höchstens 6 Angaben: "bild.png", x, y, groesse [, winkel [, deckkraft]].');
+      if (turtle.drawImage) turtle.drawImage(url, x, y, size, angle, alpha);
+      return {};
+    }
+
     if (word === 'BEEP') {
       if (turtle.beep) turtle.beep();
       return {};
@@ -2396,10 +2455,10 @@ export function runBasic(source, options = {}) {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      p.hasArray = (name) => frame.arrays.has(name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
       p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
       p.arrayBounds = (name) => {
-        const arr = frame.arrays.get(name);
+        const arr = findArray(frame, name);
         return arr ? { lower: arr.lower, upper: arr.upper } : null;
       }
       const x = asNum(p.expression(), line);
@@ -2415,10 +2474,10 @@ export function runBasic(source, options = {}) {
       const p = new Parser(unwrapArgs(tokens.slice(1)), line);
       p.getVar = (name) => getVar(frame, name);
       p.callUser = (name, args) => callUser(name, args, frame, line);
-      p.hasArray = (name) => frame.arrays.has(name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
       p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
       p.arrayBounds = (name) => {
-        const arr = frame.arrays.get(name);
+        const arr = findArray(frame, name);
         return arr ? { lower: arr.lower, upper: arr.upper } : null;
       }
       const first = asNum(p.expression(), line);
@@ -2659,10 +2718,10 @@ export function runBasic(source, options = {}) {
         const p = new Parser(tokens.slice(1), line);
         p.getVar = (name) => getVar(frame, name);
         p.callUser = (name, args) => callUser(name, args, frame, line);
-        p.hasArray = (name) => frame.arrays.has(name);
+        p.hasArray = (name) => Boolean(findArray(frame, name));
         p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
         p.arrayBounds = (name) => {
-          const arr = frame.arrays.get(name);
+          const arr = findArray(frame, name);
           return arr ? { lower: arr.lower, upper: arr.upper } : null;
         }
         const nameToken = p.next();
@@ -2773,12 +2832,14 @@ export function runBasic(source, options = {}) {
     locals: new Map(),
     types: new Map(),
     arrays: new Map(),
+    globalArrays: null,
     consts: new Set(),
     globals: null,
     funcName: null,
     returnValue: undefined,
   };
   mainFrame.globals = mainFrame.locals;
+  mainFrame.globalArrays = mainFrame.arrays;
 
   function runRange(startPc, endPc, frame) {
     const iterator = runRangeGen(startPc, endPc, frame);

@@ -1170,6 +1170,23 @@ export function createAudioEngine({ onStatus } = {}) {
       case 'click':
         playNoiseOn(sfxGain, t, 0.025, { filterType: 'highpass', freq: 2400, gain: 0.28 });
         return true;
+      case 'laser':
+        playToneOn(sfxGain, 980, t, 0.095, { type: 'sawtooth', gain: 0.16, endFreq: 210 });
+        playToneOn(sfxGain, 520, t, 0.06, { type: 'triangle', gain: 0.14, endFreq: 180 });
+        return true;
+      case 'hit':
+        playNoiseOn(sfxGain, t, 0.06, { filterType: 'bandpass', freq: 1100, endFreq: 380, q: 1.5, gain: 0.34 });
+        playToneOn(sfxGain, 260, t, 0.075, { type: 'triangle', gain: 0.32, endFreq: 95 });
+        return true;
+      case 'explosion':
+        playNoiseOn(sfxGain, t, 0.28, { filterType: 'lowpass', freq: 1600, endFreq: 160, q: 0.8, gain: 0.48 });
+        playToneOn(sfxGain, 150, t, 0.26, { type: 'sawtooth', gain: 0.28, endFreq: 38 });
+        return true;
+      case 'powerup':
+        playToneOn(sfxGain, 440, t, 0.09, { type: 'triangle', gain: 0.34, endFreq: 660 });
+        playToneOn(sfxGain, 660, t + 0.07, 0.1, { type: 'triangle', gain: 0.36, endFreq: 880 });
+        playToneOn(sfxGain, 880, t + 0.14, 0.22, { type: 'sine', gain: 0.42, endFreq: 1320 });
+        return true;
       default:
         return false;
     }

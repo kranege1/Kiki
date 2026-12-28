@@ -220,6 +220,19 @@ export const COMMAND_SPECS = {
     doc: 'Hintergrundbild über die ganze Zeichenfläche legen ("" blendet es aus)',
     params: [p('url', 'Bild-Pfad oder URL, z. B. "/images/uhrturm-gasse.png"')],
   },
+  DRAWIMAGE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Bild oder Sprite zentriert an (x, y) zeichnen – ideal für Spiele mit mehreren Figuren, Gegenständen & Gegnern',
+    params: [
+      p('url', 'Bild-Pfad, z. B. "/images/brawl-gem.png"'),
+      p('x', 'Mittelpunkt X'),
+      p('y', 'Mittelpunkt Y'),
+      p('groesse', 'Höhe in Koordinaten-Einheiten (negativ = links/rechts gespiegelt)'),
+      p('winkel', 'Optional: Drehung in Grad (0 = aufrecht)'),
+      p('deckkraft', 'Optional: Transparenz 0..1 (1 = voll sichtbar)'),
+    ],
+  },
   PENWIDTH: {
     kind: 'cmd',
     paren: false,

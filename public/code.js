@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v122';
+const APP_VERSION = 'v123';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -200,7 +200,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -329,6 +329,7 @@ const DESCRIPTIONS = {
   SOLID: 'ab jetzt wieder durchgezogene Linien zeichnen',
   BGCOLOR: 'Hintergrundfarbe ändern: BGCOLOR "schwarz"',
   BGIMAGE: 'Hintergrundbild über die ganze Zeichenfläche: BGIMAGE "/images/uhrturm-gasse.png"',
+  DRAWIMAGE: 'Bild/Sprite zentriert an (x, y) zeichnen (negatives groesse spiegelt links/rechts): DRAWIMAGE "/images/brawl-gem.png", x, y, groesse [, winkel [, deckkraft]]',
   ARROW: 'Pfeil zeichnen: ARROW x1, y1, x2, y2',
   PAUSE: 'kurz warten (Animation): PAUSE 50',
   WAIT: 'kurz warten (Animation): WAIT 50',
@@ -809,6 +810,16 @@ function isDarkHex(c) {
   return (r * 299 + g * 587 + b * 114) / 1000 < 120;
 }
 
+let gameRenderRaf = null;
+function scheduleGameRender() {
+  if (typeof requestAnimationFrame !== 'function') { render(); return; }
+  if (gameRenderRaf !== null) return;
+  gameRenderRaf = requestAnimationFrame(() => {
+    gameRenderRaf = null;
+    render();
+  });
+}
+
 function getBgImageObj(url) {
   if (!url || typeof Image === 'undefined') return null;
   let img = bgImageCache.get(url);
@@ -816,7 +827,7 @@ function getBgImageObj(url) {
     img = new Image();
     img.onload = () => {
       const done = () => {
-        if (bgImageUrl === url) render();
+        if (bgImageUrl === url || shapes.some((s) => s.kind === 'image' && s.url === url)) render();
       };
       if (typeof img.decode === 'function') {
         img.decode().catch(() => {}).finally(done);
@@ -1007,6 +1018,25 @@ function render() {
   }
 
   for (const sh of shapes) {
+    if (sh.kind === 'image') {
+      const img = getBgImageObj(sh.url);
+      if (img && img.complete && img.naturalWidth > 0) {
+        const cx = toCanvasX(sh.x, vw);
+        const cy = toCanvasY(sh.y, vw);
+        const sc = Math.min(Math.abs(scaleX(1, vw)), Math.abs(scaleY(1, vw)));
+        const hPx = Math.max(4, Math.abs(sh.size) * sc);
+        const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+        const wPx = hPx * aspect;
+        ctx.save();
+        if (sh.alpha < 1) ctx.globalAlpha = Math.max(0, Math.min(1, sh.alpha));
+        ctx.translate(cx, cy);
+        if (sh.angle) ctx.rotate((sh.angle * Math.PI) / 180);
+        if (sh.size < 0) ctx.scale(-1, 1);
+        ctx.drawImage(img, -wPx / 2, -hPx / 2, wPx, hPx);
+        ctx.restore();
+      }
+      continue;
+    }
     ctx.beginPath();
     if (sh.kind === 'rect') {
       ctx.rect(toCanvasX(sh.x, vw), toCanvasY(sh.y, vw), scaleX(sh.w, vw), -scaleY(sh.h, vw));
@@ -1436,6 +1466,21 @@ const handlers = {
     if (bgImageUrl) getBgImageObj(bgImageUrl);
     else lastBgImageObj = null;
     render();
+  },
+  drawImage(url, x, y, size, angle = 0, alpha = 1) {
+    const cleanUrl = String(url || '').trim();
+    if (!cleanUrl) return;
+    getBgImageObj(cleanUrl);
+    shapes.push({
+      kind: 'image',
+      url: cleanUrl,
+      x,
+      y,
+      size: Number(size) || 10,
+      angle: Number(angle) || 0,
+      alpha: Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1)),
+    });
+    scheduleGameRender();
   },
   arrow(x1, y1, x2, y2) {
     segments.push({
