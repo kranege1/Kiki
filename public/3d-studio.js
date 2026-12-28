@@ -1262,7 +1262,7 @@ async function buildReliefStandee(dataUrl, opts = {}) {
   const worldW = worldH * ar;
   const segX = Math.max(20, Math.round(ar >= 1 ? segs : segs * ar));
   const segY = Math.max(20, Math.round(ar >= 1 ? segs / ar : segs));
-  const depth = Math.max(0.05, Math.min(1.0, Number(opts.reliefDepth) || 0.34));
+  const depth = Math.max(0.05, Math.min(1.0, Number(opts.reliefDepth) || 0.22));
 
   const frontGeom = new THREE.PlaneGeometry(worldW, worldH, segX, segY);
   const backGeom = new THREE.PlaneGeometry(worldW, worldH, segX, segY);
@@ -1270,45 +1270,111 @@ async function buildReliefStandee(dataUrl, opts = {}) {
   const bPos = backGeom.attributes.position;
   const fUv = frontGeom.attributes.uv;
 
-  const sampleLum = (u, v) => {
-    const x = Math.max(0, Math.min(cw - 1, Math.round(u * (cw - 1))));
-    const y = Math.max(0, Math.min(ch - 1, Math.round((1 - v) * (ch - 1))));
-    const i = (y * cw + x) * 4;
-    if (px[i + 3] < 40) return -1;
-    return (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
-  };
+  const cols = segX + 1;
+  const rows = segY + 1;
+  const inside = new Uint8Array(cols * rows);
+  const lumGrid = new Float32Array(cols * rows);
 
-  // Multi-tap blur sample for smooth organic sculptural relief (no jagged spikes!)
-  const rawZ = new Float32Array(fPos.count);
-  for (let i = 0; i < fPos.count; i++) {
-    const u = fUv.getX(i);
-    const v = fUv.getY(i);
-    const center = sampleLum(u, v);
-    if (center < 0) {
-      rawZ[i] = 0;
-      continue;
+  // Sample mask & luminance on the vertex grid
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const idx = r * cols + col;
+      const u = fUv.getX(idx);
+      const v = fUv.getY(idx);
+      const x = Math.max(0, Math.min(cw - 1, Math.round(u * (cw - 1))));
+      const y = Math.max(0, Math.min(ch - 1, Math.round((1 - v) * (ch - 1))));
+      const pi = (y * cw + x) * 4;
+      if (px[pi + 3] >= 120) {
+        inside[idx] = 1;
+        lumGrid[idx] = (0.299 * px[pi] + 0.587 * px[pi + 1] + 0.114 * px[pi + 2]) / 255;
+      }
     }
-    let sum = center * 2;
-    let cnt = 2;
-    const du = 1.6 / segX;
-    const dv = 1.6 / segY;
-    for (const [ox, oy] of [[-du, 0], [du, 0], [0, -dv], [0, dv], [-du, -dv], [du, dv], [-du, dv], [du, -dv]]) {
-      const s = sampleLum(u + ox, v + oy);
-      if (s >= 0) { sum += s; cnt += 1; }
-    }
-    const lum = sum / cnt;
-    rawZ[i] = 0.04 + lum * depth;
   }
 
-  const cols = segX + 1;
+  // Two-pass Chamfer distance transform inside silhouette (smooth rounded 3D pillow inflation!)
+  const distGrid = new Float32Array(cols * rows);
+  const INF = 1e6;
+  for (let i = 0; i < distGrid.length; i++) distGrid[i] = inside[i] ? INF : 0;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const idx = r * cols + col;
+      if (!inside[idx]) continue;
+      let d = distGrid[idx];
+      if (r > 0) d = Math.min(d, distGrid[idx - cols] + 1);
+      if (col > 0) d = Math.min(d, distGrid[idx - 1] + 1);
+      if (r > 0 && col > 0) d = Math.min(d, distGrid[idx - cols - 1] + 1.414);
+      if (r > 0 && col < cols - 1) d = Math.min(d, distGrid[idx - cols + 1] + 1.414);
+      distGrid[idx] = d;
+    }
+  }
+  for (let r = rows - 1; r >= 0; r--) {
+    for (let col = cols - 1; col >= 0; col--) {
+      const idx = r * cols + col;
+      if (!inside[idx]) continue;
+      let d = distGrid[idx];
+      if (r < rows - 1) d = Math.min(d, distGrid[idx + cols] + 1);
+      if (col < cols - 1) d = Math.min(d, distGrid[idx + 1] + 1);
+      if (r < rows - 1 && col < cols - 1) d = Math.min(d, distGrid[idx + cols + 1] + 1.414);
+      if (r < rows - 1 && col > 0) d = Math.min(d, distGrid[idx + cols - 1] + 1.414);
+      distGrid[idx] = d;
+    }
+  }
+
+  // Smooth luminance heavily (prevents dark eyes/outlines from creating pinched craters!)
+  let smoothLum = new Float32Array(lumGrid);
+  const tmpLum = new Float32Array(lumGrid.length);
+  for (let pass = 0; pass < 4; pass++) {
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const idx = r * cols + col;
+        if (!inside[idx]) { tmpLum[idx] = 0; continue; }
+        let sum = smoothLum[idx] * 2;
+        let cnt = 2;
+        if (r > 0 && inside[idx - cols]) { sum += smoothLum[idx - cols]; cnt++; }
+        if (r < rows - 1 && inside[idx + cols]) { sum += smoothLum[idx + cols]; cnt++; }
+        if (col > 0 && inside[idx - 1]) { sum += smoothLum[idx - 1]; cnt++; }
+        if (col < cols - 1 && inside[idx + 1]) { sum += smoothLum[idx + 1]; cnt++; }
+        tmpLum[idx] = sum / cnt;
+      }
+    }
+    smoothLum = new Float32Array(tmpLum);
+  }
+
+  // 78% smooth rounded pillow inflation + 22% tapered luminance detail, then 3 smoothing passes
+  const radiusScale = Math.max(4, segs * 0.085);
+  let rawZ = new Float32Array(fPos.count);
+  for (let i = 0; i < rawZ.length; i++) {
+    if (!inside[i]) { rawZ[i] = 0; continue; }
+    const edgeT = Math.max(0, Math.min(1, distGrid[i] / radiusScale));
+    const pillow = Math.pow(edgeT, 0.58);
+    const detail = (smoothLum[i] - 0.5) * 0.22 * edgeT;
+    rawZ[i] = Math.max(0, (pillow * 0.78 + Math.max(0, pillow * 0.22 + detail)) * depth);
+  }
+  const tmpZ = new Float32Array(rawZ.length);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const idx = r * cols + col;
+        if (!inside[idx]) { tmpZ[idx] = 0; continue; }
+        let sum = rawZ[idx] * 2;
+        let cnt = 2;
+        if (r > 0) { sum += rawZ[idx - cols]; cnt++; }
+        if (r < rows - 1) { sum += rawZ[idx + cols]; cnt++; }
+        if (col > 0) { sum += rawZ[idx - 1]; cnt++; }
+        if (col < cols - 1) { sum += rawZ[idx + 1]; cnt++; }
+        tmpZ[idx] = sum / cnt;
+      }
+    }
+    rawZ = new Float32Array(tmpZ);
+  }
+
   for (let i = 0; i < fPos.count; i++) {
     const z = rawZ[i];
     fPos.setZ(i, z);
     const row = Math.floor(i / cols);
     const col = i % cols;
     const mirrorZ = rawZ[row * cols + (segX - col)];
-    // Solid subtle curved back shell mirrored so sword stays behind sword at 180°!
-    bPos.setZ(i, mirrorZ > 0.001 ? (0.03 + mirrorZ * 0.25) : 0);
+    bPos.setZ(i, mirrorZ * 0.72);
   }
   frontGeom.computeVertexNormals();
   backGeom.computeVertexNormals();
@@ -1326,18 +1392,18 @@ async function buildReliefStandee(dataUrl, opts = {}) {
 
   const frontMat = new THREE.MeshStandardMaterial({
     map: tex,
-    alphaTest: 0.32,
-    roughness: Number(opts.roughness ?? 0.32),
-    metalness: Number(opts.metalness ?? 0.08),
+    alphaTest: 0.45,
+    roughness: Number(opts.roughness ?? 0.34),
+    metalness: Number(opts.metalness ?? 0.06),
     side: THREE.FrontSide,
     envMapIntensity: lightState.env,
   });
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
     color: new THREE.Color('#c8bfb4'),
-    alphaTest: 0.32,
-    roughness: 0.65,
-    metalness: 0.12,
+    alphaTest: 0.45,
+    roughness: 0.62,
+    metalness: 0.1,
     side: THREE.FrontSide,
     envMapIntensity: lightState.env,
   });
@@ -1443,7 +1509,7 @@ el('s3dImgStart')?.addEventListener('click', async () => {
   if (mode === 'relief') {
     const segMap = { low: 48, medium: 84, high: 120, ultra: 160 };
     const reliefSegs = segMap[detail] || 84;
-    const reliefDepth = parseFloat(el('s3dReliefDepth')?.value || '0.34') || 0.34;
+    const reliefDepth = parseFloat(el('s3dReliefDepth')?.value || '0.22') || 0.22;
     const cutBg = el('s3dReliefCutBg')?.checked !== false;
     const reliefBase = el('s3dReliefBase')?.checked !== false;
     setStatus('🗿 Erstelle plastische 3D-Relief-Figur…');
