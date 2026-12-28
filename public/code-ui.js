@@ -637,6 +637,7 @@ export function createCanvasUI({
 
     const k = String(e.key || '');
     if (!k) return;
+    if (e.defaultPrevented && /^F\d+$/.test(k)) return;
     lastKey = k;
     pressedKeys.add(normKeyName(k));
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k) && waitKeyResolvers.length > 0) {

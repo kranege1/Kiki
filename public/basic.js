@@ -2861,7 +2861,13 @@ export function runBasic(source, options = {}) {
         if (!matched) return false;
         const def = subs.get(matched);
         if (!def) return false;
-        invoke(def, [], frame, null);
+        try {
+          invoke(def, [], frame, null);
+        } finally {
+          state.pendingPauseMs = 0;
+          state.pendingWaitKey = false;
+          state.waitKeyTarget = null;
+        }
         return true;
       },
       supplyKey(keyName) {

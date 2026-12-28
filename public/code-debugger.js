@@ -38,6 +38,38 @@ export function setupDebugger({
   let debugLine = null;
   let debugRunning = false;
   let debugPauseRequested = false;
+  let debugWaitingKey = false;
+
+  function currentUI() {
+    return typeof ui === 'function' ? ui() : ui;
+  }
+
+  async function sleepSlice(ms) {
+    let remaining = Math.max(0, ms || 0);
+    if (remaining <= 60) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+      return;
+    }
+    while (remaining > 0 && debugSession && !debugPauseRequested) {
+      const slice = Math.min(remaining, 50);
+      await new Promise((resolve) => setTimeout(resolve, slice));
+      remaining -= slice;
+    }
+  }
+
+  async function awaitKeyIfNeeded(snap) {
+    const uiCtl = currentUI();
+    if (!snap?.waitingKey || !uiCtl?.waitKey) return { status: 'skip', key: null };
+    refreshDebugView(snap, 'Warte auf Tastendruck…');
+    debugWaitingKey = true;
+    const pressed = await uiCtl.waitKey();
+    debugWaitingKey = false;
+    if (!debugSession || debugPauseRequested || pressed === null) {
+      return { status: 'break', key: null };
+    }
+    debugSession.supplyKey?.(pressed);
+    return { status: 'continue', key: pressed };
+  }
 
   function debugLineHeight() {
     return parseFloat(getComputedStyle(editor).lineHeight) || 23;
@@ -165,6 +197,8 @@ export function setupDebugger({
   function stopDebug(silent = false) {
     debugPauseRequested = true;
     debugRunning = false;
+    debugWaitingKey = false;
+    currentUI()?.cancelWaitKey?.();
     if (debugSession) {
       try { debugSession.stop(); } catch {}
       debugSession = null;
@@ -215,10 +249,23 @@ export function setupDebugger({
     }
   }
 
-  function debugStep() {
+  async function debugStep() {
+    if (debugRunning || debugWaitingKey) return;
     if (!debugSession) {
       startDebug();
       if (!debugSession) return;
+    }
+    const cur = debugSession.snapshot();
+    if (cur.waitingKey && currentUI()?.waitKey) {
+      const res = await awaitKeyIfNeeded(cur);
+      if (debugSession) {
+        if (res.status === 'continue') {
+          refreshDebugView(debugSession.snapshot(), `Taste „${res.key}“ übernommen – F8 für nächsten Schritt.`);
+        } else {
+          refreshDebugView(debugSession.snapshot(), 'Warten auf Tastendruck abgebrochen.');
+        }
+      }
+      return;
     }
     const snap = debugSession.step();
     refreshDebugView(snap);
@@ -226,6 +273,7 @@ export function setupDebugger({
   }
 
   async function debugContinue() {
+    if (debugRunning) return;
     if (!debugSession) {
       startDebug();
       if (!debugSession) return;
@@ -240,16 +288,30 @@ export function setupDebugger({
     reportState('running', 'Läuft…');
     let counter = 0;
     let resumed = false;
+    let pauseConsumed = false;
     let winStart = performance.now();
     let busyMs = 0;
 
     while (debugSession) {
-      const before = debugSession.snapshot();
-      if (before.done) break;
-      if (debugPauseRequested) break;
+      let before = debugSession.snapshot();
+      if (before.done || debugPauseRequested) break;
       // At the breakpoint we are currently paused on, F5 continues past it.
       if (resumed && breakpoints.has(before.line)) break;
+
+      if (before.waitingKey && currentUI()?.waitKey) {
+        const res = await awaitKeyIfNeeded(before);
+        if (res.status === 'break') break;
+        reportState('running', 'Läuft…');
+        before = debugSession.snapshot();
+        if (before.done || debugPauseRequested) break;
+      }
+      if (before.pauseMs > 0 && !pauseConsumed) {
+        pauseConsumed = true;
+        await sleepSlice(before.pauseMs);
+        if (!debugSession || debugPauseRequested) break;
+      }
       resumed = true;
+      pauseConsumed = false;
 
       const t0 = performance.now();
       const snap = debugSession.step();
@@ -267,6 +329,18 @@ export function setupDebugger({
         return;
       }
       if (breakpoints.has(snap.line)) break;
+      if (snap.waitingKey && currentUI()?.waitKey) {
+        const res = await awaitKeyIfNeeded(snap);
+        if (res.status === 'break') break;
+        reportState('running', 'Läuft…');
+        continue;
+      }
+      if (snap.pauseMs > 0) {
+        pauseConsumed = true;
+        await sleepSlice(snap.pauseMs);
+        if (!debugSession || debugPauseRequested) break;
+        continue;
+      }
       if (counter % 300 === 0) {
         const now = performance.now();
         if (now - winStart >= 220) {
@@ -285,6 +359,7 @@ export function setupDebugger({
 
   function debugPause() {
     debugPauseRequested = true;
+    if (debugWaitingKey) currentUI()?.cancelWaitKey?.();
     if (dbgStatus) dbgStatus.textContent = 'Pause angefordert…';
   }
 

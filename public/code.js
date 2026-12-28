@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v96';
+const APP_VERSION = 'v97';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -2861,11 +2861,20 @@ async function runProgram() {
         busyMs = 0;
       }
       if (!longLoopWarn) setStatus('Läuft…');
-      await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
+      if (snap.pauseMs > 200) {
+        let remaining = snap.pauseMs;
+        while (remaining > 0 && myToken === asyncRunToken) {
+          const slice = Math.min(remaining, 50);
+          await new Promise((r) => setTimeout(r, slice));
+          remaining -= slice;
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
+      }
       if (myToken !== asyncRunToken) break;
       snap = session.step();
     }
-    if (myToken !== asyncRunToken) session.stop();
+    if (!snap.done) session.stop();
   } catch (err) {
     canvasUI?.setRuntimeLocked?.(false);
     if (err instanceof BasicError) {
