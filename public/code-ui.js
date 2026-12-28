@@ -640,7 +640,7 @@ export function createCanvasUI({
     if (e.defaultPrevented && /^F\d+$/.test(k)) return;
     lastKey = k;
     pressedKeys.add(normKeyName(k));
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k) && waitKeyResolvers.length > 0) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k) && (waitKeyResolvers.length > 0 || runtimeLocked)) {
       e.preventDefault?.();
     }
     dispatchKeyToWaiters(k);

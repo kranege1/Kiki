@@ -10,25 +10,25 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=126';
+} from '/code-audio.js?v=127';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=126';
+} from '/musik-notation.js?v=127';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=126';
-import { createWebMidiInput } from '/musik-midi.js?v=126';
+} from '/musik-falling.js?v=127';
+import { createWebMidiInput } from '/musik-midi.js?v=127';
 import {
   clearSoundFontFromDb,
   createSoundFontEngine,
   loadSoundFontFromDb,
   saveSoundFontToDb,
-} from '/musik-soundfont.js?v=126';
+} from '/musik-soundfont.js?v=127';
 
-const APP_VERSION = 'v126';
+const APP_VERSION = 'v127';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 

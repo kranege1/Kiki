@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v126';
+const APP_VERSION = 'v127';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -805,7 +805,10 @@ function tickSpriteWalk(ts) {
 }
 
 function isDarkHex(c) {
-  const m = String(c || '').match(/^#([0-9a-f]{6})$/i);
+  let s = String(c || '').trim();
+  const s3 = s.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+  if (s3) s = `#${s3[1]}${s3[1]}${s3[2]}${s3[2]}${s3[3]}${s3[3]}`;
+  const m = s.match(/^#([0-9a-f]{6})$/i);
   if (!m) return false;
   const n = parseInt(m[1], 16);
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
@@ -1154,11 +1157,11 @@ function render() {
       y = found;
     }
     placedTextBoxes.push({ x, y, w, h });
-    if (bgImageUrl || isDarkHex(bgColor)) {
+    if (bgImageUrl || isDarkHex(bgColor) || !isDarkHex(t.color)) {
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(18, 16, 22, 0.78)';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeText(t.text, x, y);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, x, y);

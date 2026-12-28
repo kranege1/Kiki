@@ -1166,7 +1166,7 @@ SUB btnReset_Click()
   CALL ResetSpiel()
 END SUB`,
   brawl: `' ⚔️ Kiki Arena – Juwelenjagd, Showdown, 2 Tile-Maps & Map-Download/Upload!
-' Steuerung: WASD / Pfeile = Laufen · Maus = Zielen · Klick = Schießen · Leertaste = SUPER · M = Menü
+' Steuerung: Pfeiltasten (←↑↓→) = Laufen · Maus = Zielen · Klick = Schießen · Leertaste = SUPER · M = Menü
 ' Map-Format (.txt): .=Boden, W=Mauer, B=Busch, K=Kiste, ~=Wasser, G=Brunnen (12 Zeilen x 20 Spalten)
 
 CONST START_TROPHAEEN = 0
@@ -1319,7 +1319,7 @@ SUB LadeMapPreset(nr)
     CALL SetMapRow(8,  "....BB...WW..W..WWWW")
     CALL SetMapRow(9,  "..WW..K..WW..BB.....")
     CALL SetMapRow(10, "..W...BB.....BB..K..")
-    CALL SetMapRow(11, "......BB..K.........")
+    CALL SetMapRow(11, "......BB.....K......")
     CALL SetMapRow(12, "....................")
   ELSE
     mapName = "Nacht-Arena"
@@ -1334,7 +1334,7 @@ SUB LadeMapPreset(nr)
     CALL SetMapRow(8,  "~~..BB...K...BB..W..")
     CALL SetMapRow(9,  "~~..BB..WWW..BB..WW.")
     CALL SetMapRow(10, ".....K.......~~.....")
-    CALL SetMapRow(11, ".BB...W..K...~~..BB.")
+    CALL SetMapRow(11, ".BB...W......~~..BB.")
     CALL SetMapRow(12, ".BB..............BB.")
   END IF
   CALL SucheBrunnen()
@@ -1777,10 +1777,10 @@ END FUNCTION
 
 FUNCTION BlockiertGehen(px, py)
   DIM t1 AS STRING, t2 AS STRING, t3 AS STRING, t4 AS STRING
-  t1 = WorldTile(px - 1.9, py - 1.9)
-  t2 = WorldTile(px + 1.9, py - 1.9)
-  t3 = WorldTile(px - 1.9, py + 1.4)
-  t4 = WorldTile(px + 1.9, py + 1.4)
+  t1 = WorldTile(px - 1.4, py - 1.4)
+  t2 = WorldTile(px + 1.4, py - 1.4)
+  t3 = WorldTile(px - 1.4, py + 1.2)
+  t4 = WorldTile(px + 1.4, py + 1.2)
   IF t1 = "W" OR t1 = "K" OR t1 = "~" OR t2 = "W" OR t2 = "K" OR t2 = "~" OR t3 = "W" OR t3 = "K" OR t3 = "~" OR t4 = "W" OR t4 = "K" OR t4 = "~" THEN
     BlockiertGehen = 1
   ELSE
@@ -1822,10 +1822,10 @@ SUB UpdateSpieler()
   DIM tempo AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, vecLen AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE
   tempo = brSpd(aktivBrawler) + upSpd * 0.12
   dx = 0 : dy = 0
-  IF KEYDOWN("a") OR KEYDOWN("left") THEN dx = dx - 1
-  IF KEYDOWN("d") OR KEYDOWN("right") THEN dx = dx + 1
-  IF KEYDOWN("w") OR KEYDOWN("up") THEN dy = dy + 1
-  IF KEYDOWN("s") OR KEYDOWN("down") THEN dy = dy - 1
+  IF KEYDOWN("left") THEN dx = dx - 1
+  IF KEYDOWN("right") THEN dx = dx + 1
+  IF KEYDOWN("up") THEN dy = dy + 1
+  IF KEYDOWN("down") THEN dy = dy - 1
 
   IF dx <> 0 OR dy <> 0 THEN
     vecLen = SQR(dx * dx + dy * dy)
@@ -2092,14 +2092,16 @@ SUB UpdateJuwelen()
 END SUB
 
 SUB UpdateSturm()
-  IF spielModus <> 2 THEN EXIT SUB
-  IF sturm < 34 THEN sturm = sturm + 0.03
+  IF spielModus <> 2 THEN
+    EXIT SUB
+  END IF
+  IF sturm < 32 THEN sturm = sturm + 0.008
   sturmTick = sturmTick + 1
-  IF sturmTick >= 22 THEN
+  IF sturmTick >= 28 THEN
     sturmTick = 0
-    IF pX < 5 + sturm OR pX > 95 - sturm OR pY < 3 + sturm * 0.55 OR pY > 57 - sturm * 0.55 THEN
-      pHP = pHP - 8 : pHit = 4
-      CALL AddDmg(pX, pY + 3.5, "-8", "#4ade80")
+    IF pX < 4 + sturm OR pX > 96 - sturm OR pY < 3 + sturm * 0.55 OR pY > 57 - sturm * 0.55 THEN
+      pHP = pHP - 6 : pHit = 4
+      CALL AddDmg(pX, pY + 3.5, "-6", "#4ade80")
       SFX "hit"
       IF pHP <= 0 THEN
         DIM ab AS INTEGER
@@ -2114,8 +2116,8 @@ SUB UpdateSturm()
     DIM bi AS INTEGER
     FOR bi = 1 TO MAX_BOTS
       IF bAlive(bi) = 1 THEN
-        IF bX(bi) < 5 + sturm OR bX(bi) > 95 - sturm OR bY(bi) < 3 + sturm * 0.55 OR bY(bi) > 57 - sturm * 0.55 THEN
-          bHP(bi) = bHP(bi) - 8
+        IF bX(bi) < 4 + sturm OR bX(bi) > 96 - sturm OR bY(bi) < 3 + sturm * 0.55 OR bY(bi) > 57 - sturm * 0.55 THEN
+          bHP(bi) = bHP(bi) - 6
           IF bHP(bi) <= 0 THEN
             bAlive(bi) = 0 : CALL AddFx(bX(bi), bY(bi), "#4ade80") : SFX "explosion"
           END IF
@@ -2126,7 +2128,9 @@ SUB UpdateSturm()
 END SUB
 
 SUB CheckSpielEnde()
-  IF screen <> 0 THEN EXIT SUB
+  IF screen <> 0 THEN
+    EXIT SUB
+  END IF
   IF spielModus = 2 THEN
     IF bAlive(1) = 0 AND bAlive(2) = 0 THEN
       CALL BeendeMatch(1, "🏆 #1 SHOWDOWN-SIEG!", "Du hast alle Rivalen besiegt!", 10, 40)
@@ -2281,13 +2285,34 @@ SUB MaleSzene()
   CALL MaleTileBoden()
   FILL
 
-  ' Showdown Gift-Sturm
-  IF spielModus = 2 AND sturm > 0.2 THEN
-    COLOR "#14532d"
-    RECT 0, 0, 5 + sturm, 62
-    RECT 95 - sturm, 0, 5 + sturm, 62
-    RECT 0, 0, 100, 3 + sturm * 0.55
-    RECT 0, 57 - sturm * 0.55, 100, 5 + sturm * 0.55
+  ' Showdown Gift-Wolken (flauschige, langsam wandernde Wolken!)
+  IF spielModus = 2 AND sturm > 0.1 THEN
+    DIM wc AS INTEGER, bob AS DOUBLE, edgeX AS DOUBLE, edgeY AS DOUBLE
+    edgeX = 4 + sturm
+    edgeY = 3 + sturm * 0.55
+    ' Linke & rechte Wolkenwand
+    FOR wc = 0 TO 7
+      bob = SIN(tick * 0.06 + wc * 1.3) * 1.4
+      COLOR "#166534"
+      ELLIPSE edgeX * 0.55 + bob * 0.4, wc * 8.5 + 2, MAX(3.5, edgeX * 0.68), 6.2
+      ELLIPSE 100 - edgeX * 0.55 - bob * 0.4, wc * 8.5 + 4, MAX(3.5, edgeX * 0.68), 6.2
+      COLOR "#22c55e"
+      ELLIPSE edgeX * 0.35 - bob * 0.3, wc * 8.5 + 3.5, MAX(2.6, edgeX * 0.5), 4.6
+      ELLIPSE 100 - edgeX * 0.35 + bob * 0.3, wc * 8.5 + 1.8, MAX(2.6, edgeX * 0.5), 4.6
+      COLOR "#86efac"
+      ELLIPSE edgeX * 0.22 + bob * 0.2, wc * 8.5 + 5, MAX(1.8, edgeX * 0.28), 2.8
+      ELLIPSE 100 - edgeX * 0.22 - bob * 0.2, wc * 8.5 + 0.8, MAX(1.8, edgeX * 0.28), 2.8
+    NEXT wc
+    ' Untere & obere Wolkenwand
+    FOR wc = 0 TO 10
+      bob = COS(tick * 0.05 + wc * 1.1) * 1.2
+      COLOR "#166534"
+      ELLIPSE wc * 10 + 2, edgeY * 0.45 + bob * 0.3, 7.6, MAX(2.8, edgeY * 0.68)
+      ELLIPSE wc * 10 + 5, 62 - edgeY * 0.45 - bob * 0.3, 7.6, MAX(2.8, edgeY * 0.68)
+      COLOR "#22c55e"
+      ELLIPSE wc * 10 + 4, edgeY * 0.28 - bob * 0.2, 5.6, MAX(2.0, edgeY * 0.48)
+      ELLIPSE wc * 10 + 1, 62 - edgeY * 0.28 + bob * 0.2, 5.6, MAX(2.0, edgeY * 0.48)
+    NEXT wc
   END IF
 
   ' Juwelen & Power-Cubes
@@ -2387,13 +2412,15 @@ SUB MaleSzene()
   RECT 2, 57.2, 26, 3.8
   RECT 72, 57.2, 26, 3.8
   IF spielModus = 1 THEN
-    COLOR "#2563eb" : RECT 2.5, 57.7, 25 * MIN(1, pGems / ZIEL_JUWELEN), 2.8
-    COLOR "#dc2626" : RECT 72.5, 57.7, 25 * MIN(1, (bG(1) + bG(2)) / ZIEL_JUWELEN), 2.8
-    COLOR "#fff" : TEXT "💎 " & pGems & "/" & ZIEL_JUWELEN, 4.5, 59.1
-    COLOR "#fff" : TEXT "💎 " & (bG(1) + bG(2)) & "/" & ZIEL_JUWELEN, 75, 59.1
+    COLOR "#1e3a8a" : RECT 2.5, 57.7, 25, 2.8
+    COLOR "#3b82f6" : RECT 2.5, 57.7, 25 * MIN(1, pGems / ZIEL_JUWELEN), 2.8
+    COLOR "#7f1d1d" : RECT 72.5, 57.7, 25, 2.8
+    COLOR "#ef4444" : RECT 72.5, 57.7, 25 * MIN(1, (bG(1) + bG(2)) / ZIEL_JUWELEN), 2.8
+    COLOR "#ffffff" : TEXT "💎 " & pGems & "/" & ZIEL_JUWELEN, 4.5, 59.1
+    COLOR "#ffffff" : TEXT "💎 " & (bG(1) + bG(2)) & "/" & ZIEL_JUWELEN, 75, 59.1
   ELSE
-    COLOR "#16a34a" : RECT 2.5, 57.7, 25, 2.8
-    COLOR "#fff" : TEXT "LEBEND: " & (1 + bAlive(1) + bAlive(2)) & "/3", 4.5, 59.1
+    COLOR "#15803d" : RECT 2.5, 57.7, 25, 2.8
+    COLOR "#ffffff" : TEXT "LEBEND: " & (1 + bAlive(1) + bAlive(2)) & "/3", 4.5, 59.1
     COLOR "#fde047" : TEXT "🏆 " & trophaeen & "  [M] Menü", 74, 59.1
   END IF
 
