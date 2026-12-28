@@ -656,6 +656,9 @@ function serializeScene() {
       opacity: m.userData.opacity,
       emissive: m.userData.emissive,
       repeat: m.userData.repeat,
+      reliefDepth: m.userData.reliefDepth,
+      reliefSegs: m.userData.reliefSegs,
+      reliefBase: m.userData.reliefBase,
       animMode: m.userData.animMode || 'none',
       animSpeed: m.userData.animSpeed ?? 1,
       animPlaying: m.userData.animPlaying ?? true,
@@ -679,6 +682,10 @@ async function deserializeScene(data, embeddedTextures = null) {
     let customTexData = null;
     if (obj.customTexId) {
       customTexData = embeddedTextures?.[obj.customTexId] || (await dbGetTexture(obj.customTexId).catch(() => null));
+    }
+    if (obj.shape === 'relief' && customTexData) {
+      const grp = await buildReliefStandee(customTexData, obj);
+      if (grp) continue;
     }
     if (obj.shape === 'glb' && obj.modelId) {
       let buf = await dbGetModel(obj.modelId).catch(() => null);
@@ -1032,7 +1039,15 @@ el('s3dDuplicate').addEventListener('click', async () => {
   pushUndo();
   const u = selected.userData;
   let copy;
-  if (u.shape === 'glb' && u.modelId) {
+  if (u.shape === 'relief' && u.customTexData) {
+    copy = await buildReliefStandee(u.customTexData, {
+      ...u,
+      name: `${u.name} Kopie`,
+      pos: [selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4],
+      rot: [selected.rotation.x * RAD2DEG, selected.rotation.y * RAD2DEG, selected.rotation.z * RAD2DEG],
+      scale: [selected.scale.x, selected.scale.y, selected.scale.z],
+    });
+  } else if (u.shape === 'glb' && u.modelId) {
     const buf = await dbGetModel(u.modelId).catch(() => null);
     if (buf) {
       copy = await loadGlbBuffer(buf, `${u.name} Kopie`, {
@@ -1109,37 +1124,90 @@ function resizeImageToJpegDataUrl(file, maxSide = 1024) {
 
 let pendingImageFile = null;
 const imgModal = el('s3dImgModal');
+const imgModeSel = el('s3dImgMode');
 const imgDetailSel = el('s3dImgDetail');
 const imgHintInput = el('s3dImgHint');
+const reliefOptsEl = el('s3dReliefOpts');
+const blocksOptsEl = el('s3dBlocksOpts');
 
-el('s3dImageTo3d')?.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
-  if (!file) return;
+function syncImgModeUI() {
+  const isRelief = (imgModeSel?.value || 'relief') === 'relief';
+  if (reliefOptsEl) reliefOptsEl.hidden = !isRelief;
+  if (blocksOptsEl) blocksOptsEl.hidden = isRelief;
+}
+imgModeSel?.addEventListener('change', syncImgModeUI);
+el('s3dReliefDepth')?.addEventListener('input', () => {
+  el('s3dReliefDepthVal').textContent = Number(el('s3dReliefDepth').value).toFixed(2);
+});
 
-  let childId = null;
-  try { childId = localStorage.getItem('ks_child_id'); } catch {}
-  if (!childId) {
-    setStatus('Bitte zuerst im Chat ein Profil auswählen (damit Kiki das Bild analysieren darf).');
-    return;
+/** Flood-fills uniform corner background colors to transparent with soft edge feathering. */
+function removeBackgroundFromCanvas(c) {
+  const g = c.getContext('2d');
+  const w = c.width;
+  const h = c.height;
+  const imgData = g.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // Sample average of 4 corners
+  const sample = (x, y) => {
+    const i = (y * w + x) * 4;
+    return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+  };
+  const corners = [
+    sample(2, 2),
+    sample(Math.max(0, w - 3), 2),
+    sample(2, Math.max(0, h - 3)),
+    sample(Math.max(0, w - 3), Math.max(0, h - 3)),
+  ];
+  // Already transparent PNG? Keep its alpha!
+  if (corners.every((p) => p[3] < 40)) return imgData;
+
+  // Pick dominant corner color (most common similar background)
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  let bg = corners[0];
+  let bestCount = -1;
+  for (const c0 of corners) {
+    const cnt = corners.filter((c1) => dist(c0, c1) < 35).length;
+    if (cnt > bestCount) { bestCount = cnt; bg = c0; }
   }
+  // Only run flood-fill when background looks reasonably uniform (at least 2 matching corners)
+  if (bestCount < 2) return imgData;
 
-  pendingImageFile = file;
-  if (imgHintInput) imgHintInput.value = '';
-  if (imgModal) imgModal.hidden = false;
-  setTimeout(() => imgHintInput?.focus(), 0);
-});
+  const hardTol = 38;
+  const softTol = 68;
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h * 2);
+  let qh = 0;
+  let qt = 0;
+  const push = (x, y) => {
+    const idx = y * w + x;
+    if (visited[idx]) return;
+    visited[idx] = 1;
+    queue[qt++] = idx;
+  };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
 
-el('s3dImgCancel')?.addEventListener('click', () => {
-  pendingImageFile = null;
-  if (imgModal) imgModal.hidden = true;
-});
-imgModal?.addEventListener('click', (e) => {
-  if (e.target === imgModal) {
-    pendingImageFile = null;
-    imgModal.hidden = true;
+  while (qh < qt) {
+    const idx = queue[qh++];
+    const i = idx * 4;
+    const dd = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]);
+    if (dd <= hardTol) {
+      d[i + 3] = 0;
+      const x = idx % w;
+      const y = (idx - x) / w;
+      if (x > 0) push(x - 1, y);
+      if (x < w - 1) push(x + 1, y);
+      if (y > 0) push(x, y - 1);
+      if (y < h - 1) push(x, y + 1);
+    } else if (dd <= softTol) {
+      const fade = (dd - hardTol) / (softTol - hardTol);
+      d[i + 3] = Math.round(d[i + 3] * fade);
+    }
   }
-});
+  g.putImageData(imgData, 0, 0);
+  return imgData;
+}
 
 function loadImageFromDataUrl(dataUrl) {
   return new Promise((resolve, reject) => {
@@ -1155,7 +1223,6 @@ function cropUvTexture(img, uv, outSize = 256) {
   let [x1, y1, x2, y2] = uv;
   const w = Math.max(0.02, x2 - x1);
   const h = Math.max(0.02, y2 - y1);
-  // Subtle 8% inward inset avoids pulling background edge pixels onto the 3D surface
   const padX = w * 0.08;
   const padY = h * 0.08;
   const sx = Math.max(0, (x1 + padX) * img.width);
@@ -1172,15 +1239,251 @@ function cropUvTexture(img, uv, outSize = 256) {
   return c.toDataURL('image/jpeg', 0.86);
 }
 
+/** Builds a watertight sculpted 2.5D relief standee + optional pedestal from any image dataUrl. */
+async function buildReliefStandee(dataUrl, opts = {}) {
+  const img = await loadImageFromDataUrl(dataUrl);
+  const maxDim = 512;
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const cw = Math.max(8, Math.round(img.width * scale));
+  const ch = Math.max(8, Math.round(img.height * scale));
+  const c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, cw, ch);
+
+  const imgData = g.getImageData(0, 0, cw, ch);
+  const px = imgData.data;
+
+  // Build smoothed luminance heightmap at vertex resolution
+  const segs = Math.max(24, Math.min(160, Number(opts.reliefSegs) || 84));
+  const ar = cw / Math.max(1, ch);
+  const worldH = 3.0;
+  const worldW = worldH * ar;
+  const segX = Math.max(20, Math.round(ar >= 1 ? segs : segs * ar));
+  const segY = Math.max(20, Math.round(ar >= 1 ? segs / ar : segs));
+  const depth = Math.max(0.05, Math.min(1.0, Number(opts.reliefDepth) || 0.34));
+
+  const frontGeom = new THREE.PlaneGeometry(worldW, worldH, segX, segY);
+  const backGeom = new THREE.PlaneGeometry(worldW, worldH, segX, segY);
+  const fPos = frontGeom.attributes.position;
+  const bPos = backGeom.attributes.position;
+  const fUv = frontGeom.attributes.uv;
+
+  const sampleLum = (u, v) => {
+    const x = Math.max(0, Math.min(cw - 1, Math.round(u * (cw - 1))));
+    const y = Math.max(0, Math.min(ch - 1, Math.round((1 - v) * (ch - 1))));
+    const i = (y * cw + x) * 4;
+    if (px[i + 3] < 40) return -1;
+    return (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+  };
+
+  // Multi-tap blur sample for smooth organic sculptural relief (no jagged spikes!)
+  const rawZ = new Float32Array(fPos.count);
+  for (let i = 0; i < fPos.count; i++) {
+    const u = fUv.getX(i);
+    const v = fUv.getY(i);
+    const center = sampleLum(u, v);
+    if (center < 0) {
+      rawZ[i] = 0;
+      continue;
+    }
+    let sum = center * 2;
+    let cnt = 2;
+    const du = 1.6 / segX;
+    const dv = 1.6 / segY;
+    for (const [ox, oy] of [[-du, 0], [du, 0], [0, -dv], [0, dv], [-du, -dv], [du, dv], [-du, dv], [du, -dv]]) {
+      const s = sampleLum(u + ox, v + oy);
+      if (s >= 0) { sum += s; cnt += 1; }
+    }
+    const lum = sum / cnt;
+    rawZ[i] = 0.04 + lum * depth;
+  }
+
+  const cols = segX + 1;
+  for (let i = 0; i < fPos.count; i++) {
+    const z = rawZ[i];
+    fPos.setZ(i, z);
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const mirrorZ = rawZ[row * cols + (segX - col)];
+    // Solid subtle curved back shell mirrored so sword stays behind sword at 180°!
+    bPos.setZ(i, mirrorZ > 0.001 ? (0.03 + mirrorZ * 0.25) : 0);
+  }
+  frontGeom.computeVertexNormals();
+  backGeom.computeVertexNormals();
+  backGeom.rotateY(Math.PI);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const backTex = tex.clone();
+  backTex.wrapS = THREE.RepeatWrapping;
+  backTex.repeat.x = -1;
+  backTex.offset.x = 1;
+  backTex.needsUpdate = true;
+
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    alphaTest: 0.32,
+    roughness: Number(opts.roughness ?? 0.32),
+    metalness: Number(opts.metalness ?? 0.08),
+    side: THREE.FrontSide,
+    envMapIntensity: lightState.env,
+  });
+  const backMat = new THREE.MeshStandardMaterial({
+    map: backTex,
+    color: new THREE.Color('#c8bfb4'),
+    alphaTest: 0.32,
+    roughness: 0.65,
+    metalness: 0.12,
+    side: THREE.FrontSide,
+    envMapIntensity: lightState.env,
+  });
+
+  const wrapper = new THREE.Group();
+  const frontMesh = new THREE.Mesh(frontGeom, frontMat);
+  const backMesh = new THREE.Mesh(backGeom, backMat);
+  frontMesh.castShadow = true;
+  frontMesh.receiveShadow = true;
+  backMesh.castShadow = true;
+  backMesh.receiveShadow = true;
+  wrapper.add(frontMesh, backMesh);
+
+  // Measure actual non-transparent bottom edge so the figure rests cleanly on pedestal/floor
+  let minRow = ch, maxRow = 0;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (px[(y * cw + x) * 4 + 3] > 60) {
+        if (y < minRow) minRow = y;
+        if (y > maxRow) maxRow = y;
+        break;
+      }
+    }
+  }
+  const bottomFrac = maxRow > minRow ? (ch - 1 - maxRow) / ch : 0;
+  const baseH = opts.reliefBase ? 0.18 : 0;
+  const liftY = worldH / 2 - bottomFrac * worldH + baseH;
+  frontMesh.position.y = liftY;
+  backMesh.position.y = liftY;
+
+  if (opts.reliefBase) {
+    const baseRadius = Math.max(0.85, Math.min(1.8, worldW * 0.48));
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(baseRadius, baseRadius * 1.08, baseH, 40),
+      new THREE.MeshStandardMaterial({ color: '#3b3530', roughness: 0.35, metalness: 0.45, envMapIntensity: lightState.env })
+    );
+    ped.position.y = baseH / 2;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+    wrapper.add(ped);
+  }
+
+  const [px0, py0, pz0] = opts.pos || [0, 0, 0];
+  wrapper.position.set(px0, py0, pz0);
+  if (opts.rot) wrapper.rotation.set(opts.rot[0] * DEG2RAD, opts.rot[1] * DEG2RAD, opts.rot[2] * DEG2RAD);
+  if (opts.scale) wrapper.scale.set(opts.scale[0], opts.scale[1], opts.scale[2]);
+  wrapper.userData = {
+    shape: 'relief',
+    name: opts.name || '3D-Relief-Figur',
+    color: opts.color || '#ffffff',
+    colorTouched: false,
+    texture: 'none',
+    customTexId: opts.customTexId || null,
+    customTexData: dataUrl,
+    metalness: opts.metalness ?? 0.08,
+    roughness: opts.roughness ?? 0.32,
+    opacity: opts.opacity ?? 1,
+    emissive: opts.emissive ?? 0,
+    repeat: 1,
+    reliefDepth: depth,
+    reliefSegs: segs,
+    reliefBase: Boolean(opts.reliefBase),
+    animMode: opts.animMode || 'none',
+    animSpeed: opts.animSpeed ?? 1,
+    animPlaying: opts.animPlaying ?? true,
+    keyframes: Array.isArray(opts.keyframes) ? opts.keyframes : [],
+  };
+  objectsGroup.add(wrapper);
+  updateAnimBase(wrapper);
+  return wrapper;
+}
+
+el('s3dImageTo3d')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  pendingImageFile = file;
+  if (imgHintInput) imgHintInput.value = '';
+  syncImgModeUI();
+  if (imgModal) imgModal.hidden = false;
+});
+
+el('s3dImgCancel')?.addEventListener('click', () => {
+  pendingImageFile = null;
+  if (imgModal) imgModal.hidden = true;
+});
+imgModal?.addEventListener('click', (e) => {
+  if (e.target === imgModal) {
+    pendingImageFile = null;
+    imgModal.hidden = true;
+  }
+});
+
 el('s3dImgStart')?.addEventListener('click', async () => {
   const file = pendingImageFile;
   if (!file) return;
   pendingImageFile = null;
   if (imgModal) imgModal.hidden = true;
 
+  const mode = imgModeSel?.value || 'relief';
+  const detail = imgDetailSel?.value || 'medium';
+
+  if (mode === 'relief') {
+    const segMap = { low: 48, medium: 84, high: 120, ultra: 160 };
+    const reliefSegs = segMap[detail] || 84;
+    const reliefDepth = parseFloat(el('s3dReliefDepth')?.value || '0.34') || 0.34;
+    const cutBg = el('s3dReliefCutBg')?.checked !== false;
+    const reliefBase = el('s3dReliefBase')?.checked !== false;
+    setStatus('🗿 Erstelle plastische 3D-Relief-Figur…');
+    try {
+      const rawDataUrl = await resizeImageToJpegDataUrl(file, 768);
+      const srcImg = await loadImageFromDataUrl(rawDataUrl);
+      const c = document.createElement('canvas');
+      c.width = srcImg.width;
+      c.height = srcImg.height;
+      c.getContext('2d').drawImage(srcImg, 0, 0);
+      if (cutBg) removeBackgroundFromCanvas(c);
+      const pngDataUrl = c.toDataURL('image/png');
+      const texId = `tex_relief_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      try { await dbPutTexture(texId, pngDataUrl); } catch {}
+      const cleanName = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 32) || '3D-Figur';
+      pushUndo();
+      const grp = await buildReliefStandee(pngDataUrl, {
+        name: cleanName,
+        customTexId: texId,
+        reliefSegs,
+        reliefDepth,
+        reliefBase,
+        pos: [0, 0, 0],
+      });
+      selectObject(grp);
+      currentSceneName = cleanName;
+      setStatus(`🗿 „${cleanName}“ als 3D-Relief-Figur erstellt${reliefBase ? ' (mit Sockel)' : ''}!`);
+    } catch (err) {
+      setStatus(`Relief-Fehler: ${err?.message || err}`);
+    }
+    return;
+  }
+
+  // Fallback mode: Gemini Vision primitive blocks
   let childId = null;
   try { childId = localStorage.getItem('ks_child_id'); } catch {}
-  const detail = imgDetailSel?.value || 'medium';
+  if (!childId) {
+    setStatus('Für den Baustein-Modus bitte zuerst im Chat ein Profil auswählen.');
+    return;
+  }
   const hint = imgHintInput?.value?.trim() || '';
   const copyTex = el('s3dImgCopyTex')?.checked !== false;
   const detailLabel = { low: 'Einfach', medium: 'Mittel', high: 'Hoch', ultra: 'Ultra' }[detail] || 'Mittel';
