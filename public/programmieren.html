@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Programmieren – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=132" />
+<link rel="stylesheet" href="/styles.css?v=133" />
 </head>
 <body class="kid ide-body">
 <main class="code-page ide-shell">
@@ -13,9 +13,10 @@
     <div class="ide-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧪 Programmieren mit Kiki</h1>
-      <span class="ide-version-badge" id="ideVersion" title="Aktuelle Version von /programmieren">v132</span>
+      <span class="ide-version-badge" id="ideVersion" title="Aktuelle Version von /programmieren">v133</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px">
+      <a class="btn small ghost" href="/arena.html" title="Kiki Arena als reine 60-FPS Standalone-JS-App">⚔️ Arena JS</a>
       <a class="btn small ghost" href="/musik" title="Musik-Werkstatt (Songs &amp; MIDI bauen)">🎵 Musik</a>
       <a class="btn small ghost" href="/3d" title="3D-Werkstatt (Texturen, Licht &amp; Schatten)">🧊 3D</a>
       <a class="btn small ghost" href="/sprache">📖 Sprache &amp; Befehle</a>
@@ -37,6 +38,8 @@
     <span class="ide-sep" aria-hidden="true"></span>
     <button class="btn small ghost" id="clearOut">Ausgabe leeren</button>
     <button class="btn small ghost" id="newProgram" title="Neues leeres Programm starten (Editor &amp; Canvas leeren)">📄 Neu</button>
+    <button class="btn small ghost" id="openPlayerApp" title="Aktuelles Programm ohne IDE im Vollbild-Player starten">🚀 Als App</button>
+    <button class="btn small ghost" id="exportStandaloneApp" title="Aktuelles Programm als eigenständige HTML-Datei herunterladen">📦 Export</button>
     <span class="run-pill is-idle" id="runPill" role="status" aria-live="polite" title="Programmstatus">
       <span class="run-dot" aria-hidden="true"></span>
       <span id="runStateText">Bereit</span>
@@ -478,6 +481,6 @@
 
   <div class="var-tip" id="varTip" hidden></div>
 </main>
-<script type="module" src="/code.js?v=132"></script>
+<script type="module" src="/code.js?v=133"></script>
 </body>
 </html>

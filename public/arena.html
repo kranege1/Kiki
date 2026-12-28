@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>⚔️ Kiki Arena (60 FPS Standalone)</title>
+<meta name="theme-color" content="#09142b" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #09142b; color: #f8fafc; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .stage {
+    position: relative; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #1565d8 0%, #09142b 78%);
+  }
+  #arenaCanvas {
+    width: min(100vw, calc(100vh * 100 / 62));
+    height: min(100vh, calc(100vw * 62 / 100));
+    display: block; touch-action: none;
+    border-radius: 12px; box-shadow: 0 20px 64px rgba(0, 0, 0, 0.6);
+    background: #0b4fd6;
+  }
+  .top-pill {
+    position: fixed; top: 10px; right: 12px; z-index: 30;
+    display: flex; gap: 6px; align-items: center;
+    background: rgba(9, 20, 43, 0.8); backdrop-filter: blur(8px);
+    padding: 5px 9px; border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    font-size: 12px; font-weight: 700;
+  }
+  .fps-badge { color: #4ade80; padding: 0 6px; font-variant-numeric: tabular-nums; }
+  .pill-btn {
+    border: 0; background: rgba(30, 58, 138, 0.8); color: #f8fafc;
+    font-weight: 700; font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    cursor: pointer; text-decoration: none;
+  }
+  .pill-btn:hover { background: #2563eb; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="arenaCanvas"></canvas>
+</div>
+<div class="top-pill">
+  <span class="fps-badge" id="fpsBadge">60 FPS</span>
+  <button class="pill-btn" id="btnMute" title="Ton an/aus">🔊</button>
+  <button class="pill-btn" id="btnFs" title="Vollbild">⛶</button>
+  <a class="pill-btn" href="/play.html?app=brawl" title="BASIC-Player-Version">▶ BASIC</a>
+  <a class="pill-btn" href="/programmieren.html" title="Zurück in die Kiki IDE">✎ IDE</a>
+</div>
+<script type="module" src="/arena.js?v=133"></script>
+</body>
+</html>

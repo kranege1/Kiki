@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Kiki App Player</title>
+<meta name="theme-color" content="#09142b" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #09142b; color: #f8fafc; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .stage {
+    position: relative; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #102a63 0%, #09142b 80%);
+  }
+  #playCanvas {
+    width: min(100vw, calc(100vh * 100 / 62));
+    height: min(100vh, calc(100vw * 62 / 100));
+    display: block; touch-action: none;
+    border-radius: 10px; box-shadow: 0 18px 60px rgba(0,0,0,0.55);
+    background: #0b1020;
+  }
+  #uiLayer {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  #uiLayer > * { pointer-events: auto; }
+  .hud-bar {
+    position: fixed; top: 10px; right: 12px; z-index: 30;
+    display: flex; gap: 6px; align-items: center;
+    background: rgba(9, 20, 43, 0.78); backdrop-filter: blur(8px);
+    padding: 5px 8px; border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+  }
+  .hud-btn {
+    border: 0; background: rgba(30, 58, 138, 0.75); color: #f8fafc;
+    font-weight: 700; font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .hud-btn:hover { background: #2563eb; }
+  .hud-btn.accent { background: #facc15; color: #09142b; }
+  .hud-btn.accent:hover { background: #fde047; }
+  .picker {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #1565d8 0%, #09142b 75%);
+    padding: 24px; gap: 18px; text-align: center;
+  }
+  .picker[hidden] { display: none; }
+  .picker h1 { margin: 0; font-size: 28px; color: #fde047; }
+  .picker-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px; width: min(760px, 95vw);
+  }
+  .app-card {
+    background: #0e317a; border: 3px solid #09142b; border-radius: 16px;
+    padding: 18px; text-decoration: none; color: #fff;
+    box-shadow: 0 6px 0 #09142b; transition: transform .12s;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .app-card:hover { transform: translateY(-3px); background: #1565d8; }
+  .app-card strong { font-size: 17px; color: #fde047; }
+  .app-card span { font-size: 13px; color: #cbd5e1; }
+  .toast {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(9, 20, 43, 0.92); color: #fde047;
+    padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px;
+    border: 1px solid rgba(250, 204, 21, 0.45); z-index: 50;
+  }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="playCanvas"></canvas>
+  <div id="uiLayer"></div>
+</div>
+
+<div class="hud-bar">
+  <button class="hud-btn" id="btnRestart" title="App neu starten">↻</button>
+  <button class="hud-btn" id="btnMute" title="Ton an/aus">🔊</button>
+  <button class="hud-btn" id="btnFullscreen" title="Vollbild">⛶</button>
+  <button class="hud-btn accent" id="btnExport" title="Als eigenständige HTML-Datei herunterladen">📦 Export</button>
+  <a class="hud-btn" href="/arena.html" title="Reine 60-FPS JS-Version von Kiki Arena">⚡ 60 FPS JS</a>
+  <a class="hud-btn" href="/programmieren.html" title="Zurück in die Kiki IDE">✎ IDE</a>
+</div>
+
+<div class="picker" id="picker" hidden>
+  <h1>🚀 Kiki App Player</h1>
+  <p style="margin:0;color:#cbd5e1">Starte Kiki-Apps direkt im Vollbild — komplett ohne IDE!</p>
+  <div class="picker-grid">
+    <a class="app-card" href="/arena.html">
+      <strong>⚡ Kiki Arena (60 FPS JS)</strong>
+      <span>Reiner JavaScript-Ableger · 12 Brawler · 5 Modi · Map-Editor</span>
+    </a>
+    <a class="app-card" href="/play.html?app=brawl">
+      <strong>⚔️ Kiki Arena (BASIC)</strong>
+      <span>Das BASIC-Programm direkt im Vollbild-Player</span>
+    </a>
+    <a class="app-card" href="/play.html?app=uhrturm">
+      <strong>🕰️ Uhrturm-Adventure</strong>
+      <span>Point-&amp;-Click Abenteuer im Vollbild</span>
+    </a>
+    <a class="app-card" href="/play.html?app=pong">
+      <strong>🏓 Retro Pong</strong>
+      <span>Klassisches Arcade-Pong im Vollbild</span>
+    </a>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module">
+  import { runBasic } from '/basic.js?v=133';
+  import { createAudioEngine } from '/code-audio.js?v=133';
+  import { EXAMPLES } from '/code-examples.js?v=133';
+  import { createKikiPlayerRuntime } from '/kiki-player-runtime.js?v=133';
+  import { exportStandaloneHtml } from '/kiki-export.js?v=133';
+
+  const params = new URLSearchParams(location.search);
+  const appKey = params.get('app');
+  const slotKey = params.get('slot');
+  const canvas = document.getElementById('playCanvas');
+  const uiLayer = document.getElementById('uiLayer');
+  const picker = document.getElementById('picker');
+  const toastEl = document.getElementById('toast');
+
+  function showToast(msg, ms = 2600) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { toastEl.hidden = true; }, ms);
+  }
+
+  let code = '';
+  let appTitle = 'Kiki App';
+
+  if (slotKey === 'current') {
+    code = localStorage.getItem('kiki-player-launch-code') || '';
+    appTitle = localStorage.getItem('kiki-player-launch-title') || 'Meine Kiki App';
+  } else if (appKey && EXAMPLES[appKey]) {
+    code = EXAMPLES[appKey];
+    appTitle = `Kiki ${appKey.charAt(0).toUpperCase() + appKey.slice(1)}`;
+  }
+
+  if (!code) {
+    picker.hidden = false;
+  } else {
+    document.title = `${appTitle} – Kiki Player`;
+    const audioEngine = createAudioEngine();
+    let muted = false;
+    let runtime = null;
+
+    function launch() {
+      if (runtime) runtime.destroy();
+      runtime = createKikiPlayerRuntime({
+        canvas,
+        uiLayer,
+        audioEngine,
+        onError: (err) => showToast(`Fehler: ${err.message || err}`, 5000),
+      });
+      runtime.run(code, runBasic);
+    }
+
+    document.getElementById('btnRestart').addEventListener('click', () => {
+      launch();
+      showToast('↻ Neu gestartet');
+    });
+    document.getElementById('btnMute').addEventListener('click', (e) => {
+      muted = !muted;
+      audioEngine.setVolume(muted ? 0 : 80);
+      audioEngine.setSfxVolume(muted ? 0 : 85);
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    });
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+    document.getElementById('btnExport').addEventListener('click', async () => {
+      try {
+        showToast('📦 Erstelle Standalone-HTML...');
+        await exportStandaloneHtml(code, appTitle);
+        showToast('✓ Standalone-HTML heruntergeladen!');
+      } catch (err) {
+        showToast('Export-Fehler: ' + (err.message || err), 4000);
+      }
+    });
+
+    launch();
+  }
+</script>
+</body>
+</html>

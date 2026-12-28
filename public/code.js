@@ -9,6 +9,7 @@ import { setupDebugger } from '/code-debugger.js';
 import { setupAI } from '/code-ai.js';
 import { detectPlottedFunctions, formatCoordValue } from '/code-plot.js';
 import { createAudioEngine, saveMidiFile, listMidiFiles, deleteMidiFile } from '/code-audio.js';
+import { exportStandaloneHtml } from '/kiki-export.js';
 import { speakWithGemini, stopGeminiSpeech } from '/gemini-tts-client.js';
 import {
   extractUserSymbols,
@@ -20,7 +21,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v132';
+const APP_VERSION = 'v133';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -3247,6 +3248,34 @@ document.getElementById('clearOut').addEventListener('click', () => {
     setRunState('idle', 'Bereit');
   }
 });
+
+const openPlayerAppBtn = document.getElementById('openPlayerApp');
+if (openPlayerAppBtn) {
+  openPlayerAppBtn.addEventListener('click', () => {
+    const code = editor.value || '';
+    const title = (document.getElementById('progTitle')?.value || 'Meine Kiki App').trim();
+    try {
+      localStorage.setItem('kiki-player-launch-code', code);
+      localStorage.setItem('kiki-player-launch-title', title);
+    } catch {}
+    window.open('/play.html?slot=current', '_blank');
+  });
+}
+
+const exportStandaloneAppBtn = document.getElementById('exportStandaloneApp');
+if (exportStandaloneAppBtn) {
+  exportStandaloneAppBtn.addEventListener('click', async () => {
+    const code = editor.value || '';
+    const title = (document.getElementById('progTitle')?.value || 'Kiki App').trim();
+    try {
+      setStatus('📦 Erstelle Standalone-HTML...');
+      await exportStandaloneHtml(code, title);
+      setStatus('✓ Eigenständige HTML-App heruntergeladen!');
+    } catch (err) {
+      setStatus(`Export-Fehler: ${err.message || err}`, true);
+    }
+  });
+}
 if (dbgStop) {
   dbgStop.addEventListener('click', () => {
     asyncRunToken += 1;
