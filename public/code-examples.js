@@ -1165,56 +1165,76 @@ END SUB
 SUB btnReset_Click()
   CALL ResetSpiel()
 END SUB`,
-  brawl: `' ⚔️ Kiki Arena – Juwelenjagd (Brawl-Stars-Stil!)
-' Steuerung: WASD / Pfeile = Laufen · Maus = Zielen · Klick = Schießen · Leertaste = SUPER · R = Neustart
-' Tipp: Ändere die Werte ganz oben, um dein eigenes Spiel zu basteln!
+  brawl: `' ⚔️ Kiki Arena – Juwelenjagd & Showdown (Brawl-Stars-Stil!)
+' Menü: Trophäen, Münzen, Shop, 3 freischaltbare Brawler & 2 Spielmodi!
+' Steuerung im Spiel: WASD / Pfeile = Laufen · Maus = Zielen · Klick = Schießen · Leertaste = SUPER · M = Menü
+' Tipp: Ändere die Start-Werte ganz oben, um dein eigenes Spiel zu testen!
 
-CONST SPIELER_TEMPO = 1.15
-CONST BOT_TEMPO = 0.62
+CONST START_TROPHAEEN = 0
+CONST START_MUENZEN = 45
 CONST ZIEL_JUWELEN = 7
-CONST SPIELER_MAX_HP = 100
-CONST BOT_MAX_HP = 70
-CONST SCHUSS_SCHADEN = 24
-CONST SUPER_SCHADEN = 30
 CONST KUGEL_TEMPO = 2.65
+CONST BOT_TEMPO = 0.62
+CONST BOT_MAX_HP = 70
 CONST MAX_KISTEN = 4
 CONST MAX_BUESCHE = 2
 CONST MAX_BOTS = 2
-CONST MAX_JUWELEN = 8
-CONST MAX_SCHUSS = 24
+CONST MAX_JUWELEN = 10
+CONST MAX_SCHUSS = 28
 
-' --- Hindernis-Kisten (x, y) ---
-DIM kX(4), kY(4)
-kX(1) = 26 : kY(1) = 44
-kX(2) = 74 : kY(2) = 44
-kX(3) = 26 : kY(3) = 18
-kX(4) = 74 : kY(4) = 18
+' --- Brawler-Daten (1=Blitz, 2=Stein, 3=Funke) ---
+DIM brName(3), brImg(3), brHP(3), brSpd(3), brDmg(3), brShots(3), brCostCoins(3), brCostTr(3), brOwn(3)
+brName(1) = "BLITZ"
+brImg(1) = "/images/brawl-player.png"
+brHP(1) = 100 : brSpd(1) = 1.18 : brDmg(1) = 24 : brShots(1) = 1 : brCostCoins(1) = 0 : brCostTr(1) = 0 : brOwn(1) = 1
 
+brName(2) = "STEIN"
+brImg(2) = "/images/brawl-tank.png"
+brHP(2) = 155 : brSpd(2) = 0.96 : brDmg(2) = 20 : brShots(2) = 2 : brCostCoins(2) = 60 : brCostTr(2) = 15 : brOwn(2) = 0
+
+brName(3) = "FUNKE"
+brImg(3) = "/images/brawl-fire.png"
+brHP(3) = 95 : brSpd(3) = 1.12 : brDmg(3) = 34 : brShots(3) = 1 : brCostCoins(3) = 120 : brCostTr(3) = 35 : brOwn(3) = 0
+
+' --- Dauerhafte Fortschritte & Shop-Upgrades ---
+DIM trophaeen AS INTEGER, muenzen AS INTEGER, aktivBrawler AS INTEGER
+DIM upHP AS INTEGER, upDmg AS INTEGER, upSpd AS INTEGER
+DIM spielModus AS INTEGER ' 1 = Juwelenjagd, 2 = Showdown
+DIM screen AS INTEGER     ' 0 = Spiel, 1 = Ergebnis, 2 = Hauptmenü, 3 = Brawler, 4 = Shop
+DIM shopMsg AS STRING, shopMsgTick AS INTEGER
+DIM endTitel AS STRING, endSub AS STRING, endWin AS INTEGER
+DIM lastDeltaT AS INTEGER, lastDeltaC AS INTEGER
+
+trophaeen = START_TROPHAEEN
+muenzen = START_MUENZEN
+aktivBrawler = 1
+upHP = 0 : upDmg = 0 : upSpd = 0
+spielModus = 1
+screen = 2
+shopMsg = "" : shopMsgTick = 0
+
+' --- Hindernis-/Power-Kisten (x, y, hp, aktiv) ---
+DIM kX(4), kY(4), kHP(4), kOn(4)
 ' --- Versteck-Büsche (x, y) ---
 DIM buX(2), buY(2)
 buX(1) = 20 : buY(1) = 31
 buX(2) = 80 : buY(2) = 31
-
-' --- Bots (x, y, hp, gems, cd, respawn, dir) ---
-DIM bX(2), bY(2), bHP(2), bG(2), bCD(2), bResp(2), bDir(2), bHit(2)
-
-' --- Juwelen (aktiv, x, y) ---
-DIM gOn(8), gX(8), gY(8)
-
-' --- Projektile (aktiv, owner: 1=Du 2=Bot, x, y, vx, vy, super, life) ---
-DIM sOn(24), sOwn(24), sX(24), sY(24), sVX(24), sVY(24), sSup(24), sLife(24)
-
-' --- Treffer-Blitze (aktiv, x, y, life, farbe$) ---
-DIM fOn(8), fX(8), fY(8), fLife(8), fCol(8)
+' --- Bots ---
+DIM bX(2), bY(2), bHP(2), bMaxHP(2), bG(2), bPow(2), bCD(2), bResp(2), bDir(2), bHit(2), bAlive(2)
+' --- Juwelen / Power-Cubes (gType: 1=Juwel, 2=Power-Cube) ---
+DIM gOn(10), gX(10), gY(10), gType(10)
+' --- Projektile ---
+DIM sOn(28), sOwn(28), sX(28), sY(28), sVX(28), sVY(28), sSup(28), sLife(28), sDmg(28)
+' --- Treffer-Blitze ---
+DIM fOn(10), fX(10), fY(10), fLife(10), fCol(10)
 
 ' --- Spieler-Zustand ---
-DIM pX AS DOUBLE, pY AS DOUBLE, pHP AS INTEGER, pGems AS INTEGER
+DIM pX AS DOUBLE, pY AS DOUBLE, pHP AS INTEGER, pMaxHP AS INTEGER, pGems AS INTEGER, pPow AS INTEGER
 DIM pAmmo AS DOUBLE, pSuper AS DOUBLE, pDir AS INTEGER, pCD AS INTEGER
 DIM pResp AS INTEGER, pHit AS INTEGER, pHealTick AS INTEGER
-DIM spielStatus AS INTEGER ' 0 = läuft, 1 = gewonnen, 2 = verloren
 DIM spawnTimer AS INTEGER, tick AS INTEGER, countdown AS DOUBLE
-DIM holdOwner AS INTEGER ' 0 = niemand, 1 = du, 2 = bots
-DIM lastMausBtn AS INTEGER, letzterBotSchuss AS INTEGER
+DIM holdOwner AS INTEGER, sturm AS DOUBLE, sturmTick AS INTEGER
+DIM lastMausBtn AS INTEGER, clickOnce AS INTEGER
 DIM i AS INTEGER, j AS INTEGER
 
 ' --- Arena vorbereiten ---
@@ -1223,38 +1243,88 @@ BGIMAGE "/images/brawl-arena.jpg"
 HT
 RANDOMIZE
 
-CALL ResetArena()
-
-' --- Haupt-Spielschleife ---
+' --- Haupt-Schleife (Menü + Spiel) ---
 WHILE 1
   tick = tick + 1
+  DIM curBtn AS INTEGER
+  curBtn = MOUSEBTN
+  clickOnce = 0
+  IF curBtn = 1 AND lastMausBtn = 0 THEN clickOnce = 1
+  IF shopMsgTick > 0 THEN shopMsgTick = shopMsgTick - 1
 
-  ' Neustart per Taste R
-  IF KEYDOWN("r") THEN
-    CALL ResetArena()
+  IF screen = 2 THEN
+    CALL UpdateLobby()
+    CALL MaleLobby()
+  ELSEIF screen = 3 THEN
+    CALL UpdateBrawlerMenu()
+    CALL MaleBrawlerMenu()
+  ELSEIF screen = 4 THEN
+    CALL UpdateShop()
+    CALL MaleShop()
+  ELSEIF screen = 1 THEN
+    CALL UpdateErgebnis()
+    CALL MaleErgebnis()
+  ELSE
+    IF KEYDOWN("m") THEN
+      screen = 2
+      SFX "click"
+    ELSE
+      CALL UpdateSpieler()
+      CALL UpdateBots()
+      CALL UpdateSchuesse()
+      CALL UpdateJuwelen()
+      CALL UpdateSturm()
+      CALL UpdateEffekte()
+      CALL CheckSpielEnde()
+      CALL MaleSzene()
+    END IF
   END IF
 
-  IF spielStatus = 0 THEN
-    CALL UpdateSpieler()
-    CALL UpdateBots()
-    CALL UpdateSchuesse()
-    CALL UpdateJuwelen()
-    CALL UpdateEffekte()
-    CALL CheckGewinn()
-  END IF
-
-  CALL MaleSzene()
+  lastMausBtn = curBtn
   PAUSE 30
 WEND
 
 ' ============================================================
-SUB ResetArena()
-  pX = 50 : pY = 9 : pHP = SPIELER_MAX_HP : pGems = 0
-  pAmmo = 3 : pSuper = 0 : pDir = 1 : pCD = 0 : pResp = 0 : pHit = 0 : pHealTick = 0
-  spielStatus = 0 : spawnTimer = 50 : tick = 0 : countdown = 0 : holdOwner = 0
+FUNCTION HitRect(mx, my, rx, ry, rw, rh)
+  IF mx >= rx AND mx <= rx + rw AND my >= ry AND my <= ry + rh THEN
+    HitRect = 1
+  ELSE
+    HitRect = 0
+  END IF
+END FUNCTION
 
-  bX(1) = 20 : bY(1) = 53 : bHP(1) = BOT_MAX_HP : bG(1) = 0 : bCD(1) = 35 : bResp(1) = 0 : bDir(1) = 1 : bHit(1) = 0
-  bX(2) = 80 : bY(2) = 53 : bHP(2) = BOT_MAX_HP : bG(2) = 0 : bCD(2) = 50 : bResp(2) = 0 : bDir(2) = -1 : bHit(2) = 0
+SUB DrawBtn(rx, ry, rw, rh, bgCol, hiCol, txtCol, btnText, txOff)
+  DIM hover AS INTEGER
+  hover = HitRect(MOUSEX, MOUSEY, rx, ry, rw, rh)
+  FILL
+  COLOR "#111827"
+  RECT rx, ry - 0.6, rw, rh
+  IF hover = 1 THEN
+    COLOR hiCol
+  ELSE
+    COLOR bgCol
+  END IF
+  RECT rx + 0.4, ry + 0.4, rw - 0.8, rh - 0.8
+  COLOR txtCol
+  TEXT btnText, rx + txOff, ry + rh * 0.52
+END SUB
+
+' ============================================================
+SUB StarteMatch()
+  pMaxHP = brHP(aktivBrawler) + upHP * 15
+  pHP = pMaxHP
+  pX = 50 : pY = 9 : pGems = 0 : pPow = 0
+  pAmmo = 3 : pSuper = 0 : pDir = 1 : pCD = 0 : pResp = 0 : pHit = 0 : pHealTick = 0
+  spawnTimer = 50 : countdown = 0 : holdOwner = 0
+  sturm = 0 : sturmTick = 0
+
+  kX(1) = 26 : kY(1) = 44 : kHP(1) = 48 : kOn(1) = 1
+  kX(2) = 74 : kY(2) = 44 : kHP(2) = 48 : kOn(2) = 1
+  kX(3) = 26 : kY(3) = 18 : kHP(3) = 48 : kOn(3) = 1
+  kX(4) = 74 : kY(4) = 18 : kHP(4) = 48 : kOn(4) = 1
+
+  bX(1) = 20 : bY(1) = 53 : bMaxHP(1) = BOT_MAX_HP : bHP(1) = BOT_MAX_HP : bG(1) = 0 : bPow(1) = 0 : bCD(1) = 35 : bResp(1) = 0 : bDir(1) = 1 : bHit(1) = 0 : bAlive(1) = 1
+  bX(2) = 80 : bY(2) = 53 : bMaxHP(2) = BOT_MAX_HP : bHP(2) = BOT_MAX_HP : bG(2) = 0 : bPow(2) = 0 : bCD(2) = 50 : bResp(2) = 0 : bDir(2) = -1 : bHit(2) = 0 : bAlive(2) = 1
 
   FOR i = 1 TO MAX_JUWELEN
     gOn(i) = 0
@@ -1262,23 +1332,347 @@ SUB ResetArena()
   FOR i = 1 TO MAX_SCHUSS
     sOn(i) = 0
   NEXT i
-  FOR i = 1 TO 8
+  FOR i = 1 TO 10
     fOn(i) = 0
   NEXT i
 
-  ' Start-Juwelen rund um den Brunnen
-  CALL SpawnGem(50, 31)
-  CALL SpawnGem(43, 31)
-  CALL SpawnGem(57, 31)
-  SFX "click"
+  IF spielModus = 1 THEN
+    CALL SpawnPickup(50, 31, 1)
+    CALL SpawnPickup(43, 31, 1)
+    CALL SpawnPickup(57, 31, 1)
+  ELSE
+    CALL SpawnPickup(50, 31, 2)
+  END IF
+
+  screen = 0
+  SFX "powerup"
 END SUB
 
+SUB BeendeMatch(sieg, titel, subTxt, dT, dC)
+  endWin = sieg
+  endTitel = titel
+  endSub = subTxt
+  lastDeltaT = dT
+  lastDeltaC = dC
+  trophaeen = MAX(0, trophaeen + dT)
+  muenzen = muenzen + dC
+  screen = 1
+  IF sieg = 1 THEN
+    SFX "win"
+  ELSE
+    SFX "error"
+  END IF
+END SUB
+
+' ============================================================
+' HAUPTMENÜ / LOBBY
+' ============================================================
+SUB UpdateLobby()
+  IF clickOnce = 1 THEN
+    IF HitRect(MOUSEX, MOUSEY, 34, 4, 32, 9.5) = 1 THEN
+      CALL StarteMatch()
+    ELSEIF HitRect(MOUSEX, MOUSEY, 6, 4, 24, 8.5) = 1 THEN
+      screen = 3 : shopMsg = "" : SFX "click"
+    ELSEIF HitRect(MOUSEX, MOUSEY, 70, 4, 24, 8.5) = 1 THEN
+      screen = 4 : shopMsg = "" : SFX "click"
+    ELSEIF HitRect(MOUSEX, MOUSEY, 22, 16.5, 26, 7.5) = 1 THEN
+      spielModus = 1 : SFX "click"
+    ELSEIF HitRect(MOUSEX, MOUSEY, 52, 16.5, 26, 7.5) = 1 THEN
+      spielModus = 2 : SFX "click"
+    END IF
+  END IF
+  IF KEYDOWN("enter") OR KEYDOWN("space") THEN
+    CALL StarteMatch()
+  END IF
+END SUB
+
+SUB MaleLobby()
+  CLS
+  FILL
+  ' Dunkle halbtransparente Bühne
+  COLOR "#1c1917"
+  RECT 0, 53.5, 100, 8.5
+  COLOR "#facc15"
+  TEXT "⚔️ KIKI ARENA", 4, 57.8
+  COLOR "#fde047"
+  TEXT "🏆 " & trophaeen, 46, 57.8
+  COLOR "#fbbf24"
+  TEXT "🪙 " & muenzen, 66, 57.8
+  COLOR "#93c5fd"
+  TEXT "AKTIV: " & brName(aktivBrawler), 81, 57.8
+
+  ' Großer Brawler-Showcase in der Mitte
+  COLOR "#292524"
+  RECT 32, 26.5, 36, 25.0
+  COLOR "#f59e0b"
+  RECT 32.8, 27.3, 34.4, 23.4
+  COLOR "#1c1917"
+  RECT 33.4, 27.9, 33.2, 22.2
+  DRAWIMAGE brImg(aktivBrawler), 50, 39.2 + SIN(tick * 0.12) * 0.8, 17.5
+  COLOR "#fef08a"
+  TEXT brName(aktivBrawler) & "  ·  HP " & (brHP(aktivBrawler) + upHP * 15) & "  ·  DMG " & (brDmg(aktivBrawler) + upDmg * 5), 35.5, 29.8
+
+  ' Modus-Wahl
+  DIM m1Col AS STRING, m2Col AS STRING
+  m1Col = IIF(spielModus = 1, "#9333ea", "#374151")
+  m2Col = IIF(spielModus = 2, "#16a34a", "#374151")
+  CALL DrawBtn(22, 16.5, 26, 7.5, m1Col, "#a855f7", "#fff", "💎 JUWELENJAGD", 3.0)
+  CALL DrawBtn(52, 16.5, 26, 7.5, m2Col, "#22c55e", "#fff", "☠️ SHOWDOWN", 4.5)
+
+  ' Untere Haupt-Buttons
+  CALL DrawBtn(6, 4, 24, 8.5, "#2563eb", "#3b82f6", "#fff", "🦸 BRAWLER", 4.2)
+  CALL DrawBtn(34, 4, 32, 9.5, "#f59e0b", "#fbbf24", "#1c1917", "▶ SPIELEN", 9.0)
+  CALL DrawBtn(70, 4, 24, 8.5, "#ea580c", "#fb923c", "#fff", "🛒 SHOP", 6.2)
+END SUB
+
+' ============================================================
+' BRAWLER-AUSWAHL & FREISCHALTEN
+' ============================================================
+SUB UpdateBrawlerMenu()
+  IF clickOnce = 1 THEN
+    IF HitRect(MOUSEX, MOUSEY, 4, 54, 18, 6.2) = 1 THEN
+      screen = 2 : SFX "click" : EXIT SUB
+    END IF
+    DIM bi AS INTEGER, bx AS DOUBLE
+    FOR bi = 1 TO 3
+      bx = 6 + (bi - 1) * 31
+      IF HitRect(MOUSEX, MOUSEY, bx + 2, 10, 22, 8.5) = 1 THEN
+        IF brOwn(bi) = 1 THEN
+          aktivBrawler = bi
+          shopMsg = brName(bi) & " ausgewählt!"
+          shopMsgTick = 70
+          SFX "click"
+        ELSEIF trophaeen >= brCostTr(bi) THEN
+          brOwn(bi) = 1 : aktivBrawler = bi
+          shopMsg = "🎉 " & brName(bi) & " per Trophäen freigeschaltet!"
+          shopMsgTick = 110
+          SFX "win"
+        ELSEIF muenzen >= brCostCoins(bi) THEN
+          muenzen = muenzen - brCostCoins(bi)
+          brOwn(bi) = 1 : aktivBrawler = bi
+          shopMsg = "🎉 " & brName(bi) & " gekauft & ausgewählt!"
+          shopMsgTick = 110
+          SFX "win"
+        ELSE
+          shopMsg = "Braucht " & brCostCoins(bi) & "🪙 oder " & brCostTr(bi) & "🏆!"
+          shopMsgTick = 90
+          SFX "error"
+        END IF
+      END IF
+    NEXT bi
+  END IF
+  IF KEYDOWN("m") THEN screen = 2
+END SUB
+
+SUB MaleBrawlerMenu()
+  CLS
+  FILL
+  COLOR "#1c1917"
+  RECT 0, 53.5, 100, 8.5
+  CALL DrawBtn(4, 54.6, 18, 6.0, "#374151", "#4b5563", "#fff", "◀ ZURÜCK", 3.0)
+  COLOR "#facc15"
+  TEXT "🦸 BRAWLER", 34, 57.6
+  COLOR "#fde047"
+  TEXT "🏆 " & trophaeen & "   🪙 " & muenzen, 68, 57.6
+
+  DIM bi AS INTEGER, bx AS DOUBLE, bLabel AS STRING, bCol AS STRING, bHi AS STRING, bTxt AS STRING
+  FOR bi = 1 TO 3
+    bx = 6 + (bi - 1) * 31
+    COLOR IIF(aktivBrawler = bi, "#facc15", "#1c1917")
+    RECT bx - 0.6, 7.8, 27.2, 42.4
+    COLOR "#1f2937"
+    RECT bx, 8.4, 26, 41.2
+    DRAWIMAGE brImg(bi), bx + 13, 37.5, 15.5
+    COLOR "#fef08a"
+    TEXT brName(bi), bx + 8.5, 27.0
+    COLOR "#e5e7eb"
+    TEXT "HP " & (brHP(bi) + upHP * 15) & " · DMG " & (brDmg(bi) + upDmg * 5), bx + 2.8, 23.0
+    IF bi = 1 THEN
+      TEXT "Super: 5er-Stern", bx + 3.2, 19.8
+    ELSEIF bi = 2 THEN
+      TEXT "Super: 360°-Schock", bx + 2.4, 19.8
+    ELSE
+      TEXT "Super: Feuersturm", bx + 2.6, 19.8
+    END IF
+
+    IF aktivBrawler = bi THEN
+      bCol = "#16a34a" : bHi = "#22c55e" : bTxt = "#fff" : bLabel = "✓ AKTIV"
+    ELSEIF brOwn(bi) = 1 THEN
+      bCol = "#2563eb" : bHi = "#3b82f6" : bTxt = "#fff" : bLabel = "WÄHLEN"
+    ELSE
+      bCol = "#f59e0b" : bHi = "#fbbf24" : bTxt = "#1c1917"
+      bLabel = brCostCoins(bi) & "🪙 / " & brCostTr(bi) & "🏆"
+    END IF
+    CALL DrawBtn(bx + 2, 10, 22, 8.0, bCol, bHi, bTxt, bLabel, IIF(brOwn(bi) = 1, 5.2, 2.2))
+  NEXT bi
+
+  IF shopMsgTick > 0 THEN
+    COLOR "#111827"
+    RECT 22, 1.0, 56, 5.2
+    COLOR "#fde047"
+    TEXT shopMsg, 26, 3.6
+  END IF
+END SUB
+
+' ============================================================
+' SHOP-MENÜ (BOOSTS & MEGA-KISTE)
+' ============================================================
+SUB UpdateShop()
+  IF clickOnce = 1 THEN
+    IF HitRect(MOUSEX, MOUSEY, 4, 54, 18, 6.2) = 1 THEN
+      screen = 2 : SFX "click" : EXIT SUB
+    END IF
+    ' Item 1: +15 HP (35 Münzen)
+    IF HitRect(MOUSEX, MOUSEY, 8, 22, 19, 8) = 1 THEN
+      IF upHP >= 5 THEN
+        shopMsg = "HP-Booster schon auf MAX!" : shopMsgTick = 80 : SFX "error"
+      ELSEIF muenzen >= 35 THEN
+        muenzen = muenzen - 35 : upHP = upHP + 1
+        shopMsg = "❤ +15 Max-HP gekauft!" : shopMsgTick = 95 : SFX "powerup"
+      ELSE
+        shopMsg = "Nicht genug Münzen (35🪙)!" : shopMsgTick = 80 : SFX "error"
+      END IF
+    ' Item 2: +5 Schaden (45 Münzen)
+    ELSEIF HitRect(MOUSEX, MOUSEY, 30, 22, 19, 8) = 1 THEN
+      IF upDmg >= 5 THEN
+        shopMsg = "Schaden-Booster schon auf MAX!" : shopMsgTick = 80 : SFX "error"
+      ELSEIF muenzen >= 45 THEN
+        muenzen = muenzen - 45 : upDmg = upDmg + 1
+        shopMsg = "⚔ +5 Schaden gekauft!" : shopMsgTick = 95 : SFX "powerup"
+      ELSE
+        shopMsg = "Nicht genug Münzen (45🪙)!" : shopMsgTick = 80 : SFX "error"
+      END IF
+    ' Item 3: +Turbo-Tempo (40 Münzen)
+    ELSEIF HitRect(MOUSEX, MOUSEY, 52, 22, 19, 8) = 1 THEN
+      IF upSpd >= 4 THEN
+        shopMsg = "Turbo-Schuhe schon auf MAX!" : shopMsgTick = 80 : SFX "error"
+      ELSEIF muenzen >= 40 THEN
+        muenzen = muenzen - 40 : upSpd = upSpd + 1
+        shopMsg = "👟 +Turbo-Tempo gekauft!" : shopMsgTick = 95 : SFX "powerup"
+      ELSE
+        shopMsg = "Nicht genug Münzen (40🪙)!" : shopMsgTick = 80 : SFX "error"
+      END IF
+    ' Item 4: Mega-Kiste (50 Münzen)
+    ELSEIF HitRect(MOUSEX, MOUSEY, 74, 22, 19, 8) = 1 THEN
+      IF muenzen >= 50 THEN
+        muenzen = muenzen - 50
+        DIM roll AS INTEGER
+        roll = INT(RND * 100)
+        IF roll < 35 THEN
+          DIM bonus AS INTEGER
+          bonus = 60 + INT(RND * 45)
+          muenzen = muenzen + bonus
+          shopMsg = "🎁 MEGA-KISTE: +" & bonus & " Münzen!"
+        ELSEIF roll < 65 THEN
+          trophaeen = trophaeen + 5
+          shopMsg = "🎁 MEGA-KISTE: +5 🏆 Trophäen!"
+        ELSEIF roll < 85 THEN
+          upHP = MIN(5, upHP + 1)
+          shopMsg = "🎁 MEGA-KISTE: GRATIS +15 HP!"
+        ELSE
+          upDmg = MIN(5, upDmg + 1)
+          shopMsg = "🎁 MEGA-KISTE: GRATIS +5 Schaden!"
+        END IF
+        shopMsgTick = 120
+        SFX "win"
+      ELSE
+        shopMsg = "Nicht genug Münzen (50🪙)!" : shopMsgTick = 80 : SFX "error"
+      END IF
+    END IF
+  END IF
+  IF KEYDOWN("m") THEN screen = 2
+END SUB
+
+SUB MaleShop()
+  CLS
+  FILL
+  COLOR "#1c1917"
+  RECT 0, 53.5, 100, 8.5
+  CALL DrawBtn(4, 54.6, 18, 6.0, "#374151", "#4b5563", "#fff", "◀ ZURÜCK", 3.0)
+  COLOR "#facc15"
+  TEXT "🛒 SHOP", 37, 57.6
+  COLOR "#fde047"
+  TEXT "🏆 " & trophaeen & "   🪙 " & muenzen, 68, 57.6
+
+  ' 4 Shop-Karten
+  COLOR "#1f2937"
+  RECT 6, 18, 22, 31
+  RECT 28, 18, 22, 31
+  RECT 50, 18, 22, 31
+  RECT 72, 18, 22, 31
+
+  COLOR "#ef4444" : TEXT "❤ +15 HP", 9.2, 42.5
+  COLOR "#e5e7eb" : TEXT "Stufe " & upHP & "/5", 10.5, 36.5
+  CALL DrawBtn(8, 22, 19, 8, IIF(upHP >= 5, "#4b5563", "#16a34a"), "#22c55e", "#fff", IIF(upHP >= 5, "MAX", "35 🪙"), 5.5)
+
+  COLOR "#f97316" : TEXT "⚔ +5 DMG", 31.0, 42.5
+  COLOR "#e5e7eb" : TEXT "Stufe " & upDmg & "/5", 32.5, 36.5
+  CALL DrawBtn(30, 22, 19, 8, IIF(upDmg >= 5, "#4b5563", "#16a34a"), "#22c55e", "#fff", IIF(upDmg >= 5, "MAX", "45 🪙"), 5.5)
+
+  COLOR "#38bdf8" : TEXT "👟 TURBO", 53.5, 42.5
+  COLOR "#e5e7eb" : TEXT "Stufe " & upSpd & "/4", 54.5, 36.5
+  CALL DrawBtn(52, 22, 19, 8, IIF(upSpd >= 4, "#4b5563", "#16a34a"), "#22c55e", "#fff", IIF(upSpd >= 4, "MAX", "40 🪙"), 5.5)
+
+  DRAWIMAGE "/images/brawl-crate.png", 83, 41.2, 10.5
+  COLOR "#fde047" : TEXT "🎁 MEGA-KISTE", 73.5, 34.0
+  CALL DrawBtn(74, 22, 19, 8, "#f59e0b", "#fbbf24", "#1c1917", "50 🪙", 5.8)
+
+  IF shopMsgTick > 0 THEN
+    COLOR "#111827"
+    RECT 18, 6, 64, 7
+    COLOR "#fde047"
+    TEXT shopMsg, 24, 9.5
+  ELSE
+    COLOR "#fef3c7"
+    TEXT "Sammle 🏆 und 🪙 in Juwelenjagd & Showdown!", 24, 9.5
+  END IF
+END SUB
+
+' ============================================================
+' ERGEBNIS-BILDSCHIRM (NACH SIEG ODER NIEDERLAGE)
+' ============================================================
+SUB UpdateErgebnis()
+  IF clickOnce = 1 THEN
+    IF HitRect(MOUSEX, MOUSEY, 22, 12, 26, 9) = 1 THEN
+      CALL StarteMatch()
+    ELSEIF HitRect(MOUSEX, MOUSEY, 52, 12, 26, 9) = 1 THEN
+      screen = 2 : SFX "click"
+    END IF
+  END IF
+  IF KEYDOWN("r") OR KEYDOWN("enter") THEN CALL StarteMatch()
+  IF KEYDOWN("m") THEN screen = 2
+END SUB
+
+SUB MaleErgebnis()
+  CALL MaleSzene()
+  FILL
+  COLOR IIF(endWin = 1, "#14532d", "#7f1d1d")
+  RECT 18, 9, 64, 44
+  COLOR IIF(endWin = 1, "#facc15", "#f87171")
+  RECT 19, 10, 62, 42
+  COLOR "#1c1917"
+  RECT 20, 11, 60, 40
+
+  DRAWIMAGE brImg(aktivBrawler), 50, 39.5, 13.5
+  COLOR IIF(endWin = 1, "#fde047", "#fca5a5")
+  TEXT endTitel, 26, 46.8
+  COLOR "#e5e7eb"
+  TEXT endSub, 26, 31.8
+  COLOR "#fde047"
+  TEXT IIF(lastDeltaT >= 0, "+" & lastDeltaT, "" & lastDeltaT) & " 🏆   +" & lastDeltaC & " 🪙   (Gesamt: " & trophaeen & "🏆 / " & muenzen & "🪙)", 23.5, 25.5
+
+  CALL DrawBtn(22, 12, 26, 9, "#f59e0b", "#fbbf24", "#1c1917", "▶ NOCHMAL", 5.5)
+  CALL DrawBtn(52, 12, 26, 9, "#2563eb", "#3b82f6", "#fff", "🏠 MENÜ / SHOP", 3.5)
+END SUB
+
+' ============================================================
+' GAMEPLAY (JUWELENJAGD & SHOWDOWN)
 ' ============================================================
 SUB UpdateSpieler()
   IF pResp > 0 THEN
     pResp = pResp - 1
     IF pResp = 0 THEN
-      pX = 50 : pY = 9 : pHP = SPIELER_MAX_HP : pAmmo = 3
+      pX = 50 : pY = 9 : pHP = pMaxHP : pAmmo = 3
     END IF
     EXIT SUB
   END IF
@@ -1287,7 +1681,8 @@ SUB UpdateSpieler()
   IF pCD > 0 THEN pCD = pCD - 1
   IF pAmmo < 3 THEN pAmmo = MIN(3, pAmmo + 0.022)
 
-  ' Bewegung mit WASD oder Pfeiltasten
+  DIM tempo AS DOUBLE
+  tempo = brSpd(aktivBrawler) + upSpd * 0.12
   DIM dx AS DOUBLE, dy AS DOUBLE, vecLen AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE
   dx = 0 : dy = 0
   IF KEYDOWN("a") OR KEYDOWN("left") THEN dx = dx - 1
@@ -1297,198 +1692,213 @@ SUB UpdateSpieler()
 
   IF dx <> 0 OR dy <> 0 THEN
     vecLen = SQR(dx * dx + dy * dy)
-    nx = MAX(12, MIN(88, pX + (dx / vecLen) * SPIELER_TEMPO))
-    ny = MAX(7, MIN(55, pY + (dy / vecLen) * SPIELER_TEMPO))
+    nx = MAX(12, MIN(88, pX + (dx / vecLen) * tempo))
+    ny = MAX(7, MIN(55, pY + (dy / vecLen) * tempo))
     IF NOT TrifftKiste(nx, pY, 5.8) THEN pX = nx
     IF NOT TrifftKiste(pX, ny, 5.8) THEN pY = ny
     IF dx < 0 THEN pDir = -1
     IF dx > 0 THEN pDir = 1
     pHealTick = 0
   ELSE
-    ' Ruhig stehen = langsam heilen (im Busch doppelt so schnell!)
     pHealTick = pHealTick + 1
-    IF pHealTick > 55 AND pHP < SPIELER_MAX_HP THEN
+    IF pHealTick > 55 AND pHP < pMaxHP THEN
       IF ImBusch(pX, pY) THEN
-        pHP = MIN(SPIELER_MAX_HP, pHP + 2)
+        pHP = MIN(pMaxHP, pHP + 2)
       ELSEIF pHealTick MOD 2 = 0 THEN
-        pHP = MIN(SPIELER_MAX_HP, pHP + 1)
+        pHP = MIN(pMaxHP, pHP + 1)
       END IF
     END IF
   END IF
 
-  ' Blickrichtung zur Maus drehen
   IF MOUSEX < pX - 1 THEN pDir = -1
   IF MOUSEX > pX + 1 THEN pDir = 1
 
+  DIM pDmgNow AS INTEGER
+  pDmgNow = brDmg(aktivBrawler) + upDmg * 5 + pPow * 5
+
   ' Schießen (Linksklick)
-  DIM btn AS INTEGER
-  btn = MOUSEBTN
-  IF btn = 1 AND pCD = 0 AND pAmmo >= 1 THEN
-    CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, 0)
+  IF MOUSEBTN = 1 AND pCD = 0 AND pAmmo >= 1 THEN
+    IF brShots(aktivBrawler) = 2 THEN
+      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, -0.14)
+      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0.14)
+    ELSE
+      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0)
+    END IF
     pAmmo = pAmmo - 1
-    pCD = 11
+    pCD = IIF(aktivBrawler = 2, 13, 11)
     pHealTick = 0
     SFX "laser"
   END IF
 
-  ' SUPER-Attacke (Leertaste oder Rechtsklick): 5er-Stern-Salve!
-  IF (KEYDOWN("space") OR btn = 2) AND pSuper >= 100 THEN
-    DIM ax AS DOUBLE, ay AS DOUBLE, ang AS DOUBLE, k AS INTEGER
-    ax = MOUSEX - pX : ay = MOUSEY - pY
-    IF ABS(ax) + ABS(ay) < 0.5 THEN ax = pDir : ay = 0
-    FOR k = -2 TO 2
-      ang = k * 0.21
-      CALL FeuerRichtung(1, pX, pY, ax * COS(ang) - ay * SIN(ang), ax * SIN(ang) + ay * COS(ang), 1, 0)
-    NEXT k
+  ' SUPER-Attacke (Leertaste oder Rechtsklick)
+  IF (KEYDOWN("space") OR MOUSEBTN = 2) AND pSuper >= 100 THEN
+    DIM k AS INTEGER
+    IF aktivBrawler = 2 THEN
+      ' STEIN: 360°-Schockwelle!
+      FOR k = 0 TO 7
+        CALL FeuerRichtung(1, pX, pY, COS(k * 0.785), SIN(k * 0.785), 1, pDmgNow + 8, 0)
+      NEXT k
+    ELSE
+      ' BLITZ & FUNKE: 5er-Stern-/Feuersturm!
+      FOR k = -2 TO 2
+        CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 1, pDmgNow + IIF(aktivBrawler = 3, 10, 4), k * 0.21)
+      NEXT k
+    END IF
     pSuper = 0
     pHealTick = 0
     CALL AddFx(pX, pY, "#ffcf40")
     SFX "powerup"
   END IF
-  lastMausBtn = btn
 END SUB
 
-' ============================================================
 SUB UpdateBots()
   DIM bi AS INTEGER, tx AS DOUBLE, ty AS DOUBLE, bestD AS DOUBLE, gi AS INTEGER
   DIM d AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE, distP AS DOUBLE
   FOR bi = 1 TO MAX_BOTS
-    IF bResp(bi) > 0 THEN
-      bResp(bi) = bResp(bi) - 1
-      IF bResp(bi) = 0 THEN
-        bX(bi) = IIF(bi = 1, 20, 80)
-        bY(bi) = 53
-        bHP(bi) = BOT_MAX_HP
-      END IF
-    ELSE
-      IF bHit(bi) > 0 THEN bHit(bi) = bHit(bi) - 1
-      IF bCD(bi) > 0 THEN bCD(bi) = bCD(bi) - 1
+    IF bAlive(bi) = 1 THEN
+      IF bResp(bi) > 0 THEN
+        bResp(bi) = bResp(bi) - 1
+        IF bResp(bi) = 0 THEN
+          bX(bi) = IIF(bi = 1, 20, 80) : bY(bi) = 53 : bHP(bi) = bMaxHP(bi)
+        END IF
+      ELSE
+        IF bHit(bi) > 0 THEN bHit(bi) = bHit(bi) - 1
+        IF bCD(bi) > 0 THEN bCD(bi) = bCD(bi) - 1
 
-      ' Ziel suchen: nächstes Juwel, sonst Mitte/Spieler
-      tx = 50 + (bi - 1.5) * 14
-      ty = 31
-      bestD = 999
-      FOR gi = 1 TO MAX_JUWELEN
-        IF gOn(gi) = 1 THEN
-          d = SQR((gX(gi) - bX(bi)) ^ 2 + (gY(gi) - bY(bi)) ^ 2)
-          IF d < bestD THEN
-            bestD = d : tx = gX(gi) : ty = gY(gi)
+        tx = 50 + (bi - 1.5) * 14 : ty = 31 : bestD = 999
+        FOR gi = 1 TO MAX_JUWELEN
+          IF gOn(gi) = 1 THEN
+            d = SQR((gX(gi) - bX(bi)) ^ 2 + (gY(gi) - bY(bi)) ^ 2)
+            IF d < bestD THEN
+              bestD = d : tx = gX(gi) : ty = gY(gi)
+            END IF
           END IF
+        NEXT gi
+        IF spielModus = 1 AND bG(bi) >= 4 THEN
+          tx = IIF(bi = 1, 22, 78) : ty = 50
+        ELSEIF spielModus = 2 AND bestD > 35 THEN
+          tx = 50 : ty = 31
         END IF
-      NEXT gi
-      IF bG(bi) >= 4 THEN
-        ' Mit vielen Juwelen vorsichtig zurückziehen
-        tx = IIF(bi = 1, 22, 78) : ty = 50
-      END IF
 
-      d = SQR((tx - bX(bi)) ^ 2 + (ty - bY(bi)) ^ 2)
-      IF d > 2.2 THEN
-        nx = MAX(12, MIN(88, bX(bi) + ((tx - bX(bi)) / d) * BOT_TEMPO))
-        ny = MAX(7, MIN(55, bY(bi) + ((ty - bY(bi)) / d) * BOT_TEMPO))
-        IF NOT TrifftKiste(nx, bY(bi), 5.6) THEN
-          bX(bi) = nx
-        ELSE
-          bY(bi) = MAX(7, MIN(55, bY(bi) + IIF(bY(bi) > 31, -BOT_TEMPO, BOT_TEMPO)))
+        d = SQR((tx - bX(bi)) ^ 2 + (ty - bY(bi)) ^ 2)
+        IF d > 2.2 THEN
+          nx = MAX(12 + sturm * 0.6, MIN(88 - sturm * 0.6, bX(bi) + ((tx - bX(bi)) / d) * BOT_TEMPO))
+          ny = MAX(7 + sturm * 0.4, MIN(55 - sturm * 0.4, bY(bi) + ((ty - bY(bi)) / d) * BOT_TEMPO))
+          IF NOT TrifftKiste(nx, bY(bi), 5.6) THEN
+            bX(bi) = nx
+          ELSE
+            bY(bi) = MAX(7, MIN(55, bY(bi) + IIF(bY(bi) > 31, -BOT_TEMPO, BOT_TEMPO)))
+          END IF
+          IF NOT TrifftKiste(bX(bi), ny, 5.6) THEN bY(bi) = ny
+          IF tx < bX(bi) - 0.5 THEN bDir(bi) = -1
+          IF tx > bX(bi) + 0.5 THEN bDir(bi) = 1
         END IF
-        IF NOT TrifftKiste(bX(bi), ny, 5.6) THEN bY(bi) = ny
-        IF tx < bX(bi) - 0.5 THEN bDir(bi) = -1
-        IF tx > bX(bi) + 0.5 THEN bDir(bi) = 1
-      END IF
 
-      ' Abstand zwischen den beiden Bots halten
-      IF bi = 2 THEN
-        d = SQR((bX(2) - bX(1)) ^ 2 + (bY(2) - bY(1)) ^ 2)
-        IF d < 9 AND d > 0.1 AND bResp(1) = 0 THEN
-          bX(2) = MAX(12, MIN(88, bX(2) + (bX(2) - bX(1)) / d * 0.45))
-        END IF
-      END IF
-
-      ' Auf Spieler schießen (wenn sichtbar & nicht zu weit)
-      IF pResp = 0 THEN
-        distP = SQR((pX - bX(bi)) ^ 2 + (pY - bY(bi)) ^ 2)
-        DIM versteckt AS INTEGER
-        versteckt = ImBusch(pX, pY) AND distP > 13
-        IF NOT versteckt AND distP < 42 AND bCD(bi) = 0 THEN
-          CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 6, pY - bY(bi) + (RND - 0.5) * 6, 0, 0)
-          bCD(bi) = 42 + INT(RND * 25)
+        IF pResp = 0 THEN
+          distP = SQR((pX - bX(bi)) ^ 2 + (pY - bY(bi)) ^ 2)
+          DIM versteckt AS INTEGER
+          versteckt = ImBusch(pX, pY) AND distP > 13
+          IF NOT versteckt AND distP < 42 AND bCD(bi) = 0 THEN
+            CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 6, pY - bY(bi) + (RND - 0.5) * 6, 0, 15 + bPow(bi) * 3, 0)
+            bCD(bi) = 42 + INT(RND * 24)
+          END IF
         END IF
       END IF
     END IF
   NEXT bi
 END SUB
 
-' ============================================================
-SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, extra)
-  DIM si AS INTEGER, d AS DOUBLE, spd AS DOUBLE
-  d = SQR(dx * dx + dy * dy)
-  IF d < 0.01 THEN d = 1
-  spd = IIF(istSuper = 1, KUGEL_TEMPO * 1.18, KUGEL_TEMPO)
+SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotAng)
+  DIM si AS INTEGER, rx AS DOUBLE, ry AS DOUBLE, d AS DOUBLE, spd AS DOUBLE
+  rx = dx * COS(rotAng) - dy * SIN(rotAng)
+  ry = dx * SIN(rotAng) + dy * COS(rotAng)
+  d = SQR(rx * rx + ry * ry)
+  IF d < 0.01 THEN rx = 1 : ry = 0 : d = 1
+  spd = IIF(istSuper = 1, KUGEL_TEMPO * 1.15, KUGEL_TEMPO)
   IF owner = 2 THEN spd = KUGEL_TEMPO * 0.62
   FOR si = 1 TO MAX_SCHUSS
     IF sOn(si) = 0 THEN
       sOn(si) = 1 : sOwn(si) = owner
-      sX(si) = sx + (dx / d) * 3.8
-      sY(si) = sy + (dy / d) * 3.8
-      sVX(si) = (dx / d) * spd
-      sVY(si) = (dy / d) * spd
-      sSup(si) = istSuper
-      sLife(si) = IIF(istSuper = 1, 32, 26)
+      sX(si) = sx + (rx / d) * 3.8 : sY(si) = sy + (ry / d) * 3.8
+      sVX(si) = (rx / d) * spd : sVY(si) = (ry / d) * spd
+      sSup(si) = istSuper : sDmg(si) = dmg
+      sLife(si) = IIF(istSuper = 1, 30, 25)
       EXIT SUB
     END IF
   NEXT si
 END SUB
 
-' ============================================================
 SUB UpdateSchuesse()
-  DIM si AS INTEGER, bi AS INTEGER, d AS DOUBLE
+  DIM si AS INTEGER, bi AS INTEGER, ki AS INTEGER, d AS DOUBLE
   FOR si = 1 TO MAX_SCHUSS
     IF sOn(si) = 1 THEN
       sX(si) = sX(si) + sVX(si)
       sY(si) = sY(si) + sVY(si)
       sLife(si) = sLife(si) - 1
 
-      IF sX(si) < 9 OR sX(si) > 91 OR sY(si) < 5 OR sY(si) > 57 OR sLife(si) <= 0 OR TrifftKiste(sX(si), sY(si), 3.4) THEN
+      ' Kistentreffer (im Showdown zerstörbar!)
+      ki = FindeKiste(sX(si), sY(si), 3.8)
+      IF ki > 0 THEN
+        IF spielModus = 2 THEN
+          kHP(ki) = kHP(ki) - sDmg(si)
+          IF kHP(ki) <= 0 THEN
+            kOn(ki) = 0
+            CALL SpawnPickup(kX(ki), kY(ki), 2)
+            SFX "explosion"
+          END IF
+        END IF
         CALL AddFx(sX(si), sY(si), "#ffd166")
         sOn(si) = 0
+      ELSEIF sX(si) < 9 OR sX(si) > 91 OR sY(si) < 5 OR sY(si) > 57 OR sLife(si) <= 0 THEN
+        sOn(si) = 0
       ELSEIF sOwn(si) = 1 THEN
-        ' Prüfe Treffer gegen Bots
         FOR bi = 1 TO MAX_BOTS
-          IF bResp(bi) = 0 AND sOn(si) = 1 THEN
+          IF bAlive(bi) = 1 AND bResp(bi) = 0 AND sOn(si) = 1 THEN
             d = SQR((sX(si) - bX(bi)) ^ 2 + (sY(si) - bY(bi)) ^ 2)
             IF d < 5.6 THEN
-              bHP(bi) = bHP(bi) - IIF(sSup(si) = 1, SUPER_SCHADEN, SCHUSS_SCHADEN)
+              bHP(bi) = bHP(bi) - sDmg(si)
               bHit(bi) = 5
-              IF sSup(si) = 0 THEN pSuper = MIN(100, pSuper + 28)
+              IF sSup(si) = 0 THEN pSuper = MIN(100, pSuper + 26)
               CALL AddFx(bX(bi), bY(bi), "#ff8a3d")
               SFX "hit"
               sOn(si) = 0
               IF bHP(bi) <= 0 THEN
-                CALL DropJuwelen(bX(bi), bY(bi), bG(bi))
-                bG(bi) = 0
-                bResp(bi) = 95
                 CALL AddFx(bX(bi), bY(bi), "#e879f9")
                 SFX "explosion"
+                IF spielModus = 1 THEN
+                  CALL DropPickups(bX(bi), bY(bi), bG(bi), 1)
+                  bG(bi) = 0 : bResp(bi) = 95
+                ELSE
+                  CALL DropPickups(bX(bi), bY(bi), 1, 2)
+                  bAlive(bi) = 0
+                END IF
               END IF
             END IF
           END IF
         NEXT bi
       ELSE
-        ' Prüfe Treffer gegen Spieler
         IF pResp = 0 THEN
           d = SQR((sX(si) - pX) ^ 2 + (sY(si) - pY) ^ 2)
           IF d < 5.4 THEN
-            pHP = pHP - 16
-            pHit = 5
-            pHealTick = 0
+            pHP = pHP - sDmg(si)
+            pHit = 5 : pHealTick = 0
             CALL AddFx(pX, pY, "#60a5fa")
             SFX "hit"
             sOn(si) = 0
             IF pHP <= 0 THEN
-              CALL DropJuwelen(pX, pY, pGems)
-              pGems = 0
-              pResp = 85
               CALL AddFx(pX, pY, "#ef4444")
-              SFX "error"
+              IF spielModus = 1 THEN
+                CALL DropPickups(pX, pY, pGems, 1)
+                pGems = 0 : pResp = 85 : SFX "error"
+              ELSE
+                DIM aliveBots AS INTEGER
+                aliveBots = bAlive(1) + bAlive(2)
+                IF aliveBots = 1 THEN
+                  CALL BeendeMatch(1, "🥈 PLATZ 2!", "Starke Runde im Showdown!", 4, 18)
+                ELSE
+                  CALL BeendeMatch(0, "💥 PLATZ 3", "Weiter üben & im Shop upgraden!", -2, 10)
+                END IF
+              END IF
             END IF
           END IF
         END IF
@@ -1497,35 +1907,42 @@ SUB UpdateSchuesse()
   NEXT si
 END SUB
 
-' ============================================================
 SUB UpdateJuwelen()
-  spawnTimer = spawnTimer + 1
-  IF spawnTimer > 115 THEN
-    spawnTimer = 0
-    CALL SpawnGem(50 + (RND - 0.5) * 6, 31 + (RND - 0.5) * 6)
+  IF spielModus = 1 THEN
+    spawnTimer = spawnTimer + 1
+    IF spawnTimer > 115 THEN
+      spawnTimer = 0
+      CALL SpawnPickup(50 + (RND - 0.5) * 6, 31 + (RND - 0.5) * 6, 1)
+    END IF
   END IF
 
   DIM gi AS INTEGER, bi AS INTEGER, d AS DOUBLE
   FOR gi = 1 TO MAX_JUWELEN
     IF gOn(gi) = 1 THEN
-      ' Spieler sammelt ein
       IF pResp = 0 THEN
         d = SQR((pX - gX(gi)) ^ 2 + (pY - gY(gi)) ^ 2)
         IF d < 6.0 THEN
           gOn(gi) = 0
-          pGems = pGems + 1
-          CALL AddFx(gX(gi), gY(gi), "#e879f9")
+          IF gType(gi) = 1 THEN
+            pGems = pGems + 1
+          ELSE
+            pPow = pPow + 1 : pMaxHP = pMaxHP + 15 : pHP = MIN(pMaxHP, pHP + 15)
+          END IF
+          CALL AddFx(gX(gi), gY(gi), IIF(gType(gi) = 1, "#e879f9", "#4ade80"))
           SFX "pickup"
         END IF
       END IF
-      ' Bot sammelt ein
       IF gOn(gi) = 1 THEN
         FOR bi = 1 TO MAX_BOTS
-          IF bResp(bi) = 0 AND gOn(gi) = 1 THEN
+          IF bAlive(bi) = 1 AND bResp(bi) = 0 AND gOn(gi) = 1 THEN
             d = SQR((bX(bi) - gX(gi)) ^ 2 + (bY(bi) - gY(gi)) ^ 2)
             IF d < 5.8 THEN
               gOn(gi) = 0
-              bG(bi) = bG(bi) + 1
+              IF gType(gi) = 1 THEN
+                bG(bi) = bG(bi) + 1
+              ELSE
+                bPow(bi) = bPow(bi) + 1 : bMaxHP(bi) = bMaxHP(bi) + 12 : bHP(bi) = MIN(bMaxHP(bi), bHP(bi) + 12)
+              END IF
               CALL AddFx(gX(gi), gY(gi), "#c084fc")
             END IF
           END IF
@@ -1535,8 +1952,50 @@ SUB UpdateJuwelen()
   NEXT gi
 END SUB
 
-' ============================================================
-SUB CheckGewinn()
+SUB UpdateSturm()
+  IF spielModus <> 2 THEN EXIT SUB
+  IF sturm < 32 THEN sturm = sturm + 0.03
+  sturmTick = sturmTick + 1
+  IF sturmTick >= 22 THEN
+    sturmTick = 0
+    IF pX < 10 + sturm OR pX > 90 - sturm OR pY < 5 + sturm * 0.55 OR pY > 57 - sturm * 0.55 THEN
+      pHP = pHP - 8 : pHit = 4
+      SFX "hit"
+      IF pHP <= 0 THEN
+        DIM ab AS INTEGER
+        ab = bAlive(1) + bAlive(2)
+        IF ab = 1 THEN
+          CALL BeendeMatch(1, "🥈 PLATZ 2!", "Der Gift-Sturm hat dich erwischt!", 4, 18)
+        ELSE
+          CALL BeendeMatch(0, "☠️ PLATZ 3", "Bleib in der Mitte vom Sturm!", -2, 10)
+        END IF
+      END IF
+    END IF
+    DIM bi AS INTEGER
+    FOR bi = 1 TO MAX_BOTS
+      IF bAlive(bi) = 1 THEN
+        IF bX(bi) < 10 + sturm OR bX(bi) > 90 - sturm OR bY(bi) < 5 + sturm * 0.55 OR bY(bi) > 57 - sturm * 0.55 THEN
+          bHP(bi) = bHP(bi) - 8
+          IF bHP(bi) <= 0 THEN
+            bAlive(bi) = 0
+            CALL AddFx(bX(bi), bY(bi), "#4ade80")
+            SFX "explosion"
+          END IF
+        END IF
+      END IF
+    NEXT bi
+  END IF
+END SUB
+
+SUB CheckSpielEnde()
+  IF screen <> 0 THEN EXIT SUB
+  IF spielModus = 2 THEN
+    IF bAlive(1) = 0 AND bAlive(2) = 0 THEN
+      CALL BeendeMatch(1, "🏆 #1 SHOWDOWN-SIEG!", "Du hast alle Rivalen besiegt!", 10, 40)
+    END IF
+    EXIT SUB
+  END IF
+
   DIM botGems AS INTEGER
   botGems = bG(1) + bG(2)
   IF pGems >= ZIEL_JUWELEN AND pGems > botGems THEN
@@ -1545,8 +2004,7 @@ SUB CheckGewinn()
     ELSE
       countdown = countdown - 0.032
       IF countdown <= 0 THEN
-        spielStatus = 1
-        SFX "win"
+        CALL BeendeMatch(1, "🏆 GEWONNEN!", "Juwelenjagd erfolgreich gemeistert!", 8, 30)
       END IF
     END IF
   ELSEIF botGems >= ZIEL_JUWELEN AND botGems > pGems THEN
@@ -1555,8 +2013,7 @@ SUB CheckGewinn()
     ELSE
       countdown = countdown - 0.032
       IF countdown <= 0 THEN
-        spielStatus = 2
-        SFX "error"
+        CALL BeendeMatch(0, "💥 VERLOREN!", "Die Bots hatten zu viele Juwelen!", -2, 10)
       END IF
     END IF
   ELSE
@@ -1564,12 +2021,11 @@ SUB CheckGewinn()
   END IF
 END SUB
 
-' ============================================================
-SUB SpawnGem(gx, gy)
+SUB SpawnPickup(gx, gy, pType)
   DIM gi AS INTEGER
   FOR gi = 1 TO MAX_JUWELEN
     IF gOn(gi) = 0 THEN
-      gOn(gi) = 1
+      gOn(gi) = 1 : gType(gi) = pType
       gX(gi) = MAX(14, MIN(86, gx))
       gY(gi) = MAX(9, MIN(53, gy))
       EXIT SUB
@@ -1577,16 +2033,16 @@ SUB SpawnGem(gx, gy)
   NEXT gi
 END SUB
 
-SUB DropJuwelen(dx, dy, anzahl)
+SUB DropPickups(dx, dy, anzahl, pType)
   DIM k AS INTEGER
   FOR k = 1 TO anzahl
-    CALL SpawnGem(dx + (RND - 0.5) * 14, dy + (RND - 0.5) * 10)
+    CALL SpawnPickup(dx + (RND - 0.5) * 14, dy + (RND - 0.5) * 10, pType)
   NEXT k
 END SUB
 
 SUB AddFx(fx, fy, col)
   DIM fi AS INTEGER
-  FOR fi = 1 TO 8
+  FOR fi = 1 TO 10
     IF fOn(fi) = 0 THEN
       fOn(fi) = 1 : fX(fi) = fx : fY(fi) = fy : fLife(fi) = 7 : fCol(fi) = col
       EXIT SUB
@@ -1596,7 +2052,7 @@ END SUB
 
 SUB UpdateEffekte()
   DIM fi AS INTEGER
-  FOR fi = 1 TO 8
+  FOR fi = 1 TO 10
     IF fOn(fi) = 1 THEN
       fLife(fi) = fLife(fi) - 1
       IF fLife(fi) <= 0 THEN fOn(fi) = 0
@@ -1604,15 +2060,23 @@ SUB UpdateEffekte()
   NEXT fi
 END SUB
 
-FUNCTION TrifftKiste(px, py, abstand)
+FUNCTION FindeKiste(px, py, abstand)
   DIM ki AS INTEGER
   FOR ki = 1 TO MAX_KISTEN
-    IF ABS(px - kX(ki)) < abstand AND ABS(py - kY(ki)) < abstand THEN
-      TrifftKiste = 1
+    IF kOn(ki) = 1 AND ABS(px - kX(ki)) < abstand AND ABS(py - kY(ki)) < abstand THEN
+      FindeKiste = ki
       EXIT FUNCTION
     END IF
   NEXT ki
-  TrifftKiste = 0
+  FindeKiste = 0
+END FUNCTION
+
+FUNCTION TrifftKiste(px, py, abstand)
+  IF FindeKiste(px, py, abstand) > 0 THEN
+    TrifftKiste = 1
+  ELSE
+    TrifftKiste = 0
+  END IF
 END FUNCTION
 
 FUNCTION ImBusch(px, py)
@@ -1631,14 +2095,31 @@ SUB MaleSzene()
   CLS
   FILL
 
+  ' Showdown Gift-Sturm
+  IF spielModus = 2 AND sturm > 0.2 THEN
+    COLOR "#166534"
+    RECT 0, 0, 10 + sturm, 62
+    RECT 90 - sturm, 0, 10 + sturm, 62
+    RECT 0, 0, 100, 5 + sturm * 0.55
+    RECT 0, 57 - sturm * 0.55, 100, 5 + sturm * 0.55
+  END IF
+
   ' 1) Kisten + Bodenschatten
   FOR i = 1 TO MAX_KISTEN
-    COLOR "#5a3d24"
-    ELLIPSE kX(i), kY(i) - 3.6, 4.6, 1.8
-    DRAWIMAGE "/images/brawl-crate.png", kX(i), kY(i), 10.5
+    IF kOn(i) = 1 THEN
+      COLOR "#5a3d24"
+      ELLIPSE kX(i), kY(i) - 3.6, 4.6, 1.8
+      DRAWIMAGE "/images/brawl-crate.png", kX(i), kY(i), 10.5
+      IF spielModus = 2 AND kHP(i) < 48 THEN
+        COLOR "#1f2937"
+        RECT kX(i) - 3.8, kY(i) + 5.1, 7.6, 1.2
+        COLOR "#facc15"
+        RECT kX(i) - 3.6, kY(i) + 5.25, 7.2 * MAX(0, kHP(i) / 48), 0.9
+      END IF
+    END IF
   NEXT i
 
-  ' 2) Versteck-Büsche (stilisierte Comic-Blätter)
+  ' 2) Büsche
   FOR i = 1 TO MAX_BUESCHE
     COLOR "#2e7d32"
     ELLIPSE buX(i) - 3.2, buY(i) - 1.2, 4.6, 3.6
@@ -1652,31 +2133,40 @@ SUB MaleSzene()
     ELLIPSE buX(i) - 1.2, buY(i) + 2.8, 1.6, 1.0
   NEXT i
 
-  ' 3) Funkelnde Juwelen
+  ' 3) Juwelen & Power-Cubes
   DIM puls AS DOUBLE
   puls = 5.4 + SIN(tick * 0.22) * 0.7
   FOR i = 1 TO MAX_JUWELEN
     IF gOn(i) = 1 THEN
-      COLOR "#86198f"
-      ELLIPSE gX(i), gY(i) - 2.2, 2.2, 0.9
-      DRAWIMAGE "/images/brawl-gem.png", gX(i), gY(i) + SIN(tick * 0.18 + i) * 0.6, puls
+      IF gType(i) = 1 THEN
+        COLOR "#86198f"
+        ELLIPSE gX(i), gY(i) - 2.2, 2.2, 0.9
+        DRAWIMAGE "/images/brawl-gem.png", gX(i), gY(i) + SIN(tick * 0.18 + i) * 0.6, puls
+      ELSE
+        COLOR "#14532d"
+        RECT gX(i) - 2.3, gY(i) - 2.3, 4.6, 4.6
+        COLOR "#4ade80"
+        RECT gX(i) - 1.7, gY(i) - 1.7, 3.4, 3.4
+        COLOR "#fff"
+        TEXT "⚡", gX(i) - 1.2, gY(i)
+      END IF
     END IF
   NEXT i
 
   ' 4) Gegner-Bots
   FOR i = 1 TO MAX_BOTS
-    IF bResp(i) = 0 THEN
+    IF bAlive(i) = 1 AND bResp(i) = 0 THEN
       COLOR "#3b2314"
       ELLIPSE bX(i), bY(i) - 4.4, 4.0, 1.4
       DRAWIMAGE "/images/brawl-enemy.png", bX(i), bY(i), 11.2 * bDir(i), 0, IIF(bHit(i) > 0, 0.55, 1)
-      ' HP-Balken Bot
       COLOR "#1f2937"
       RECT bX(i) - 4.6, bY(i) + 5.8, 9.2, 1.7
       COLOR "#ef4444"
-      RECT bX(i) - 4.3, bY(i) + 6.05, 8.6 * MAX(0, bHP(i) / BOT_MAX_HP), 1.2
-      IF bG(i) > 0 THEN
-        COLOR "#e879f9"
-        TEXT "💎" & bG(i), bX(i) - 2.4, bY(i) + 9.2
+      RECT bX(i) - 4.3, bY(i) + 6.05, 8.6 * MAX(0, bHP(i) / bMaxHP(i)), 1.2
+      IF spielModus = 1 AND bG(i) > 0 THEN
+        COLOR "#e879f9" : TEXT "💎" & bG(i), bX(i) - 2.4, bY(i) + 9.2
+      ELSEIF spielModus = 2 AND bPow(i) > 0 THEN
+        COLOR "#4ade80" : TEXT "⚡" & bPow(i), bX(i) - 2.4, bY(i) + 9.2
       END IF
     END IF
   NEXT i
@@ -1687,13 +2177,11 @@ SUB MaleSzene()
     ELLIPSE pX, pY - 4.5, 4.2, 1.5
     DIM pAlpha AS DOUBLE
     pAlpha = IIF(pHit > 0, 0.55, IIF(ImBusch(pX, pY), 0.72, 1))
-    DRAWIMAGE "/images/brawl-player.png", pX, pY, 11.5 * pDir, 0, pAlpha
-    ' HP-Balken Spieler
+    DRAWIMAGE brImg(aktivBrawler), pX, pY, 11.8 * pDir, 0, pAlpha
     COLOR "#1f2937"
     RECT pX - 4.9, pY + 6.0, 9.8, 1.8
     COLOR "#22c55e"
-    RECT pX - 4.6, pY + 6.25, 9.2 * MAX(0, pHP / SPIELER_MAX_HP), 1.3
-    ' 3 orange Munitions-Balken darunter
+    RECT pX - 4.6, pY + 6.25, 9.2 * MAX(0, pHP / pMaxHP), 1.3
     FOR j = 1 TO 3
       COLOR "#334155"
       RECT pX - 4.8 + (j - 1) * 3.3, pY + 4.4, 2.9, 1.1
@@ -1705,9 +2193,10 @@ SUB MaleSzene()
         RECT pX - 4.8 + (j - 1) * 3.3, pY + 4.4, 2.9 * (pAmmo - (j - 1)), 1.1
       END IF
     NEXT j
-    IF pGems > 0 THEN
-      COLOR "#f0abfc"
-      TEXT "💎" & pGems, pX - 2.4, pY + 9.6
+    IF spielModus = 1 AND pGems > 0 THEN
+      COLOR "#f0abfc" : TEXT "💎" & pGems, pX - 2.4, pY + 9.6
+    ELSEIF spielModus = 2 AND pPow > 0 THEN
+      COLOR "#4ade80" : TEXT "⚡" & pPow, pX - 2.4, pY + 9.6
     END IF
   END IF
 
@@ -1716,12 +2205,12 @@ SUB MaleSzene()
     IF sOn(i) = 1 THEN
       IF sOwn(i) = 1 THEN
         IF sSup(i) = 1 THEN
-          COLOR "#fde047"
-          ELLIPSE sX(i), sY(i), 2.2, 2.2
+          COLOR IIF(aktivBrawler = 2, "#60a5fa", "#fde047")
+          ELLIPSE sX(i), sY(i), IIF(aktivBrawler = 3, 2.7, 2.2), IIF(aktivBrawler = 3, 2.7, 2.2)
           COLOR "#f97316"
           ELLIPSE sX(i), sY(i), 1.2, 1.2
         ELSE
-          COLOR "#f97316"
+          COLOR IIF(aktivBrawler = 2, "#38bdf8", IIF(aktivBrawler = 3, "#ef4444", "#f97316"))
           ELLIPSE sX(i), sY(i), 1.5, 1.5
           COLOR "#fff7ed"
           ELLIPSE sX(i), sY(i), 0.7, 0.7
@@ -1735,10 +2224,10 @@ SUB MaleSzene()
     END IF
   NEXT i
 
-  ' 7) Treffer-/Sammel-Effekte
+  ' 7) Treffer-Ringe
   NOFILL
   PENWIDTH 3
-  FOR i = 1 TO 8
+  FOR i = 1 TO 10
     IF fOn(i) = 1 THEN
       COLOR fCol(i)
       ELLIPSE fX(i), fY(i), (9 - fLife(i)) * 0.9, (9 - fLife(i)) * 0.9
@@ -1746,46 +2235,33 @@ SUB MaleSzene()
   NEXT i
   FILL
 
-  ' 8) HUD oben (Punktestand & SUPER-Balken)
+  ' 8) HUD oben
   COLOR "#1c1917"
   RECT 2, 56.4, 34, 4.6
   RECT 64, 56.4, 34, 4.6
-  COLOR "#f59e0b"
-  TEXT "DU 💎 " & pGems & "/" & ZIEL_JUWELEN, 4, 58.6
-  COLOR "#c084fc"
-  TEXT "BOTS 💎 " & (bG(1) + bG(2)) & "/" & ZIEL_JUWELEN, 66, 58.6
+  IF spielModus = 1 THEN
+    COLOR "#f59e0b" : TEXT "DU 💎 " & pGems & "/" & ZIEL_JUWELEN, 4, 58.6
+    COLOR "#c084fc" : TEXT "BOTS 💎 " & (bG(1) + bG(2)) & "/" & ZIEL_JUWELEN, 66, 58.6
+  ELSE
+    COLOR "#4ade80" : TEXT "LEBEND: " & (1 + bAlive(1) + bAlive(2)) & "/3", 4, 58.6
+    COLOR "#fde047" : TEXT "🏆 " & trophaeen & "  [M] Menü", 66, 58.6
+  END IF
 
-  ' SUPER-Balken in der Mitte unten
+  ' SUPER-Balken unten
   COLOR "#1c1917"
   RECT 35, 1.2, 30, 3.6
   COLOR IIF(pSuper >= 100, "#fde047", "#eab308")
   RECT 35.6, 1.7, 28.8 * (pSuper / 100), 2.6
   COLOR IIF(pSuper >= 100, "#1c1917", "#fef3c7")
-  TEXT IIF(pSuper >= 100, "⚡ SUPER BEREIT! [LEERTASTE]", "SUPER " & INT(pSuper) & "%"), 38, 3.0
+  TEXT IIF(pSuper >= 100, "⚡ SUPER BEREIT! [LEERTASTE]", "SUPER " & INT(pSuper) & "%"), 37.5, 3.0
 
-  ' Countdown-Banner
-  IF holdOwner > 0 AND spielStatus = 0 THEN
+  IF holdOwner > 0 AND screen = 0 THEN
     COLOR IIF(holdOwner = 1, "#22c55e", "#ef4444")
     TEXT IIF(holdOwner = 1, "HALTEN! " & INT(countdown + 1) & "s", "ACHTUNG! " & INT(countdown + 1) & "s"), 42, 58.6
   END IF
-
-  ' Respawn-Info
-  IF pResp > 0 AND spielStatus = 0 THEN
+  IF pResp > 0 AND screen = 0 THEN
     COLOR "#fef08a"
     TEXT "WIEDER DA IN " & INT(pResp / 30 + 1) & "s...", 40, 32
-  END IF
-
-  ' End-Banner
-  IF spielStatus = 1 THEN
-    COLOR "#14532d"
-    RECT 26, 25, 48, 12
-    COLOR "#fde047"
-    TEXT "🏆 GEWONNEN! Drücke R für Neustart", 30, 31
-  ELSEIF spielStatus = 2 THEN
-    COLOR "#7f1d1d"
-    RECT 26, 25, 48, 12
-    COLOR "#fecaca"
-    TEXT "💥 VERLOREN! Drücke R für Neustart", 30, 31
   END IF
 END SUB`,
 };
