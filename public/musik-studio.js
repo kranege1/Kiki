@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=99';
+} from '/code-audio.js?v=100';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=99';
+} from '/musik-notation.js?v=100';
 
-const APP_VERSION = 'v99';
+const APP_VERSION = 'v100';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -752,6 +752,7 @@ function renderScoreView(pat, tr) {
     onPreviewMidi: (midi, len) => {
       audio.playStudioNote(midi, tr.isDrum ? 0.16 : Math.max(0.18, len * stepDurationSec()), {
         wave: VOICE_MAP[tr.voice] || 'triangle',
+        voice: tr.voice,
         vel: tr.volume ?? 0.82,
         isDrum: tr.isDrum,
       });
@@ -863,6 +864,7 @@ function renderGrid() {
     keyLbl.addEventListener('click', () => {
       audio.playStudioNote(r.midi, r.isDrum ? 0.16 : 0.32, {
         wave: VOICE_MAP[tr.voice] || 'triangle',
+        voice: tr.voice,
         vel: tr.volume ?? 0.8,
         isDrum: r.isDrum,
       });
@@ -887,6 +889,7 @@ function renderGrid() {
           tr.notes.push({ midi: r.midi, step: s, len: clampedLen, vel: 0.85 });
           audio.playStudioNote(r.midi, r.isDrum ? 0.16 : (clampedLen * stepDurationSec()), {
             wave: VOICE_MAP[tr.voice] || 'triangle',
+            voice: tr.voice,
             vel: tr.volume ?? 0.8,
             isDrum: r.isDrum,
           });
@@ -1039,7 +1042,7 @@ function triggerLiveNote(midi, keyEl = null) {
   const tr = getActiveTrack();
   const isDrum = Boolean(tr?.isDrum);
   const wave = VOICE_MAP[tr?.voice || 'piano'] || 'triangle';
-  audio.playStudioNote(midi, isDrum ? 0.16 : 0.38, { wave, vel: 0.85, isDrum });
+  audio.playStudioNote(midi, isDrum ? 0.16 : 0.38, { wave, voice: tr?.voice || 'piano', vel: 0.85, isDrum });
 
   if (keyEl) {
     keyEl.classList.add('active');
@@ -1115,6 +1118,7 @@ function scheduleStepAt(globalStep, whenAudioTime) {
       if (n.step === localStep) {
         audio.playStudioNote(n.midi, tr.isDrum ? 0.16 : Math.max(0.08, (n.len || 1) * stepSec * 0.94), {
           wave,
+          voice: tr.voice,
           vel: (n.vel ?? 0.82) * (tr.volume ?? 0.8),
           isDrum: tr.isDrum,
           when: whenAudioTime,
@@ -1188,8 +1192,14 @@ function updatePlayheadRaf() {
   rafId = requestAnimationFrame(updatePlayheadRaf);
 }
 
-function startPlayback() {
+async function startPlayback() {
   audio.stop();
+  if (!audio.isPianoSampled?.()) {
+    setStatus('🎹 Lade echte Flügel-Samples…');
+    audio.preloadPiano?.().then((ok) => {
+      if (ok && !isPlaying) setStatus('🎹 Konzertflügel bereit!');
+    });
+  }
   buildTimeline();
   if (!totalTimelineSteps) return;
   isPlaying = true;
@@ -1816,3 +1826,7 @@ window.addEventListener('keydown', (e) => {
 
 renderSfxPads();
 renderAll();
+// Preload grand piano samples lazily after first user gesture
+window.addEventListener('pointerdown', () => {
+  if (!audio.isPianoSampled?.()) audio.preloadPiano?.();
+}, { once: true });
