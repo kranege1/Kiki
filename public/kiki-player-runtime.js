@@ -419,16 +419,68 @@ export function createKikiPlayerRuntime({
   async function run(code, runBasicFn) {
     stopped = false;
     deferRender = true;
+    let session = null;
     try {
-      await runBasicFn(code, {
+      const res = runBasicFn(code, {
         turtle,
         ui: uiApi,
         getMouse: () => ({ x: mouseX, y: mouseY, btn: (mouseDown || performance.now() < clickLatchUntil) ? 1 : 0 }),
-        onOutput,
-        shouldStop: () => stopped,
-        onBeforePause: () => render(),
-        maxSteps: 50_000_000,
+        onPrint: onOutput,
+        ask: (msg) => (typeof window !== 'undefined' && window.prompt ? window.prompt(msg, '') : ''),
+        maxSteps: 200000,
+        maxOutput: 20000,
+        debug: true,
       });
+      session = res?.debug;
+      if (!session) return;
+      let snap = session.snapshot();
+      while (!stopped) {
+        const burstStart = performance.now();
+        deferRender = true;
+        while (!stopped && !snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && !snap.waitingFile && performance.now() - burstStart < 14) {
+          snap = session.step();
+        }
+        deferRender = false;
+        if (snap.error) {
+          render();
+          throw snap.error;
+        }
+        if (snap.done) {
+          render();
+          break;
+        }
+        if (snap.waitingFile) {
+          render();
+          const fileText = await turtle.loadFile();
+          if (stopped) break;
+          session.supplyFile?.(fileText);
+          snap = session.snapshot();
+          continue;
+        }
+        if (snap.waitingKey) {
+          render();
+          const pressed = await new Promise((resolve) => {
+            const h = (e) => {
+              window.removeEventListener('keydown', h);
+              resolve(normalizeKey(e));
+            };
+            window.addEventListener('keydown', h);
+          });
+          if (stopped) break;
+          session.supplyKey?.(pressed);
+          snap = session.snapshot();
+          continue;
+        }
+        if (snap.pauseMs > 0) {
+          render();
+          await new Promise((r) => setTimeout(r, snap.pauseMs));
+        } else {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        if (stopped) break;
+        snap = session.step();
+      }
+      if (session && !snap.done) session.stop?.();
     } catch (err) {
       if (!stopped) onError(err);
     } finally {
