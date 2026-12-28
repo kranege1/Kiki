@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>3D-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=83" />
-<link rel="stylesheet" href="/3d-studio.css?v=83" />
+<link rel="stylesheet" href="/styles.css?v=84" />
+<link rel="stylesheet" href="/3d-studio.css?v=84" />
 <script type="importmap">
 {
   "imports": {
@@ -22,7 +22,7 @@
     <div class="studio3d-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧊 3D-Werkstatt</h1>
-      <span class="ide-version-badge" id="studioVersion">v83</span>
+      <span class="ide-version-badge" id="studioVersion">v84</span>
     </div>
     <div class="studio3d-head-actions">
       <button type="button" class="btn small ghost" id="s3dNew" title="Neue leere Szene">📄 Neu</button>
@@ -232,6 +232,31 @@
     </aside>
   </div>
 
+  <section class="studio3d-timeline" id="s3dTimeline" aria-label="Keyframe-Zeitleiste">
+    <div class="tl-controls">
+      <button type="button" class="btn small ghost" id="tlStop" title="Auf 0,0 s zurückspringen">⏮</button>
+      <button type="button" class="btn small" id="tlPlay" title="Zeitleiste abspielen / pausieren (Shift+Leertaste)">▶</button>
+      <button type="button" class="btn small ghost" id="tlLoop" aria-pressed="true" title="Endlosschleife ein/aus">🔁</button>
+      <span class="tl-time" id="tlTimeLabel">0.0 s / 6.0 s</span>
+      <select id="tlDuration" title="Dauer der Zeitleiste">
+        <option value="4">4 s</option>
+        <option value="6" selected>6 s</option>
+        <option value="8">8 s</option>
+        <option value="10">10 s</option>
+        <option value="15">15 s</option>
+      </select>
+      <span class="tl-sep" aria-hidden="true"></span>
+      <button type="button" class="btn small" id="tlAddKey" title="Keyframe für ausgewähltes Objekt setzen (K)">◆ + Key</button>
+      <button type="button" class="btn small ghost" id="tlDelKey" title="Keyframe an dieser Stelle löschen">✕ Key</button>
+      <button type="button" class="btn small ghost" id="tlClearKeys" title="Alle Keyframes dieses Objekts löschen">🗑 Keys</button>
+      <span class="tl-hint muted" id="tlKeyCount">0 Keys</span>
+    </div>
+    <div class="tl-track-wrap">
+      <input type="range" id="tlScrub" min="0" max="6" step="0.05" value="0" aria-label="Zeitpunkt" />
+      <div class="tl-markers" id="tlMarkers"></div>
+    </div>
+  </section>
+
   <div class="ide-modal-backdrop" id="s3dLibraryModal" hidden role="dialog" aria-modal="true" aria-labelledby="s3dLibTitle">
     <div class="ide-modal-card s3d-lib-card">
       <div class="s3d-panel-head">
@@ -248,6 +273,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/3d-studio.js?v=83"></script>
+<script type="module" src="/3d-studio.js?v=84"></script>
 </body>
 </html>

@@ -311,6 +311,10 @@ let selected = null;
 let currentMode = 'translate';
 let currentSceneName = '';
 let globalAnimPlaying = true;
+let tlPlaying = false;
+let tlLoop = true;
+let tlTime = 0;
+let tlDuration = 6;
 const undoStack = [];
 const lightState = { azimuth: 42, elevation: 54, intensity: 2.2, env: 0.9, shadows: true, grid: true, mood: 'studio' };
 const glbAnimMap = new WeakMap();  // obj -> { mixer, clips, activeAction, activeClip }
@@ -470,6 +474,7 @@ function loadGlbBuffer(buffer, name = 'Modell', opts = {}) {
           animSpeed: opts.animSpeed ?? 1,
           animPlaying: opts.animPlaying ?? true,
           animClip: opts.animClip ?? 0,
+          keyframes: Array.isArray(opts.keyframes) ? opts.keyframes.map((k) => ({ ...k, pos: [...k.pos], rot: [...k.rot], scale: [...k.scale] })) : [],
         };
         objectsGroup.add(wrapper);
         updateAnimBase(wrapper);
@@ -528,6 +533,7 @@ function addShape(shape, opts = {}) {
     animMode: opts.animMode || 'none',
     animSpeed: opts.animSpeed ?? 1,
     animPlaying: opts.animPlaying ?? true,
+    keyframes: Array.isArray(opts.keyframes) ? opts.keyframes.map((k) => ({ ...k, pos: [...k.pos], rot: [...k.rot], scale: [...k.scale] })) : [],
   };
   applyMaterialProps(mesh);
   objectsGroup.add(mesh);
@@ -626,11 +632,13 @@ function clearAllObjects(recordUndo = true) {
   }
   refreshObjectList();
   syncInspectorFromSelection();
+  renderTimelineMarkers();
 }
 
 function serializeScene() {
   return {
     version: 1,
+    timelineDuration: tlDuration,
     light: { ...lightState },
     objects: objectsGroup.children.map((m) => ({
       pos: [m.position.x, m.position.y, m.position.z],
@@ -652,12 +660,18 @@ function serializeScene() {
       animSpeed: m.userData.animSpeed ?? 1,
       animPlaying: m.userData.animPlaying ?? true,
       animClip: m.userData.animClip ?? 0,
+      keyframes: Array.isArray(m.userData.keyframes) ? m.userData.keyframes : [],
     })),
   };
 }
 
 async function deserializeScene(data, embeddedTextures = null) {
   clearAllObjects(false);
+  if (Number.isFinite(data.timelineDuration) && data.timelineDuration >= 2) {
+    tlDuration = Number(data.timelineDuration);
+    if (el('tlDuration')) el('tlDuration').value = String(tlDuration);
+    if (el('tlScrub')) el('tlScrub').max = String(tlDuration);
+  }
   if (data.light) Object.assign(lightState, data.light);
   syncLightControls();
   applyLighting();
@@ -713,6 +727,7 @@ function selectObject(mesh) {
   }
   refreshObjectList();
   syncInspectorFromSelection();
+  renderTimelineMarkers();
 }
 
 function setMode(mode) {
@@ -1234,10 +1249,193 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'g') setMode('translate');
   else if (k === 'r') setMode('rotate');
   else if (k === 's') setMode('scale');
+  else if (k === 'k') { e.preventDefault(); addKeyframeAtCurrentTime(); }
+  else if (k === ' ' && e.shiftKey) { e.preventDefault(); toggleTimelinePlay(); }
   else if (k === ' ') { e.preventDefault(); el('s3dPlayAll').click(); }
   else if (k === 'delete' || k === 'backspace') el('s3dDelete').click();
   else if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); doUndo(); }
   else if ((e.metaKey || e.ctrlKey) && k === 'd') { e.preventDefault(); el('s3dDuplicate').click(); }
+});
+
+/* ----------------------- Mini Keyframe Timeline ---------------------- */
+
+const tmpQ1 = new THREE.Quaternion();
+const tmpQ2 = new THREE.Quaternion();
+const tmpE1 = new THREE.Euler();
+const tmpE2 = new THREE.Euler();
+
+function smoothstep(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function getKeyframes(obj) {
+  if (!obj) return [];
+  if (!Array.isArray(obj.userData.keyframes)) obj.userData.keyframes = [];
+  return obj.userData.keyframes;
+}
+
+function applyKeyframesAt(t) {
+  for (const obj of objectsGroup.children) {
+    if (obj === selected && isGizmoDragging) continue;
+    const keys = obj.userData.keyframes;
+    if (!Array.isArray(keys) || keys.length === 0) continue;
+    if (keys.length === 1 || t <= keys[0].t) {
+      const k = keys[0];
+      obj.position.set(k.pos[0], k.pos[1], k.pos[2]);
+      obj.rotation.set(k.rot[0] * DEG2RAD, k.rot[1] * DEG2RAD, k.rot[2] * DEG2RAD);
+      obj.scale.set(k.scale[0], k.scale[1], k.scale[2]);
+      updateAnimBase(obj);
+      continue;
+    }
+    const last = keys[keys.length - 1];
+    if (t >= last.t) {
+      obj.position.set(last.pos[0], last.pos[1], last.pos[2]);
+      obj.rotation.set(last.rot[0] * DEG2RAD, last.rot[1] * DEG2RAD, last.rot[2] * DEG2RAD);
+      obj.scale.set(last.scale[0], last.scale[1], last.scale[2]);
+      updateAnimBase(obj);
+      continue;
+    }
+    let a = keys[0];
+    let b = keys[1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i + 1].t) {
+        a = keys[i];
+        b = keys[i + 1];
+        break;
+      }
+    }
+    const rawU = (t - a.t) / Math.max(0.0001, b.t - a.t);
+    const u = smoothstep(Math.max(0, Math.min(1, rawU)));
+    obj.position.set(
+      a.pos[0] + (b.pos[0] - a.pos[0]) * u,
+      a.pos[1] + (b.pos[1] - a.pos[1]) * u,
+      a.pos[2] + (b.pos[2] - a.pos[2]) * u
+    );
+    tmpE1.set(a.rot[0] * DEG2RAD, a.rot[1] * DEG2RAD, a.rot[2] * DEG2RAD);
+    tmpE2.set(b.rot[0] * DEG2RAD, b.rot[1] * DEG2RAD, b.rot[2] * DEG2RAD);
+    tmpQ1.setFromEuler(tmpE1);
+    tmpQ2.setFromEuler(tmpE2);
+    tmpQ1.slerp(tmpQ2, u);
+    obj.quaternion.copy(tmpQ1);
+    obj.scale.set(
+      a.scale[0] + (b.scale[0] - a.scale[0]) * u,
+      a.scale[1] + (b.scale[1] - a.scale[1]) * u,
+      a.scale[2] + (b.scale[2] - a.scale[2]) * u
+    );
+    updateAnimBase(obj);
+  }
+  if (selected && !isGizmoDragging) syncInspectorFromSelection();
+}
+
+function updateTimelineUI() {
+  const lbl = el('tlTimeLabel');
+  const scrub = el('tlScrub');
+  if (lbl) lbl.textContent = `${tlTime.toFixed(1)} s / ${tlDuration.toFixed(1)} s`;
+  if (scrub) scrub.value = String(tlTime);
+  const playBtn = el('tlPlay');
+  if (playBtn) playBtn.textContent = tlPlaying ? '⏸' : '▶';
+}
+
+function renderTimelineMarkers() {
+  const wrap = el('tlMarkers');
+  const countEl = el('tlKeyCount');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const keys = getKeyframes(selected);
+  if (countEl) countEl.textContent = `${keys.length} Key${keys.length === 1 ? '' : 's'}`;
+  for (const k of keys) {
+    const pct = Math.max(0, Math.min(100, (k.t / Math.max(0.1, tlDuration)) * 100));
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'tl-key-dot';
+    dot.style.left = `${pct}%`;
+    dot.title = `Key bei ${k.t.toFixed(2)} s (klicken zum Springen)`;
+    dot.addEventListener('click', () => {
+      tlPlaying = false;
+      tlTime = k.t;
+      applyKeyframesAt(tlTime);
+      updateTimelineUI();
+    });
+    wrap.append(dot);
+  }
+}
+
+function addKeyframeAtCurrentTime() {
+  if (!selected) { setStatus('Bitte zuerst ein Objekt auswählen.'); return; }
+  pushUndo();
+  const keys = getKeyframes(selected);
+  const t = Math.round(tlTime * 20) / 20;
+  const entry = {
+    t,
+    pos: [+selected.position.x.toFixed(3), +selected.position.y.toFixed(3), +selected.position.z.toFixed(3)],
+    rot: [+(selected.rotation.x * RAD2DEG).toFixed(1), +(selected.rotation.y * RAD2DEG).toFixed(1), +(selected.rotation.z * RAD2DEG).toFixed(1)],
+    scale: [+selected.scale.x.toFixed(3), +selected.scale.y.toFixed(3), +selected.scale.z.toFixed(3)],
+  };
+  const idx = keys.findIndex((k) => Math.abs(k.t - t) < 0.08);
+  if (idx >= 0) keys[idx] = entry;
+  else keys.push(entry);
+  keys.sort((a, b) => a.t - b.t);
+  updateAnimBase(selected);
+  renderTimelineMarkers();
+  setStatus(`Keyframe bei ${t.toFixed(2)} s für „${selected.userData.name}“ gesetzt (${keys.length} gesamt).`);
+}
+
+function toggleTimelinePlay() {
+  const hasAnyKeys = objectsGroup.children.some((o) => Array.isArray(o.userData.keyframes) && o.userData.keyframes.length >= 2);
+  if (!tlPlaying && !hasAnyKeys) {
+    setStatus('Setze erst mindestens 2 Keyframes (Objekt bewegen → ◆ + Key).');
+    return;
+  }
+  tlPlaying = !tlPlaying;
+  if (tlPlaying && tlTime >= tlDuration - 0.01) tlTime = 0;
+  updateTimelineUI();
+}
+
+el('tlPlay')?.addEventListener('click', toggleTimelinePlay);
+el('tlStop')?.addEventListener('click', () => {
+  tlPlaying = false;
+  tlTime = 0;
+  applyKeyframesAt(0);
+  updateTimelineUI();
+});
+el('tlLoop')?.addEventListener('click', () => {
+  tlLoop = !tlLoop;
+  el('tlLoop').setAttribute('aria-pressed', String(tlLoop));
+});
+el('tlDuration')?.addEventListener('change', () => {
+  tlDuration = Math.max(2, Number(el('tlDuration').value) || 6);
+  const scrub = el('tlScrub');
+  if (scrub) scrub.max = String(tlDuration);
+  if (tlTime > tlDuration) tlTime = tlDuration;
+  renderTimelineMarkers();
+  updateTimelineUI();
+});
+el('tlScrub')?.addEventListener('input', () => {
+  tlPlaying = false;
+  tlTime = parseFloat(el('tlScrub').value) || 0;
+  applyKeyframesAt(tlTime);
+  updateTimelineUI();
+});
+el('tlAddKey')?.addEventListener('click', addKeyframeAtCurrentTime);
+el('tlDelKey')?.addEventListener('click', () => {
+  if (!selected) return;
+  const keys = getKeyframes(selected);
+  const idx = keys.findIndex((k) => Math.abs(k.t - tlTime) < 0.2);
+  if (idx < 0) { setStatus('Kein Keyframe nahe der aktuellen Zeit.'); return; }
+  pushUndo();
+  keys.splice(idx, 1);
+  renderTimelineMarkers();
+  setStatus('Keyframe gelöscht.');
+});
+el('tlClearKeys')?.addEventListener('click', () => {
+  if (!selected) return;
+  const keys = getKeyframes(selected);
+  if (!keys.length) return;
+  if (!confirm(`Alle ${keys.length} Keyframes von „${selected.userData.name}“ löschen?`)) return;
+  pushUndo();
+  selected.userData.keyframes = [];
+  renderTimelineMarkers();
+  setStatus('Alle Keyframes gelöscht.');
 });
 
 // Resize & Render loop
@@ -1252,12 +1450,24 @@ window.addEventListener('resize', handleResize);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).observe(viewport);
 handleResize();
 loadStarterScene();
+updateTimelineUI();
+renderTimelineMarkers();
 
 const animClock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, animClock.getDelta());
+
+  if (tlPlaying) {
+    tlTime += dt;
+    if (tlTime >= tlDuration) {
+      if (tlLoop) tlTime = tlTime % tlDuration;
+      else { tlTime = tlDuration; tlPlaying = false; }
+    }
+    applyKeyframesAt(tlTime);
+    updateTimelineUI();
+  }
 
   if (globalAnimPlaying) {
     for (const obj of objectsGroup.children) {
@@ -1272,9 +1482,10 @@ function animate() {
         info.mixer.update(dt * speed);
       }
 
-      // 2) Simple procedural click animations (skipped while dragging with gizmo)
+      // 2) Simple procedural click animations (skipped while dragging or timeline owns keys)
       const mode = u.animMode || 'none';
-      if (mode !== 'none' && !(obj === selected && isGizmoDragging)) {
+      const hasTimelineKeys = tlPlaying && Array.isArray(u.keyframes) && u.keyframes.length >= 2;
+      if (mode !== 'none' && !hasTimelineKeys && !(obj === selected && isGizmoDragging)) {
         let base = animBaseMap.get(obj);
         if (!base) { updateAnimBase(obj); base = animBaseMap.get(obj); }
         base.phase += dt * speed;

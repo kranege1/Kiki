@@ -385,3 +385,89 @@
     margin: 0 2px;
   }
 }
+
+/* Mini Keyframe Timeline */
+.studio3d-timeline {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.tl-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tl-controls select {
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+.tl-time {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 82px;
+}
+.tl-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.tl-hint {
+  margin-left: auto;
+  font-size: 0.76rem;
+}
+#tlLoop[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tl-track-wrap {
+  position: relative;
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+.tl-track-wrap input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+}
+.tl-markers {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.tl-key-dot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #f0a04b;
+  border: 1.5px solid #2c2a28;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0;
+}
+.tl-key-dot:hover {
+  background: #ff6f3c;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.22);
+}
