@@ -1150,21 +1150,26 @@ export function createAudioEngine({ onStatus } = {}) {
     activeNodes.push(osc);
   }
 
-  function scheduleSequence(seq, loop = false, token = schedToken) {
+  function scheduleSequence(seq, loop = false, token = schedToken, offsetSec = 0) {
     const c = ensureContext();
     if (!c || !seq?.notes?.length) return;
+    const safeOff = Math.max(0, Number(offsetSec) || 0);
     const base = c.currentTime + 0.03;
     // Cap polyphonic note scheduling per pass for huge MIDI files
-    for (const note of seq.notes.slice(0, 3000)) {
+    let count = 0;
+    for (const note of seq.notes) {
       if (token !== schedToken) return;
-      playNote(note, base);
+      if (note.startSec < safeOff - 0.01) continue;
+      playNote({ ...note, startSec: note.startSec - safeOff }, base);
+      if (++count >= 3000) break;
     }
-    const waitMs = Math.max(80, Math.round(seq.totalSec * 1000) + 40);
+    const remSec = Math.max(0.08, (seq.totalSec || 0.1) - safeOff);
+    const waitMs = Math.max(80, Math.round(remSec * 1000) + 40);
     if (loop) {
       loopTimer = setTimeout(() => {
         if (token !== schedToken) return;
         activeNodes = [];
-        scheduleSequence(seq, true, token);
+        scheduleSequence(seq, true, token, 0);
       }, waitMs);
     } else {
       loopTimer = setTimeout(() => {
@@ -1422,14 +1427,14 @@ export function createAudioEngine({ onStatus } = {}) {
     };
   }
 
-  async function playParsedMidi(seq, { loop = false } = {}) {
+  async function playParsedMidi(seq, { loop = false, offsetSec = 0 } = {}) {
     stop();
     const token = schedToken;
     if (!seq?.notes?.length) return false;
     const hasPiano = seq.notes.some((n) => n.voice === 'piano');
     if (hasPiano && pianoBuffers.size === 0) await preloadPiano();
     if (token !== schedToken) return false;
-    scheduleSequence(seq, Boolean(loop), token);
+    scheduleSequence(seq, Boolean(loop), token, offsetSec);
     return true;
   }
 

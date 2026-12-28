@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=107" />
-<link rel="stylesheet" href="/musik-studio.css?v=107" />
+<link rel="stylesheet" href="/styles.css?v=108" />
+<link rel="stylesheet" href="/musik-studio.css?v=108" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v107</span>
+      <span class="ide-version-badge" id="musikVersion">v108</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -123,9 +123,15 @@
     <section class="musik-workspace">
       <div class="mk-arranger" id="mkArranger">
         <div class="mk-arr-head">
-          <span class="mk-arr-lbl">Song-Ablauf:</span>
-          <span class="muted mk-arr-hint">Klicke unten oder auf „+ Baustein“, um dein Stück aufzubauen</span>
-          <div class="mk-arr-add" id="mkArrAddBtns"></div>
+          <button type="button" class="mk-arr-toggle" id="mkArrToggle" aria-expanded="true" title="Song-Ablauf ein-/ausklappen">▾ Song-Ablauf</button>
+          <span class="muted mk-arr-count" id="mkArrCount"></span>
+          <div class="mk-seek-wrap" id="mkOrigSeekWrap" hidden>
+            <span class="mk-seek-time" id="mkOrigSeekTime">0:00 / 0:00</span>
+            <input type="range" id="mkOrigSeek" min="0" max="100" step="0.1" value="0" aria-label="Position im Stück" />
+          </div>
+          <select class="mk-arr-select" id="mkArrAddSelect" aria-label="Baustein hinzufügen">
+            <option value="">＋ Baustein…</option>
+          </select>
         </div>
         <div class="mk-arr-lane" id="mkArrLane"></div>
       </div>
@@ -288,6 +294,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=107"></script>
+<script type="module" src="/musik-studio.js?v=108"></script>
 </body>
 </html>

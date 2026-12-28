@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=107';
+} from '/code-audio.js?v=108';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=107';
+} from '/musik-notation.js?v=108';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=107';
+} from '/musik-falling.js?v=108';
 
-const APP_VERSION = 'v107';
+const APP_VERSION = 'v108';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -409,7 +409,13 @@ const patListEl = $('mkPatList');
 const patNameInput = $('mkPatName');
 const patBarsSel = $('mkPatBars');
 const trackListEl = $('mkTrackList');
-const arrAddBtnsEl = $('mkArrAddBtns');
+const arrangerEl = $('mkArranger');
+const arrToggleBtn = $('mkArrToggle');
+const arrCountEl = $('mkArrCount');
+const arrAddSelectEl = $('mkArrAddSelect');
+const origSeekWrapEl = $('mkOrigSeekWrap');
+const origSeekEl = $('mkOrigSeek');
+const origSeekTimeEl = $('mkOrigSeekTime');
 const arrLaneEl = $('mkArrLane');
 const gridScrollEl = $('mkGridScroll');
 const gridInnerEl = $('mkGridInner');
@@ -447,6 +453,8 @@ let loopEnabled = true;
 let playMode = 'pattern'; // 'pattern' | 'song' | 'original'
 let rawMidi = null; // { bytes, parsed, filename, bpm } for unquantized original MIDI playback
 let origEndTimer = null;
+let origOffsetSec = 0;
+let arrangerCollapsed = false;
 let isPlaying = false;
 let isRecording = false;
 let liveOctave = 3; // 3 full octaves: O3..O5 (C3..B5)
@@ -660,26 +668,47 @@ function renderTracks() {
   }
 }
 
+function formatTimeSec(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function updateOrigSeekUI(nowSec) {
+  if (!origSeekWrapEl) return;
+  const show = Boolean(playMode === 'original' && rawMidi);
+  origSeekWrapEl.hidden = !show;
+  if (!show) return;
+  const total = Math.max(0.5, rawMidi.parsed.totalSec || 1);
+  origSeekEl.max = String(total.toFixed(1));
+  origSeekEl.value = String(Math.min(total, Math.max(0, nowSec)).toFixed(1));
+  origSeekTimeEl.textContent = `${formatTimeSec(nowSec)} / ${formatTimeSec(total)}`;
+}
+
 function renderArranger() {
   // Clean stale pattern IDs
   const validIds = new Set(song.patterns.map((p) => p.id));
   song.arrangement = song.arrangement.filter((id) => validIds.has(id));
   if (!song.arrangement.length && song.patterns[0]) song.arrangement = [song.patterns[0].id];
 
-  arrAddBtnsEl.innerHTML = '';
-  for (const p of song.patterns) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = `+ ${p.name}`;
-    b.title = `Baustein „${p.name}“ hinten anhängen`;
-    b.addEventListener('click', () => {
-      pushUndo();
-      song.arrangement.push(p.id);
-      renderArranger();
-      setStatus(`„${p.name}“ zum Song-Ablauf hinzugefügt.`);
-    });
-    arrAddBtnsEl.append(b);
+  arrangerEl?.classList.toggle('collapsed', arrangerCollapsed);
+  if (arrToggleBtn) {
+    arrToggleBtn.textContent = `${arrangerCollapsed ? '▸' : '▾'} Song-Ablauf`;
+    arrToggleBtn.setAttribute('aria-expanded', String(!arrangerCollapsed));
   }
+  if (arrCountEl) {
+    arrCountEl.textContent = `(${song.arrangement.length})`;
+  }
+  if (arrAddSelectEl) {
+    arrAddSelectEl.innerHTML = '<option value="">＋ Baustein…</option>';
+    arrAddSelectEl.hidden = playMode === 'original' && arrangerCollapsed;
+    for (const p of song.patterns) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `+ ${p.name}`;
+      arrAddSelectEl.append(opt);
+    }
+  }
+  updateOrigSeekUI(playMode === 'original' ? origOffsetSec : 0);
 
   arrLaneEl.innerHTML = '';
   song.arrangement.forEach((patId, idx) => {
@@ -1312,8 +1341,8 @@ function rebuildTimelineNotesSec() {
 }
 
 function getCurrentVisualTimeSec() {
-  if (!isPlaying) return 0;
-  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime);
+  if (!isPlaying) return playMode === 'original' ? origOffsetSec : 0;
+  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime) + (playMode === 'original' ? origOffsetSec : 0);
   if (playMode === 'original' && rawMidi) {
     const period = Math.max(0.2, cachedTimelineTotalSec + (loopEnabled ? 0.04 : 0));
     return loopEnabled ? (elapsed % period) : Math.min(cachedTimelineTotalSec, elapsed);
@@ -1370,6 +1399,7 @@ function updatePlayheadRaf() {
   const nowSec = getCurrentVisualTimeSec();
   syncPianoHighlights(nowSec);
   drawFallingFrame(nowSec);
+  if (playMode === 'original' && rawMidi) updateOrigSeekUI(nowSec);
 
   if (playMode === 'original' && rawMidi) {
     const gStep = nowSec / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
@@ -1448,7 +1478,7 @@ async function startPlayback() {
     isPlaying = true;
     renderHeaderAndTransport();
     setStatus(`♪ Lade Original „${rawMidi.filename}“…`);
-    const ok = await audio.playParsedMidi(rawMidi.parsed, { loop: loopEnabled });
+    const ok = await audio.playParsedMidi(rawMidi.parsed, { loop: loopEnabled, offsetSec: origOffsetSec });
     if (!isPlaying) return;
     if (!ok) {
       stopPlayback();
@@ -1460,9 +1490,10 @@ async function startPlayback() {
     rafId = requestAnimationFrame(updatePlayheadRaf);
     setStatus(`♪ Original „${rawMidi.filename}“ (${rawMidi.parsed.notes.length} Noten, ungerastert)…`);
     if (!loopEnabled) {
+      const remSec = Math.max(0.1, (rawMidi.parsed.totalSec || 1) - origOffsetSec);
       origEndTimer = setTimeout(() => {
-        if (isPlaying) { stopPlayback(); setStatus('Fertig abgespielt.'); }
-      }, Math.round((rawMidi.parsed.totalSec || 1) * 1000) + 150);
+        if (isPlaying) { origOffsetSec = 0; stopPlayback(); setStatus('Fertig abgespielt.'); }
+      }, Math.round(remSec * 1000) + 150);
     }
     return;
   }
@@ -1492,7 +1523,8 @@ function stopPlayback() {
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   audio.stop();
   clearPianoHighlights();
-  drawFallingFrame(0);
+  drawFallingFrame(playMode === 'original' ? origOffsetSec : 0);
+  if (playMode === 'original' && rawMidi) updateOrigSeekUI(origOffsetSec);
   const ph = $('mkPlayhead');
   if (ph) ph.style.display = 'none';
   const sph = $('mkScorePlayhead');
@@ -1637,7 +1669,10 @@ function importMidiBytes(bytes, filename) {
   stopPlayback();
   scoreClefByTrack = { ...scoreClefByTrack, ...newClefs };
   rawMidi = { bytes, parsed, filename, bpm };
+  origOffsetSec = 0;
   playMode = 'original';
+  // Collapse the part strip automatically on long imported MIDIs so the screen stays clean!
+  arrangerCollapsed = patterns.length > 4;
   song = {
     name: String(filename || 'Importiert').replace(/\.midi?$/i, '').replace(/[_-]+/g, ' ').trim() || 'Importiert',
     bpm,
@@ -1671,6 +1706,8 @@ function renderTemplateButtons(container, modalId) {
       pushUndo();
       stopPlayback();
       rawMidi = null;
+      origOffsetSec = 0;
+      arrangerCollapsed = false;
       if (playMode === 'original') playMode = 'pattern';
       song = tpl.create();
       selectedArrIndex = 0;
@@ -1796,7 +1833,33 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
 });
 
 playBtn.addEventListener('click', () => (isPlaying ? stopPlayback() : startPlayback()));
-stopBtn.addEventListener('click', () => { stopPlayback(); setStatus('Gestoppt.'); });
+stopBtn.addEventListener('click', () => { origOffsetSec = 0; stopPlayback(); setStatus('Gestoppt.'); });
+arrToggleBtn?.addEventListener('click', () => {
+  arrangerCollapsed = !arrangerCollapsed;
+  renderArranger();
+});
+arrAddSelectEl?.addEventListener('change', () => {
+  const patId = arrAddSelectEl.value;
+  arrAddSelectEl.value = '';
+  if (!patId) return;
+  const p = song.patterns.find((x) => x.id === patId);
+  if (!p) return;
+  pushUndo();
+  song.arrangement.push(p.id);
+  arrangerCollapsed = false;
+  renderArranger();
+  setStatus(`„${p.name}“ zum Song-Ablauf hinzugefügt.`);
+});
+origSeekEl?.addEventListener('input', () => {
+  if (!rawMidi) return;
+  origOffsetSec = Math.max(0, Math.min(rawMidi.parsed.totalSec || 1, Number(origSeekEl.value) || 0));
+  updateOrigSeekUI(origOffsetSec);
+  drawFallingFrame(origOffsetSec);
+  syncPianoHighlights(origOffsetSec);
+});
+origSeekEl?.addEventListener('change', () => {
+  if (playMode === 'original' && rawMidi && isPlaying) startPlayback();
+});
 loopBtn.addEventListener('click', () => { loopEnabled = !loopEnabled; renderHeaderAndTransport(); });
 recBtn.addEventListener('click', () => {
   isRecording = !isRecording;
