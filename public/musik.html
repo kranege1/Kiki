@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=98" />
-<link rel="stylesheet" href="/musik-studio.css?v=98" />
+<link rel="stylesheet" href="/styles.css?v=99" />
+<link rel="stylesheet" href="/musik-studio.css?v=99" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v98</span>
+      <span class="ide-version-badge" id="musikVersion">v99</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -132,14 +132,35 @@
       <div class="mk-editor-wrap">
         <div class="mk-editor-head">
           <span id="mkActiveTrackBadge" class="mk-track-badge">🎹 Piano</span>
+          <div class="mk-mode-switch" role="group" aria-label="Ansicht">
+            <button type="button" class="mk-seg" id="mkViewRoll" aria-pressed="true" title="Piano-Roll (Balken-Ansicht)">🎹 Piano-Roll</button>
+            <button type="button" class="mk-seg" id="mkViewScore" aria-pressed="false" title="Klassische Noten auf 5 Linien">🎼 Noten</button>
+          </div>
           <span class="muted mk-editor-hint" id="mkEditorHint">Klick: Note setzen/löschen · Rechter Rand ziehen: länger ziehen · Rechtsklick: löschen</span>
           <div class="mk-mini-btns">
+            <button type="button" class="btn small ghost" id="mkPrintScore" hidden title="Notenblatt drucken / als PDF">🖨 Drucken</button>
             <button type="button" class="btn small ghost" id="mkClearTrack" title="Noten dieser Spur im Muster leeren">Spur leeren</button>
           </div>
+        </div>
+        <div class="mk-score-toolbar" id="mkScoreToolbar" hidden>
+          <div class="mk-tr-group" role="group" aria-label="Notenwert">
+            <button type="button" class="mk-note-btn" data-nlen="16" aria-pressed="false" title="Ganze Note (1/1)">𝅝<span>1/1</span></button>
+            <button type="button" class="mk-note-btn" data-nlen="8" aria-pressed="false" title="Halbe Note (1/2)">𝅗𝅥<span>1/2</span></button>
+            <button type="button" class="mk-note-btn" data-nlen="4" aria-pressed="true" title="Viertelnote (1/4)">𝅘𝅥<span>1/4</span></button>
+            <button type="button" class="mk-note-btn" data-nlen="2" aria-pressed="false" title="Achtelnote (1/8)">𝅘𝅥𝅮<span>1/8</span></button>
+            <button type="button" class="mk-note-btn" data-nlen="1" aria-pressed="false" title="Sechzehntelnote (1/16)">𝅘𝅥𝅯<span>1/16</span></button>
+          </div>
+          <span class="mk-tb-sep" aria-hidden="true"></span>
+          <button type="button" class="mk-note-btn" id="mkScoreSharp" aria-pressed="false" title="Kreuz (♯) – Halbton höher">♯<span>Kreuz</span></button>
+          <button type="button" class="mk-note-btn" id="mkScoreErase" aria-pressed="false" title="Radierer: Note anklicken zum Löschen">🗑<span>Löschen</span></button>
+          <button type="button" class="mk-note-btn" id="mkScoreClef" title="Notenschlüssel umschalten (Violin / Bass)">𝄞<span>Violin</span></button>
+          <label class="mk-score-check"><input type="checkbox" id="mkScoreNames" checked /> Notennamen</label>
+          <span class="mk-score-hover muted" id="mkScoreHover"></span>
         </div>
         <div class="mk-grid-scroll" id="mkGridScroll">
           <div class="mk-grid-inner" id="mkGridInner"></div>
         </div>
+        <div class="mk-score-scroll" id="mkScoreScroll" hidden></div>
       </div>
     </section>
   </div>
@@ -256,6 +277,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=98"></script>
+<script type="module" src="/musik-studio.js?v=99"></script>
 </body>
 </html>

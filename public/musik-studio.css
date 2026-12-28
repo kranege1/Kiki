@@ -451,6 +451,74 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.mk-score-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #fbf4e8;
+}
+.mk-note-btn {
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.mk-note-btn span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.mk-note-btn:hover { border-color: var(--accent); }
+.mk-note-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.mk-note-btn[aria-pressed="true"] span { color: rgba(255,255,255,0.92); }
+.mk-tb-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.mk-score-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mk-score-hover {
+  margin-left: auto;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.mk-score-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: #f5ede0;
+}
+.mk-score-svg {
+  display: block;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  border-radius: 10px;
+  cursor: crosshair;
+}
 .mk-grid-scroll {
   flex: 1 1 auto;
   min-height: 0;

@@ -7,9 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=98';
+} from '/code-audio.js?v=99';
+import {
+  defaultClefForTrack,
+  printSheetMusic,
+  renderNotationView,
+} from '/musik-notation.js?v=99';
 
-const APP_VERSION = 'v98';
+const APP_VERSION = 'v99';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -403,6 +408,16 @@ const arrAddBtnsEl = $('mkArrAddBtns');
 const arrLaneEl = $('mkArrLane');
 const gridScrollEl = $('mkGridScroll');
 const gridInnerEl = $('mkGridInner');
+const viewRollBtn = $('mkViewRoll');
+const viewScoreBtn = $('mkViewScore');
+const scoreToolbarEl = $('mkScoreToolbar');
+const scoreScrollEl = $('mkScoreScroll');
+const scoreSharpBtn = $('mkScoreSharp');
+const scoreEraseBtn = $('mkScoreErase');
+const scoreClefBtn = $('mkScoreClef');
+const scoreNamesChk = $('mkScoreNames');
+const scoreHoverEl = $('mkScoreHover');
+const printScoreBtn = $('mkPrintScore');
 const activeTrackBadge = $('mkActiveTrackBadge');
 const editorHintEl = $('mkEditorHint');
 const pianoEl = $('mkPiano');
@@ -424,6 +439,13 @@ let isPlaying = false;
 let isRecording = false;
 let liveOctave = 4;
 let selectedArrIndex = 0;
+let editorView = 'pianoroll'; // 'pianoroll' | 'score'
+let scoreNoteLen = 4; // 16, 8, 4, 2, 1
+let scoreSharp = false;
+let scoreErase = false;
+let scoreShowNames = true;
+let scoreClefByTrack = {}; // trackId -> 'treble' | 'bass'
+let scoreMapper = null;
 
 // Scheduler state
 let schedTimer = null;
@@ -703,16 +725,84 @@ function renderArranger() {
   });
 }
 
+function renderScoreView(pat, tr) {
+  const clef = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
+  scoreClefBtn.innerHTML = clef === 'bass' ? '𝄢<span>Bass</span>' : '𝄞<span>Violin</span>';
+  scoreClefBtn.disabled = Boolean(tr.isDrum);
+  scoreSharpBtn.disabled = Boolean(tr.isDrum);
+  scoreSharpBtn.setAttribute('aria-pressed', String(scoreSharp));
+  scoreEraseBtn.setAttribute('aria-pressed', String(scoreErase));
+  scoreNamesChk.checked = scoreShowNames;
+  document.querySelectorAll('[data-nlen]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.nlen) === scoreNoteLen));
+  });
+  editorHintEl.textContent = tr.isDrum
+    ? 'Schlagzeug-Notation: Klick setzt/löscht Schlag'
+    : 'Klick auf Linie/Zwischenraum setzt Note · Klick auf Note löscht sie';
+
+  scoreMapper = renderNotationView(scoreScrollEl, {
+    pattern: pat,
+    track: tr,
+    timeSig: song.timeSig || 4,
+    clef,
+    noteLen: scoreNoteLen,
+    sharpMode: scoreSharp,
+    eraseMode: scoreErase,
+    showNames: scoreShowNames,
+    onPreviewMidi: (midi, len) => {
+      audio.playStudioNote(midi, tr.isDrum ? 0.16 : Math.max(0.18, len * stepDurationSec()), {
+        wave: VOICE_MAP[tr.voice] || 'triangle',
+        vel: tr.volume ?? 0.82,
+        isDrum: tr.isDrum,
+      });
+    },
+    onToggleNote: ({ existing, add }) => {
+      pushUndo();
+      if (existing) {
+        const i = tr.notes.indexOf(existing);
+        if (i !== -1) tr.notes.splice(i, 1);
+      } else if (add) {
+        const dup = tr.notes.findIndex((n) => n.midi === add.midi && n.step === add.step);
+        if (dup !== -1) tr.notes.splice(dup, 1);
+        else tr.notes.push(add);
+      }
+      renderTracks();
+      renderGrid();
+    },
+    onHoverInfo: (txt) => {
+      if (scoreHoverEl) scoreHoverEl.textContent = txt || '';
+    },
+  });
+}
+
 function renderGrid() {
   const pat = getActivePattern();
   const tr = getActiveTrack();
-  if (!pat || !tr) { gridInnerEl.innerHTML = ''; return; }
+  const isScore = editorView === 'score';
+  viewRollBtn.setAttribute('aria-pressed', String(!isScore));
+  viewScoreBtn.setAttribute('aria-pressed', String(isScore));
+  gridScrollEl.hidden = isScore;
+  scoreScrollEl.hidden = !isScore;
+  scoreToolbarEl.hidden = !isScore;
+  printScoreBtn.hidden = !isScore;
+
+  if (!pat || !tr) {
+    gridInnerEl.innerHTML = '';
+    scoreScrollEl.innerHTML = '';
+    return;
+  }
   const meta = voiceMeta(tr.voice, tr.isDrum);
   const totalSteps = patternSteps(pat);
   const spb = stepsPerBar();
 
   activeTrackBadge.textContent = `${meta.icon} ${tr.name}`;
   activeTrackBadge.style.background = tr.color || meta.color;
+
+  if (isScore) {
+    renderScoreView(pat, tr);
+    return;
+  }
+
   editorHintEl.textContent = tr.isDrum
     ? 'Klick: Schlag setzen oder entfernen'
     : 'Klick: Note setzen/löschen · Rechter Rand ziehen: Länge ändern · Rechtsklick: löschen';
@@ -1087,6 +1177,14 @@ function updatePlayheadRaf() {
     ph.style.display = 'block';
     ph.style.left = `${x}px`;
   }
+  const sph = $('mkScorePlayhead');
+  if (sph && seg && scoreMapper) {
+    const localStep = gStep - seg.startStep;
+    const sx = scoreMapper.stepToX(localStep);
+    sph.style.display = 'block';
+    sph.setAttribute('x1', String(sx));
+    sph.setAttribute('x2', String(sx));
+  }
   rafId = requestAnimationFrame(updatePlayheadRaf);
 }
 
@@ -1111,6 +1209,8 @@ function stopPlayback() {
   audio.stop();
   const ph = $('mkPlayhead');
   if (ph) ph.style.display = 'none';
+  const sph = $('mkScorePlayhead');
+  if (sph) sph.style.display = 'none';
   arrLaneEl.querySelectorAll('.mk-arr-block.playing').forEach((el) => el.classList.remove('playing'));
   renderHeaderAndTransport();
 }
@@ -1482,6 +1582,57 @@ patBarsSel.addEventListener('change', () => {
 });
 
 $('mkTrackAdd').addEventListener('click', openVoicePicker);
+viewRollBtn.addEventListener('click', () => {
+  editorView = 'pianoroll';
+  renderGrid();
+});
+viewScoreBtn.addEventListener('click', () => {
+  editorView = 'score';
+  renderGrid();
+});
+document.querySelectorAll('[data-nlen]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    scoreNoteLen = Number(btn.dataset.nlen) || 4;
+    scoreErase = false;
+    renderGrid();
+  });
+});
+scoreSharpBtn.addEventListener('click', () => {
+  scoreSharp = !scoreSharp;
+  scoreErase = false;
+  renderGrid();
+});
+scoreEraseBtn.addEventListener('click', () => {
+  scoreErase = !scoreErase;
+  renderGrid();
+});
+scoreClefBtn.addEventListener('click', () => {
+  const tr = getActiveTrack();
+  if (!tr || tr.isDrum) return;
+  const cur = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
+  scoreClefByTrack[tr.id] = cur === 'bass' ? 'treble' : 'bass';
+  renderGrid();
+});
+scoreNamesChk.addEventListener('change', () => {
+  scoreShowNames = scoreNamesChk.checked;
+  renderGrid();
+});
+printScoreBtn.addEventListener('click', () => {
+  const pat = getActivePattern();
+  const tr = getActiveTrack();
+  if (!pat || !tr) return;
+  const clef = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
+  const ok = printSheetMusic({
+    songName: song.name,
+    pattern: pat,
+    track: tr,
+    bpm: song.bpm,
+    timeSig: song.timeSig || 4,
+    clef,
+    showNames: scoreShowNames,
+  });
+  if (!ok) setStatus('Popup blockiert – bitte Popups erlauben, um zu drucken.', true);
+});
 $('mkClearTrack').addEventListener('click', () => {
   const tr = getActiveTrack();
   if (!tr || !tr.notes.length) return;
