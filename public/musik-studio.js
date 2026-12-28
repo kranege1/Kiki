@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=108';
+} from '/code-audio.js?v=109';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=108';
+} from '/musik-notation.js?v=109';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=108';
+} from '/musik-falling.js?v=109';
 
-const APP_VERSION = 'v108';
+const APP_VERSION = 'v109';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -453,7 +453,11 @@ let loopEnabled = true;
 let playMode = 'pattern'; // 'pattern' | 'song' | 'original'
 let rawMidi = null; // { bytes, parsed, filename, bpm } for unquantized original MIDI playback
 let origEndTimer = null;
-let origOffsetSec = 0;
+let origOffsetSec = 0; // canonical position inside unscaled rawMidi.parsed (seconds)
+let runningRawBpm = 120; // actual BPM the currently-playing audio stream started at
+let pausedStep = 0;    // saved step position for Pause/Resume in pattern/song mode
+let isPaused = false;
+let bpmRestartTimer = null;
 let arrangerCollapsed = false;
 let isPlaying = false;
 let isRecording = false;
@@ -566,7 +570,7 @@ function renderHeaderAndTransport() {
     modeOriginalBtn.hidden = !rawMidi;
     modeOriginalBtn.setAttribute('aria-pressed', String(playMode === 'original'));
   }
-  playBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+  playBtn.textContent = isPlaying ? '⏸ Pause' : isPaused ? '▶ Weiter' : '▶ Play';
 }
 
 function renderPatterns() {
@@ -1301,9 +1305,30 @@ function schedulerTick() {
   }
 }
 
+function getRawTempoScale() {
+  if (!rawMidi) return 1;
+  return Math.max(0.25, Math.min(4, (song.bpm || rawMidi.bpm || 120) / Math.max(40, rawMidi.bpm || 120)));
+}
+
+function getScaledRawMidi() {
+  if (!rawMidi) return null;
+  const scale = getRawTempoScale();
+  if (Math.abs(scale - 1) < 0.001) return rawMidi.parsed;
+  return {
+    ...rawMidi.parsed,
+    totalSec: Math.max(0.2, (rawMidi.parsed.totalSec || 1) / scale),
+    notes: rawMidi.parsed.notes.map((n) => ({
+      ...n,
+      startSec: n.startSec / scale,
+      durSec: Math.max(0.03, n.durSec / scale),
+    })),
+  };
+}
+
 function rebuildTimelineNotesSec() {
   if (playMode === 'original' && rawMidi?.parsed?.notes?.length) {
-    cachedTimelineNotes = rawMidi.parsed.notes.map((n) => ({
+    const seq = getScaledRawMidi();
+    cachedTimelineNotes = seq.notes.map((n) => ({
       midi: n.midi,
       startSec: n.startSec,
       durSec: n.durSec,
@@ -1311,7 +1336,7 @@ function rebuildTimelineNotesSec() {
       isDrum: Boolean(n.isDrum),
       isLeftHand: !n.isDrum && ((n.voice === 'bass') || (n.voice === 'piano' && n.midi < 60)),
     }));
-    cachedTimelineTotalSec = Math.max(0.2, rawMidi.parsed.totalSec || 1);
+    cachedTimelineTotalSec = Math.max(0.2, seq.totalSec || 1);
     return;
   }
   const stepSec = stepDurationSec();
@@ -1340,13 +1365,27 @@ function rebuildTimelineNotesSec() {
   cachedTimelineTotalSec = Math.max(0.2, totalTimelineSteps * stepSec);
 }
 
+function getCurrentRawCanonSec() {
+  if (!rawMidi) return 0;
+  if (!isPlaying) return origOffsetSec;
+  const scale = Math.max(0.25, Math.min(4, (runningRawBpm || rawMidi.bpm || 120) / Math.max(40, rawMidi.bpm || 120)));
+  const scaledTotal = Math.max(0.2, (rawMidi.parsed.totalSec || 1) / scale);
+  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime) + (origOffsetSec / scale);
+  const period = Math.max(0.2, scaledTotal + (loopEnabled ? 0.04 : 0));
+  const scaledPos = loopEnabled ? (elapsed % period) : Math.min(scaledTotal, elapsed);
+  return Math.min(rawMidi.parsed.totalSec || 1, scaledPos * scale);
+}
+
 function getCurrentVisualTimeSec() {
-  if (!isPlaying) return playMode === 'original' ? origOffsetSec : 0;
-  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime) + (playMode === 'original' ? origOffsetSec : 0);
   if (playMode === 'original' && rawMidi) {
+    const scale = getRawTempoScale();
+    if (!isPlaying) return origOffsetSec / scale;
+    const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime) + (origOffsetSec / scale);
     const period = Math.max(0.2, cachedTimelineTotalSec + (loopEnabled ? 0.04 : 0));
     return loopEnabled ? (elapsed % period) : Math.min(cachedTimelineTotalSec, elapsed);
   }
+  if (!isPlaying) return pausedStep * stepDurationSec();
+  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime);
   const period = Math.max(0.2, cachedTimelineTotalSec);
   return loopEnabled ? (elapsed % period) : Math.min(period, elapsed);
 }
@@ -1399,10 +1438,10 @@ function updatePlayheadRaf() {
   const nowSec = getCurrentVisualTimeSec();
   syncPianoHighlights(nowSec);
   drawFallingFrame(nowSec);
-  if (playMode === 'original' && rawMidi) updateOrigSeekUI(nowSec);
+  if (playMode === 'original' && rawMidi) updateOrigSeekUI(getCurrentRawCanonSec());
 
   if (playMode === 'original' && rawMidi) {
-    const gStep = nowSec / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
+    const gStep = getCurrentRawCanonSec() / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
     const seg = timelineSegments.find((s) => gStep >= s.startStep && gStep < s.startStep + s.steps) || timelineSegments[0];
     if (seg) {
       arrLaneEl.querySelectorAll('.mk-arr-block').forEach((el) => {
@@ -1468,31 +1507,42 @@ function updatePlayheadRaf() {
   rafId = requestAnimationFrame(updatePlayheadRaf);
 }
 
-async function startPlayback() {
+async function startPlayback({ keepPos = true } = {}) {
+  if (bpmRestartTimer) { clearTimeout(bpmRestartTimer); bpmRestartTimer = null; }
   audio.stop();
   clearPianoHighlights();
   if (origEndTimer) { clearTimeout(origEndTimer); origEndTimer = null; }
+  if (!keepPos) {
+    origOffsetSec = 0;
+    pausedStep = 0;
+  }
+  isPaused = false;
   if (playMode === 'original' && rawMidi) {
     buildTimeline();
+    const scaledSeq = getScaledRawMidi();
+    const scale = getRawTempoScale();
+    const scaledOffset = Math.max(0, Math.min((scaledSeq.totalSec || 1) - 0.05, origOffsetSec / scale));
     rebuildTimelineNotesSec();
     isPlaying = true;
     renderHeaderAndTransport();
     setStatus(`♪ Lade Original „${rawMidi.filename}“…`);
-    const ok = await audio.playParsedMidi(rawMidi.parsed, { loop: loopEnabled, offsetSec: origOffsetSec });
+    const ok = await audio.playParsedMidi(scaledSeq, { loop: loopEnabled, offsetSec: scaledOffset });
     if (!isPlaying) return;
     if (!ok) {
-      stopPlayback();
+      stopPlayback(true);
       setStatus('Konnte Original-MIDI nicht abspielen.', true);
       return;
     }
     playStartAudioTime = audio.getAudioTime() + 0.03;
+    runningRawBpm = song.bpm || rawMidi.bpm || 120;
     lastPlayheadPatId = song.activePatternId;
     rafId = requestAnimationFrame(updatePlayheadRaf);
-    setStatus(`♪ Original „${rawMidi.filename}“ (${rawMidi.parsed.notes.length} Noten, ungerastert)…`);
+    const tempoHint = Math.abs(scale - 1) >= 0.02 ? ` · ${song.bpm} BPM` : '';
+    setStatus(`♪ Original „${rawMidi.filename}“ (${rawMidi.parsed.notes.length} Noten${tempoHint})…`);
     if (!loopEnabled) {
-      const remSec = Math.max(0.1, (rawMidi.parsed.totalSec || 1) - origOffsetSec);
+      const remSec = Math.max(0.1, (scaledSeq.totalSec || 1) - scaledOffset);
       origEndTimer = setTimeout(() => {
-        if (isPlaying) { origOffsetSec = 0; stopPlayback(); setStatus('Fertig abgespielt.'); }
+        if (isPlaying) { stopPlayback(true); setStatus('Fertig abgespielt.'); }
       }, Math.round(remSec * 1000) + 150);
     }
     return;
@@ -1506,9 +1556,10 @@ async function startPlayback() {
   buildTimeline();
   rebuildTimelineNotesSec();
   if (!totalTimelineSteps) return;
+  const startStep = Math.max(0, Math.min(totalTimelineSteps - 1, pausedStep || 0));
   isPlaying = true;
-  playStartAudioTime = audio.getAudioTime() + 0.04;
-  nextStepToSchedule = 0;
+  playStartAudioTime = audio.getAudioTime() + 0.04 - startStep * stepDurationSec();
+  nextStepToSchedule = Math.floor(startStep);
   lastPlayheadPatId = song.activePatternId;
   renderHeaderAndTransport();
   schedTimer = setInterval(schedulerTick, 25);
@@ -1516,14 +1567,32 @@ async function startPlayback() {
   setStatus(playMode === 'song' ? '♪ Song läuft…' : '♪ Muster läuft…');
 }
 
-function stopPlayback() {
+function pausePlayback() {
+  if (!isPlaying) return;
+  if (playMode === 'original' && rawMidi) {
+    origOffsetSec = getCurrentRawCanonSec();
+  } else {
+    pausedStep = getCurrentGlobalStep();
+  }
+  isPaused = true;
+  stopPlayback(false);
+  setStatus('⏸ Pausiert – Play setzt genau hier fort.');
+}
+
+function stopPlayback(resetPos = true) {
   isPlaying = false;
+  if (bpmRestartTimer) { clearTimeout(bpmRestartTimer); bpmRestartTimer = null; }
   if (schedTimer) { clearInterval(schedTimer); schedTimer = null; }
   if (origEndTimer) { clearTimeout(origEndTimer); origEndTimer = null; }
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (resetPos) {
+    origOffsetSec = 0;
+    pausedStep = 0;
+    isPaused = false;
+  }
   audio.stop();
   clearPianoHighlights();
-  drawFallingFrame(playMode === 'original' ? origOffsetSec : 0);
+  drawFallingFrame(playMode === 'original' ? getCurrentVisualTimeSec() : (pausedStep * stepDurationSec()));
   if (playMode === 'original' && rawMidi) updateOrigSeekUI(origOffsetSec);
   const ph = $('mkPlayhead');
   if (ph) ph.style.display = 'none';
@@ -1832,8 +1901,8 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
   });
 });
 
-playBtn.addEventListener('click', () => (isPlaying ? stopPlayback() : startPlayback()));
-stopBtn.addEventListener('click', () => { origOffsetSec = 0; stopPlayback(); setStatus('Gestoppt.'); });
+playBtn.addEventListener('click', () => (isPlaying ? pausePlayback() : startPlayback({ keepPos: true })));
+stopBtn.addEventListener('click', () => { stopPlayback(true); setStatus('Gestoppt.'); });
 arrToggleBtn?.addEventListener('click', () => {
   arrangerCollapsed = !arrangerCollapsed;
   renderArranger();
@@ -1854,11 +1923,12 @@ origSeekEl?.addEventListener('input', () => {
   if (!rawMidi) return;
   origOffsetSec = Math.max(0, Math.min(rawMidi.parsed.totalSec || 1, Number(origSeekEl.value) || 0));
   updateOrigSeekUI(origOffsetSec);
-  drawFallingFrame(origOffsetSec);
-  syncPianoHighlights(origOffsetSec);
+  const scaledPos = origOffsetSec / getRawTempoScale();
+  drawFallingFrame(scaledPos);
+  syncPianoHighlights(scaledPos);
 });
 origSeekEl?.addEventListener('change', () => {
-  if (playMode === 'original' && rawMidi && isPlaying) startPlayback();
+  if (playMode === 'original' && rawMidi && isPlaying) startPlayback({ keepPos: true });
 });
 loopBtn.addEventListener('click', () => { loopEnabled = !loopEnabled; renderHeaderAndTransport(); });
 recBtn.addEventListener('click', () => {
@@ -1867,34 +1937,95 @@ recBtn.addEventListener('click', () => {
   setStatus(isRecording ? '● Aufnahme scharf: Drücke Play und spiele auf der Klaviatur!' : 'Aufnahme beendet.');
 });
 modePatternBtn.addEventListener('click', () => {
+  if (playMode === 'pattern') return;
+  const wasPlaying = isPlaying;
+  const prevStep = wasPlaying
+    ? (playMode === 'original' && rawMidi
+      ? getCurrentRawCanonSec() / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT)
+      : getCurrentGlobalStep())
+    : pausedStep;
+  const pat = getActivePattern();
+  const patLen = pat ? patternSteps(pat) : 16;
+  pausedStep = Math.floor(prevStep) % Math.max(1, patLen);
   playMode = 'pattern';
   renderHeaderAndTransport();
-  if (isPlaying) startPlayback();
-  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
+  renderArranger();
+  if (wasPlaying) startPlayback({ keepPos: true });
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(pausedStep * stepDurationSec()); }
 });
 modeSongBtn.addEventListener('click', () => {
+  if (playMode === 'song') return;
+  const wasPlaying = isPlaying;
+  if (playMode === 'original' && rawMidi) {
+    const canonSec = wasPlaying ? getCurrentRawCanonSec() : origOffsetSec;
+    pausedStep = Math.max(0, Math.round(canonSec / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT)));
+  } else if (wasPlaying) {
+    const seg = timelineSegments.find((s) => s.patternId === song.activePatternId);
+    pausedStep = (seg ? seg.startStep : 0) + Math.floor(getCurrentGlobalStep() % Math.max(1, seg ? seg.steps : 16));
+  }
   playMode = 'song';
   renderHeaderAndTransport();
-  if (isPlaying) startPlayback();
-  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
+  renderArranger();
+  if (wasPlaying) startPlayback({ keepPos: true });
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(pausedStep * stepDurationSec()); }
 });
 modeOriginalBtn?.addEventListener('click', () => {
-  if (!rawMidi) return;
+  if (!rawMidi || playMode === 'original') return;
+  const wasPlaying = isPlaying;
+  const step = wasPlaying ? getCurrentGlobalStep() : pausedStep;
+  origOffsetSec = Math.min(rawMidi.parsed.totalSec || 1, step * (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT));
   playMode = 'original';
   renderHeaderAndTransport();
-  if (isPlaying) startPlayback();
-  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
+  renderArranger();
+  if (wasPlaying) startPlayback({ keepPos: true });
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(origOffsetSec / getRawTempoScale()); }
 });
 
-const applyBpm = (val) => {
+const applyBpm = (val, immediate = false) => {
   const n = Math.max(40, Math.min(240, Math.round(Number(val) || 120)));
+  if (n === song.bpm) return;
+
+  if (playMode === 'original' && rawMidi) {
+    // Capture current musical position using runningRawBpm (exact even across rapid slider drags!)
+    if (isPlaying) {
+      origOffsetSec = getCurrentRawCanonSec();
+      playStartAudioTime = audio.getAudioTime();
+    }
+    song.bpm = n;
+    bpmRange.value = String(n);
+    bpmNum.value = String(n);
+    rebuildTimelineNotesSec();
+    if (isPlaying) {
+      if (bpmRestartTimer) clearTimeout(bpmRestartTimer);
+      if (immediate) {
+        startPlayback({ keepPos: true });
+      } else {
+        bpmRestartTimer = setTimeout(() => {
+          if (isPlaying && playMode === 'original') startPlayback({ keepPos: true });
+        }, 90);
+      }
+    } else if (editorView === 'falling') {
+      drawFallingFrame(origOffsetSec / getRawTempoScale());
+    }
+    return;
+  }
+
+  // Muster / Song mode: seamless live BPM update with ZERO restart & ZERO jump!
+  const curStep = isPlaying ? getCurrentGlobalStep() : pausedStep;
   song.bpm = n;
   bpmRange.value = String(n);
   bpmNum.value = String(n);
-  if (isPlaying) startPlayback();
+  const newStepSec = stepDurationSec();
+  if (isPlaying) {
+    playStartAudioTime = audio.getAudioTime() - curStep * newStepSec;
+    nextStepToSchedule = Math.max(nextStepToSchedule, Math.floor(curStep));
+  }
+  rebuildTimelineNotesSec();
+  if (!isPlaying && editorView === 'falling') drawFallingFrame(curStep * newStepSec);
 };
-bpmRange.addEventListener('input', () => applyBpm(bpmRange.value));
-bpmNum.addEventListener('change', () => applyBpm(bpmNum.value));
+bpmRange.addEventListener('input', () => applyBpm(bpmRange.value, false));
+bpmRange.addEventListener('change', () => applyBpm(bpmRange.value, true));
+bpmNum.addEventListener('change', () => applyBpm(bpmNum.value, true));
 
 timeSigSel.addEventListener('change', () => {
   pushUndo();
@@ -2212,7 +2343,7 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.code === 'Space') {
     e.preventDefault();
-    isPlaying ? stopPlayback() : startPlayback();
+    isPlaying ? pausePlayback() : startPlayback({ keepPos: true });
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
