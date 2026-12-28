@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="pumpkin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="65%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="tracksuit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <!-- Standing Leg & Sneaker -->
+  <rect x="118" y="176" width="24" height="38" rx="8" fill="#1e293b" stroke="#0f172a" stroke-width="5"/>
+  <ellipse cx="132" cy="220" rx="20" ry="11" fill="#f97316" stroke="#0f172a" stroke-width="5"/>
+  <path d="M116 220 h30" stroke="#ffffff" stroke-width="3.5"/>
+  <!-- Dynamic Karate Kick Leg -->
+  <path d="M108 170 L60 144 L72 126 L122 152 Z" fill="#1e293b" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="56" cy="132" rx="18" ry="12" transform="rotate(-30 56 132)" fill="#f97316" stroke="#0f172a" stroke-width="5"/>
+  <!-- Sporty Teal Karate Tracksuit Torso -->
+  <path d="M88 122 L166 122 L158 182 L96 182 Z" fill="url(#tracksuit)" stroke="#0f172a" stroke-width="5.5" stroke-linejoin="round"/>
+  <!-- White Racing Stripes -->
+  <path d="M108 124 L108 180 M146 124 L146 180" stroke="#f8fafc" stroke-width="5"/>
+  <rect x="94" y="160" width="66" height="12" rx="5" fill="#1e293b" stroke="#0f172a" stroke-width="3.5"/>
+  <!-- Right Arm holding Glowing Pumpkin Energy Ball -->
+  <path d="M162 128 L196 116 L202 134 L166 146 Z" fill="url(#tracksuit)" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="204" cy="108" r="22" fill="#f97316" opacity="0.35"/>
+  <circle cx="204" cy="108" r="15" fill="url(#pumpkin)" stroke="#0f172a" stroke-width="4"/>
+  <polygon points="199,105 203,102 203,107" fill="#fef08a"/>
+  <polygon points="209,105 205,102 205,107" fill="#fef08a"/>
+  <!-- Left Arm -->
+  <path d="M90 128 L66 154 L80 166 L100 144 Z" fill="url(#tracksuit)" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Pumpkin Stem -->
+  <path d="M124 44 Q130 24 142 30 Q136 42 134 48 Z" fill="#15803d" stroke="#0f172a" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Cheerful Carved Jack-o-Lantern Head -->
+  <ellipse cx="128" cy="84" rx="46" ry="40" fill="url(#pumpkin)" stroke="#0f172a" stroke-width="5.5"/>
+  <!-- Pumpkin Ribs -->
+  <ellipse cx="128" cy="84" rx="28" ry="39" fill="none" stroke="#c2410c" stroke-width="3.5"/>
+  <!-- Glowing Eyes & Grin -->
+  <polygon points="102,78 120,72 116,86" fill="#fef08a" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+  <polygon points="154,78 136,72 140,86" fill="#fef08a" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M100 96 L110 104 L118 96 L128 106 L138 96 L146 104 L156 96 Q128 118 100 96 Z" fill="#fef08a" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+</svg>

@@ -1181,20 +1181,59 @@ CONST TILE = 5
 CONST MAX_BOTS = 2
 CONST MAX_JUWELEN = 12
 CONST MAX_SCHUSS = 28
+CONST MAX_BRAWLER = 12
 
-' --- Brawler-Daten (1=Blitz, 2=Stein, 3=Funke) ---
-DIM brName(3), brImg(3), brHP(3), brSpd(3), brDmg(3), brShots(3), brCostCoins(3), brCostTr(3), brOwn(3)
+' --- Brawler-Daten (12 Brawler: 3 Klassiker + 9 neue Arena-Helden!) ---
+' brStyle: 1=Einzel, 2=3er-Fächer, 3=Splash, 4=Nahkampf-Welle, 5=Doppel-Laser, 6=Abprall-Laser
+DIM brName(12), brImg(12), brHP(12), brSpd(12), brDmg(12), brStyle(12), brSuperTxt(12), brShotCol(12), brCostCoins(12), brCostTr(12), brOwn(12)
+
 brName(1) = "BLITZ"
 brImg(1) = "/images/brawl-player.png"
-brHP(1) = 100 : brSpd(1) = 1.18 : brDmg(1) = 24 : brShots(1) = 1 : brCostCoins(1) = 0 : brCostTr(1) = 0 : brOwn(1) = 1
+brHP(1) = 100 : brSpd(1) = 1.18 : brDmg(1) = 24 : brStyle(1) = 1 : brSuperTxt(1) = "5er-Stern" : brShotCol(1) = "#f97316" : brCostCoins(1) = 0 : brCostTr(1) = 0 : brOwn(1) = 1
 
 brName(2) = "STEIN"
 brImg(2) = "/images/brawl-tank.png"
-brHP(2) = 155 : brSpd(2) = 0.96 : brDmg(2) = 17 : brShots(2) = 3 : brCostCoins(2) = 60 : brCostTr(2) = 15 : brOwn(2) = 0
+brHP(2) = 155 : brSpd(2) = 0.96 : brDmg(2) = 17 : brStyle(2) = 2 : brSuperTxt(2) = "360°-Schock" : brShotCol(2) = "#38bdf8" : brCostCoins(2) = 60 : brCostTr(2) = 15 : brOwn(2) = 0
 
 brName(3) = "FUNKE"
 brImg(3) = "/images/brawl-fire.png"
-brHP(3) = 95 : brSpd(3) = 1.12 : brDmg(3) = 34 : brShots(3) = 1 : brCostCoins(3) = 120 : brCostTr(3) = 35 : brOwn(3) = 0
+brHP(3) = 95 : brSpd(3) = 1.12 : brDmg(3) = 34 : brStyle(3) = 3 : brSuperTxt(3) = "Feuersturm" : brShotCol(3) = "#ef4444" : brCostCoins(3) = 120 : brCostTr(3) = 35 : brOwn(3) = 0
+
+brName(4) = "KÄPT'N"
+brImg(4) = "/images/brawl-pirate.png"
+brHP(4) = 130 : brSpd(4) = 1.24 : brDmg(4) = 22 : brStyle(4) = 4 : brSuperTxt(4) = "Geister-Kugel" : brShotCol(4) = "#22d3ee" : brCostCoins(4) = 80 : brCostTr(4) = 20 : brOwn(4) = 0
+
+brName(5) = "TENGU"
+brImg(5) = "/images/brawl-tengu.png"
+brHP(5) = 92 : brSpd(5) = 1.10 : brDmg(5) = 22 : brStyle(5) = 3 : brSuperTxt(5) = "Laternen-Bombe" : brShotCol(5) = "#fb923c" : brCostCoins(5) = 100 : brCostTr(5) = 25 : brOwn(5) = 0
+
+brName(6) = "MEISTER"
+brImg(6) = "/images/brawl-master.svg"
+brHP(6) = 105 : brSpd(6) = 1.14 : brDmg(6) = 28 : brStyle(6) = 3 : brSuperTxt(6) = "5er-Chi-Flut" : brShotCol(6) = "#f59e0b" : brCostCoins(6) = 90 : brCostTr(6) = 22 : brOwn(6) = 0
+
+brName(7) = "KITSUNE"
+brImg(7) = "/images/brawl-kitsune.png"
+brHP(7) = 100 : brSpd(7) = 1.20 : brDmg(7) = 15 : brStyle(7) = 2 : brSuperTxt(7) = "7er-Fuchs-Salve" : brShotCol(7) = "#f472b6" : brCostCoins(7) = 140 : brCostTr(7) = 40 : brOwn(7) = 0
+
+brName(8) = "SCHATTEN"
+brImg(8) = "/images/brawl-shadow.png"
+brHP(8) = 95 : brSpd(8) = 1.22 : brDmg(8) = 18 : brStyle(8) = 5 : brSuperTxt(8) = "6er-Laser-Salve" : brShotCol(8) = "#e11d48" : brCostCoins(8) = 150 : brCostTr(8) = 45 : brOwn(8) = 0
+
+brName(9) = "ONI"
+brImg(9) = "/images/brawl-oni.svg"
+brHP(9) = 125 : brSpd(9) = 1.08 : brDmg(9) = 18 : brStyle(9) = 2 : brSuperTxt(9) = "8er-Oni-Ring" : brShotCol(9) = "#38bdf8" : brCostCoins(9) = 160 : brCostTr(9) = 50 : brOwn(9) = 0
+
+brName(10) = "BOSS-BOT"
+brImg(10) = "/images/brawl-bossbot.svg"
+brHP(10) = 108 : brSpd(10) = 1.16 : brDmg(10) = 23 : brStyle(10) = 6 : brSuperTxt(10) = "Abprall-Salve" : brShotCol(10) = "#06b6d4" : brCostCoins(10) = 180 : brCostTr(10) = 60 : brOwn(10) = 0
+
+brName(11) = "TIGRO"
+brImg(11) = "/images/brawl-tigro.svg"
+brHP(11) = 175 : brSpd(11) = 1.04 : brDmg(11) = 21 : brStyle(11) = 4 : brSuperTxt(11) = "Tiger-Beben" : brShotCol(11) = "#fb923c" : brCostCoins(11) = 130 : brCostTr(11) = 35 : brOwn(11) = 0
+
+brName(12) = "KÜRBIS"
+brImg(12) = "/images/brawl-pumpkin.svg"
+brHP(12) = 135 : brSpd(12) = 1.26 : brDmg(12) = 32 : brStyle(12) = 1 : brSuperTxt(12) = "Kürbis-Kick" : brShotCol(12) = "#f97316" : brCostCoins(12) = 170 : brCostTr(12) = 55 : brOwn(12) = 0
 
 ' --- Tile-Map (1..240 = Zeile 1..12, Spalte 1..20; Zeilen 1=oben, 12=unten) ---
 DIM mapT(240), crateHP(240)
@@ -1202,7 +1241,7 @@ DIM mapId AS INTEGER, mapName AS STRING, mapTheme AS STRING
 mapId = 1 : mapName = "Bazaar-Garten" : mapTheme = "bazaar"
 
 ' --- Dauerhafte Fortschritte & Shop-Upgrades ---
-DIM trophaeen AS INTEGER, muenzen AS INTEGER, aktivBrawler AS INTEGER
+DIM trophaeen AS INTEGER, muenzen AS INTEGER, aktivBrawler AS INTEGER, brPage AS INTEGER
 DIM upHP AS INTEGER, upDmg AS INTEGER, upSpd AS INTEGER
 DIM spielModus AS INTEGER ' 1 = Juwelenjagd, 2 = Showdown
 DIM screen AS INTEGER     ' 0 = Spiel, 1 = Ergebnis, 2 = Hauptmenü, 3 = Brawler, 4 = Shop
@@ -1214,6 +1253,7 @@ DIM rawMap AS STRING
 trophaeen = START_TROPHAEEN
 muenzen = START_MUENZEN
 aktivBrawler = 1
+brPage = 1
 upHP = 0 : upDmg = 0 : upSpd = 0
 spielModus = 1
 screen = 2
@@ -1223,8 +1263,8 @@ shopMsg = "" : shopMsgTick = 0
 DIM bX(2), bY(2), bHP(2), bMaxHP(2), bG(2), bPow(2), bCD(2), bResp(2), bDir(2), bHit(2), bAlive(2), bRev(2)
 ' --- Juwelen / Power-Cubes (gType: 1=Juwel, 2=Power-Cube) ---
 DIM gOn(12), gX(12), gY(12), gType(12)
-' --- Projektile (sBrawler: 1=Blitz, 2=Stein, 3=Funke Splash) ---
-DIM sOn(28), sOwn(28), sX(28), sY(28), sVX(28), sVY(28), sSup(28), sLife(28), sDmg(28), sSplash(28)
+' --- Projektile (inkl. Splash & Wand-Abpraller für Boss-Bot / Käpt'n!) ---
+DIM sOn(28), sOwn(28), sX(28), sY(28), sVX(28), sVY(28), sSup(28), sLife(28), sDmg(28), sSplash(28), sBounce(28)
 ' --- Treffer-Blitze & Schwebende Schadenszahlen ---
 DIM fOn(10), fX(10), fY(10), fLife(10), fCol(10)
 DIM dOn(10), dX(10), dY(10), dLife(10), dTxt(10), dCol(10)
@@ -1587,26 +1627,43 @@ END SUB
 ' BRAWLER-AUSWAHL & SHOP
 ' ============================================================
 SUB UpdateBrawlerMenu()
+  DIM maxPages AS INTEGER
+  maxPages = INT((MAX_BRAWLER + 2) / 3)
   IF clickOnce = 1 THEN
-    IF HitRect(MOUSEX, MOUSEY, 4, 54, 18, 6.2) = 1 THEN
-      screen = 2 : SFX "click" : EXIT SUB
+    IF HitRect(MOUSEX, MOUSEY, 2, 54.4, 16, 6.2) = 1 THEN
+      screen = 2
+      SFX "click"
+      EXIT SUB
     END IF
-    DIM bi AS INTEGER, bx AS DOUBLE
-    FOR bi = 1 TO 3
-      bx = 6 + (bi - 1) * 31
-      IF HitRect(MOUSEX, MOUSEY, bx + 2, 10, 22, 8.5) = 1 THEN
-        IF brOwn(bi) = 1 THEN
-          aktivBrawler = bi : shopMsg = brName(bi) & " ausgewählt!" : shopMsgTick = 70 : SFX "click"
-        ELSEIF trophaeen >= brCostTr(bi) THEN
-          brOwn(bi) = 1 : aktivBrawler = bi : shopMsg = "🎉 " & brName(bi) & " freigeschaltet!" : shopMsgTick = 110 : SFX "win"
-        ELSEIF muenzen >= brCostCoins(bi) THEN
-          muenzen = muenzen - brCostCoins(bi) : brOwn(bi) = 1 : aktivBrawler = bi
-          shopMsg = "🎉 " & brName(bi) & " gekauft!" : shopMsgTick = 110 : SFX "win"
-        ELSE
-          shopMsg = "Braucht " & brCostCoins(bi) & "🪙 oder " & brCostTr(bi) & "🏆!" : shopMsgTick = 90 : SFX "error"
+    IF HitRect(MOUSEX, MOUSEY, 20, 54.4, 7.5, 6.2) = 1 THEN
+      brPage = IIF(brPage > 1, brPage - 1, maxPages)
+      SFX "click"
+      EXIT SUB
+    END IF
+    IF HitRect(MOUSEX, MOUSEY, 53.5, 54.4, 7.5, 6.2) = 1 THEN
+      brPage = IIF(brPage < maxPages, brPage + 1, 1)
+      SFX "click"
+      EXIT SUB
+    END IF
+    DIM slot AS INTEGER, bi AS INTEGER, bx AS DOUBLE
+    FOR slot = 1 TO 3
+      bi = (brPage - 1) * 3 + slot
+      IF bi <= MAX_BRAWLER THEN
+        bx = 6 + (slot - 1) * 31
+        IF HitRect(MOUSEX, MOUSEY, bx + 2, 10, 22, 8.5) = 1 THEN
+          IF brOwn(bi) = 1 THEN
+            aktivBrawler = bi : shopMsg = brName(bi) & " ausgewählt!" : shopMsgTick = 70 : SFX "click"
+          ELSEIF trophaeen >= brCostTr(bi) THEN
+            brOwn(bi) = 1 : aktivBrawler = bi : shopMsg = "🎉 " & brName(bi) & " freigeschaltet!" : shopMsgTick = 110 : SFX "win"
+          ELSEIF muenzen >= brCostCoins(bi) THEN
+            muenzen = muenzen - brCostCoins(bi) : brOwn(bi) = 1 : aktivBrawler = bi
+            shopMsg = "🎉 " & brName(bi) & " gekauft!" : shopMsgTick = 110 : SFX "win"
+          ELSE
+            shopMsg = "Braucht " & brCostCoins(bi) & "🪙 oder " & brCostTr(bi) & "🏆!" : shopMsgTick = 90 : SFX "error"
+          END IF
         END IF
       END IF
-    NEXT bi
+    NEXT slot
   END IF
   IF KEYDOWN("m") THEN screen = 2
 END SUB
@@ -1615,33 +1672,38 @@ SUB MaleBrawlerMenu()
   CLS
   CALL MaleTileBoden()
   FILL
+  DIM maxPages AS INTEGER
+  maxPages = INT((MAX_BRAWLER + 2) / 3)
   COLOR "#111827" : RECT 0, 53.5, 100, 8.5
-  CALL DrawBtn(4, 54.6, 18, 6.0, "#374151", "#4b5563", "#fff", "◀ ZURÜCK", 3.0)
-  COLOR "#facc15" : TEXT "🦸 BRAWLER", 34, 57.6
-  COLOR "#fde047" : TEXT "🏆 " & trophaeen & "   🪙 " & muenzen, 68, 57.6
+  CALL DrawBtn(2, 54.6, 16, 6.0, "#374151", "#4b5563", "#fff", "◀ ZURÜCK", 2.0)
+  CALL DrawBtn(20, 54.6, 7.5, 6.0, "#2563eb", "#3b82f6", "#fff", "◀", 2.6)
+  COLOR "#facc15" : TEXT "🦸 BRAWLER " & brPage & "/" & maxPages, 29.0, 57.6
+  CALL DrawBtn(53.5, 54.6, 7.5, 6.0, "#2563eb", "#3b82f6", "#fff", "▶", 2.6)
+  COLOR "#fde047" : TEXT "🏆 " & trophaeen & "  🪙 " & muenzen, 64.5, 57.6
 
-  DIM bi AS INTEGER, bx AS DOUBLE, bLabel AS STRING, bCol AS STRING, bHi AS STRING, bTxt AS STRING
-  FOR bi = 1 TO 3
-    bx = 6 + (bi - 1) * 31
-    COLOR IIF(aktivBrawler = bi, "#facc15", "#0f172a") : RECT bx - 0.6, 7.8, 27.2, 42.4
-    COLOR "#1f2937" : RECT bx, 8.4, 26, 41.2
-    DRAWIMAGE brImg(bi), bx + 13, 37.5, 15.5
-    COLOR "#fef08a" : TEXT brName(bi), bx + 8.5, 27.0
-    COLOR "#e5e7eb" : TEXT "HP " & (brHP(bi) + upHP * 15) & " · DMG " & (brDmg(bi) + upDmg * 5), bx + 2.8, 23.0
-    IF bi = 1 THEN TEXT "Super: 5er-Stern", bx + 3.2, 19.8
-    IF bi = 2 THEN TEXT "Super: 360°-Schock", bx + 2.4, 19.8
-    IF bi = 3 THEN TEXT "Super: Feuersturm", bx + 2.6, 19.8
+  DIM slot AS INTEGER, bi AS INTEGER, bx AS DOUBLE, bLabel AS STRING, bCol AS STRING, bHi AS STRING, bTxt AS STRING
+  FOR slot = 1 TO 3
+    bi = (brPage - 1) * 3 + slot
+    IF bi <= MAX_BRAWLER THEN
+      bx = 6 + (slot - 1) * 31
+      COLOR IIF(aktivBrawler = bi, "#facc15", "#0f172a") : RECT bx - 0.6, 7.8, 27.2, 42.4
+      COLOR "#1f2937" : RECT bx, 8.4, 26, 41.2
+      DRAWIMAGE brImg(bi), bx + 13, 37.5, 15.5
+      COLOR "#fef08a" : TEXT brName(bi), bx + 7.2, 27.0
+      COLOR "#e5e7eb" : TEXT "HP " & (brHP(bi) + upHP * 15) & " · DMG " & (brDmg(bi) + upDmg * 5), bx + 2.6, 23.0
+      COLOR "#93c5fd" : TEXT "Super: " & brSuperTxt(bi), bx + 2.4, 19.8
 
-    IF aktivBrawler = bi THEN
-      bCol = "#16a34a" : bHi = "#22c55e" : bTxt = "#fff" : bLabel = "✓ AKTIV"
-    ELSEIF brOwn(bi) = 1 THEN
-      bCol = "#2563eb" : bHi = "#3b82f6" : bTxt = "#fff" : bLabel = "WÄHLEN"
-    ELSE
-      bCol = "#f59e0b" : bHi = "#fbbf24" : bTxt = "#1c1917"
-      bLabel = brCostCoins(bi) & "🪙 / " & brCostTr(bi) & "🏆"
+      IF aktivBrawler = bi THEN
+        bCol = "#16a34a" : bHi = "#22c55e" : bTxt = "#fff" : bLabel = "✓ AKTIV"
+      ELSEIF brOwn(bi) = 1 THEN
+        bCol = "#2563eb" : bHi = "#3b82f6" : bTxt = "#fff" : bLabel = "WÄHLEN"
+      ELSE
+        bCol = "#f59e0b" : bHi = "#fbbf24" : bTxt = "#1c1917"
+        bLabel = brCostCoins(bi) & "🪙 / " & brCostTr(bi) & "🏆"
+      END IF
+      CALL DrawBtn(bx + 2, 10, 22, 8.0, bCol, bHi, bTxt, bLabel, IIF(brOwn(bi) = 1, 5.2, 2.0))
     END IF
-    CALL DrawBtn(bx + 2, 10, 22, 8.0, bCol, bHi, bTxt, bLabel, IIF(brOwn(bi) = 1, 5.2, 2.2))
-  NEXT bi
+  NEXT slot
 
   IF shopMsgTick > 0 THEN
     COLOR "#0f172a" : RECT 22, 1.0, 56, 5.2
@@ -1887,9 +1949,11 @@ SUB UpdateSpieler()
   IF aimX < -0.5 THEN pDir = -1
   IF aimX > 0.5 THEN pDir = 1
 
-  DIM pDmgNow AS INTEGER, hasSplash AS INTEGER
+  DIM pDmgNow AS INTEGER, hasSplash AS INTEGER, pStyle AS INTEGER, pBounce AS INTEGER
   pDmgNow = brDmg(aktivBrawler) + upDmg * 5 + pPow * 5
-  hasSplash = IIF(aktivBrawler = 3, 1, 0)
+  pStyle = brStyle(aktivBrawler)
+  hasSplash = IIF(pStyle = 3, 1, 0)
+  pBounce = IIF(pStyle = 6, 2, 0)
 
   ' Schießen (Linksklick = 360° Maus-Zielen, Leertaste = Auto-Aim / Laufrichtung wenn SUPER noch lädt!)
   DIM fireNow AS INTEGER
@@ -1897,31 +1961,59 @@ SUB UpdateSpieler()
   IF MOUSEBTN = 1 THEN fireNow = 1
   IF KEYDOWN("space") AND pSuper < 100 THEN fireNow = 1
   IF fireNow = 1 AND pCD = 0 AND pAmmo >= 1 THEN
-    IF brShots(aktivBrawler) = 3 THEN
-      ' STEIN: echter 3er-Schrotfächer (-16°, 0°, +16° in DEG!)
-      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -16, 0)
-      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, 0)
-      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 16, 0)
+    IF pStyle = 2 THEN
+      ' 3er-Fächer (STEIN, KITSUNE, ONI)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -14, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 14, 0, 0)
+    ELSEIF pStyle = 4 THEN
+      ' Nahkampf-Welle (KÄPT'N, TIGRO): breiter 3er-Schwung!
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -22, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow + 4, 0, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 22, 0, 0)
+    ELSEIF pStyle = 5 THEN
+      ' Doppel-Laser (SCHATTEN): zwei enge Hochgeschwindigkeits-Strahlen!
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -4, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 4, 0, 0)
+    ELSEIF aktivBrawler = 5 THEN
+      ' TENGU: wirft 2 explosive Laternen!
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -10, 1, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 10, 1, 0)
     ELSE
-      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, hasSplash)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, hasSplash, pBounce)
     END IF
     pAmmo = pAmmo - 1
-    pCD = IIF(aktivBrawler = 2, 7, 5)
+    pCD = IIF(pStyle = 2 OR pStyle = 4, 7, 5)
     pHealTick = 0
     SFX "laser"
   END IF
 
   IF KEYDOWN("space") AND pSuper >= 100 THEN
     DIM k AS INTEGER
-    IF aktivBrawler = 2 THEN
-      ' STEIN SUPER: echte 360°-Schockwelle (0°, 45°, 90°, ..., 315° in DEG!)
+    IF aktivBrawler = 2 OR aktivBrawler = 9 OR aktivBrawler = 11 THEN
+      ' 360°-Ring (STEIN, ONI, TIGRO)
       FOR k = 0 TO 7
-        CALL FeuerRichtung(1, pX, pY, COS(k * 45), SIN(k * 45), 1, pDmgNow + 10, 0, 0)
+        CALL FeuerRichtung(1, pX, pY, COS(k * 45), SIN(k * 45), 1, pDmgNow + 10, 0, 0, 0)
+      NEXT k
+    ELSEIF aktivBrawler = 4 OR aktivBrawler = 10 THEN
+      ' Abprall-Super (KÄPT'N Geister-Kugel / BOSS-BOT Abprall-Salve)
+      FOR k = -1 TO 1
+        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + 12, k * 14, 0, 4)
+      NEXT k
+    ELSEIF aktivBrawler = 7 THEN
+      ' KITSUNE: 7er-Fuchs-Salve
+      FOR k = -3 TO 3
+        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + 4, k * 9, 0, 0)
+      NEXT k
+    ELSEIF aktivBrawler = 8 THEN
+      ' SCHATTEN: 6er-Laser-Salve
+      FOR k = -2 TO 3
+        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + 6, (k - 0.5) * 6, 0, 0)
       NEXT k
     ELSE
-      ' BLITZ & FUNKE SUPER: echter 5er-Fächer (-26°, -13°, 0°, +13°, +26° in DEG!)
+      ' 5er-Fächer (BLITZ, FUNKE, TENGU, MEISTER, KÜRBIS)
       FOR k = -2 TO 2
-        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + IIF(aktivBrawler = 3, 12, 6), k * 13, hasSplash)
+        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + IIF(hasSplash = 1, 12, 8), k * 13, hasSplash, 0)
       NEXT k
     END IF
     pSuper = 0 : pHealTick = 0
@@ -2008,7 +2100,7 @@ SUB UpdateBots()
           DIM versteckt AS INTEGER
           versteckt = IIF(ImBusch(pX, pY) = 1 AND distP > 13, 1, 0)
           IF versteckt = 0 AND distP < 44 AND bCD(bi) = 0 THEN
-            CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 5, pY - bY(bi) + (RND - 0.5) * 5, 0, 15 + bPow(bi) * 3, 0, 0)
+            CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 5, pY - bY(bi) + (RND - 0.5) * 5, 0, 15 + bPow(bi) * 3, 0, 0, 0)
             bRev(bi) = 25
             bCD(bi) = 40 + INT(RND * 22)
           END IF
@@ -2018,7 +2110,7 @@ SUB UpdateBots()
   NEXT bi
 END SUB
 
-SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotDeg, splash)
+SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotDeg, splash, bounce)
   DIM si AS INTEGER, rx AS DOUBLE, ry AS DOUBLE, d AS DOUBLE, spd AS DOUBLE
   rx = dx * COS(rotDeg) - dy * SIN(rotDeg)
   ry = dx * SIN(rotDeg) + dy * COS(rotDeg)
@@ -2035,8 +2127,8 @@ SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotDeg, splash)
       sOn(si) = 1 : sOwn(si) = owner
       sX(si) = sx + (rx / d) * 2.6 : sY(si) = sy + (ry / d) * 2.6
       sVX(si) = (rx / d) * spd : sVY(si) = (ry / d) * spd
-      sSup(si) = istSuper : sDmg(si) = dmg : sSplash(si) = splash
-      sLife(si) = IIF(istSuper = 1, 32, 26)
+      sSup(si) = istSuper : sDmg(si) = dmg : sSplash(si) = splash : sBounce(si) = bounce
+      sLife(si) = IIF(istSuper = 1 OR bounce > 0, 34, 26)
       EXIT SUB
     END IF
   NEXT si
@@ -2090,7 +2182,18 @@ SUB UpdateSchuesse()
           row = MAP_H - INT(sY(si) / TILE)
           t = GetTile(col, row)
 
-          IF t = "W" OR sX(si) < 1 OR sX(si) > 99 OR sY(si) < 1 OR sY(si) > 59 OR sLife(si) <= 0 THEN
+          IF (t = "W" OR sX(si) < 1 OR sX(si) > 99 OR sY(si) < 1 OR sY(si) > 59) AND sBounce(si) > 0 AND sLife(si) > 0 THEN
+            sBounce(si) = sBounce(si) - 1
+            sX(si) = sX(si) - sVX(si) * 0.5
+            sY(si) = sY(si) - sVY(si) * 0.5
+            IF sX(si) < 2 OR sX(si) > 98 OR WorldTile(sX(si) + sVX(si) * 0.6, sY(si)) = "W" THEN
+              sVX(si) = -sVX(si)
+            ELSE
+              sVY(si) = -sVY(si)
+            END IF
+            CALL AddFx(sX(si), sY(si), "#22d3ee")
+            SFX "click"
+          ELSEIF t = "W" OR sX(si) < 1 OR sX(si) > 99 OR sY(si) < 1 OR sY(si) > 59 OR sLife(si) <= 0 THEN
             IF sSplash(si) = 1 AND sOwn(si) = 1 THEN CALL SplashExplosion(sX(si), sY(si), sDmg(si))
             CALL AddFx(sX(si), sY(si), "#ffd166")
             sOn(si) = 0
@@ -2506,16 +2609,16 @@ SUB MaleSzene()
     END IF
   END IF
 
-  ' Projektile
+  ' Projektile (in der Signaturfarbe des aktiven Brawlers!)
   FOR i = 1 TO MAX_SCHUSS
     IF sOn(i) = 1 THEN
       IF sOwn(i) = 1 THEN
         IF sSup(i) = 1 THEN
-          COLOR IIF(aktivBrawler = 2, "#60a5fa", "#fde047")
-          ELLIPSE sX(i), sY(i), IIF(aktivBrawler = 3, 2.4, 2.0), IIF(aktivBrawler = 3, 2.4, 2.0)
-          COLOR "#f97316" : ELLIPSE sX(i), sY(i), 1.1, 1.1
+          COLOR "#fde047"
+          ELLIPSE sX(i), sY(i), IIF(sSplash(i) = 1, 2.4, 2.0), IIF(sSplash(i) = 1, 2.4, 2.0)
+          COLOR brShotCol(aktivBrawler) : ELLIPSE sX(i), sY(i), 1.15, 1.15
         ELSE
-          COLOR IIF(aktivBrawler = 2, "#38bdf8", IIF(aktivBrawler = 3, "#ef4444", "#f97316"))
+          COLOR brShotCol(aktivBrawler)
           ELLIPSE sX(i), sY(i), 1.35, 1.35
           COLOR "#fff7ed" : ELLIPSE sX(i), sY(i), 0.65, 0.65
         END IF
