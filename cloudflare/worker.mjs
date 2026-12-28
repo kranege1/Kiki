@@ -7,6 +7,7 @@ const PRETTY_ROUTES = new Set([
   '/help',
   '/programmieren',
   '/3d',
+  '/musik',
   '/lernkarten',
   '/lesetrainer',
   '/sprache',

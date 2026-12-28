@@ -6,7 +6,7 @@ const DB_STORE = 'midis';
 
 const NOTE_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 };
 
-const VOICE_MAP = {
+export const VOICE_MAP = {
   piano: 'triangle',
   bell: 'sine',
   spieluhr: 'sine',
@@ -17,6 +17,27 @@ const VOICE_MAP = {
   bass: 'triangle',
   strings: 'sawtooth',
 };
+
+export const VOICE_TO_PROGRAM = {
+  piano: 0,
+  bell: 10,
+  spieluhr: 10,
+  organ: 19,
+  bass: 33,
+  strings: 48,
+  synth: 81,
+  retro: 80,
+  chiptune: 80,
+};
+
+export function programToVoice(program) {
+  if (program >= 8 && program <= 15) return 'spieluhr';
+  if (program >= 16 && program <= 23) return 'organ';
+  if (program >= 32 && program <= 39) return 'bass';
+  if (program >= 40 && program <= 55) return 'strings';
+  if (program >= 80 && program <= 87) return 'retro';
+  return 'piano';
+}
 
 export function midiToFreq(note) {
   return 440 * Math.pow(2, (note - 69) / 12);
@@ -206,7 +227,7 @@ export function parseMidi(buffer) {
       const d2 = bytes[ctx.pos++];
       if (type === 0x90 && d2 > 0) {
         const key = `${ch}:${d1}`;
-        activeNotes.set(key, { tick, ch, midi: d1, vel: d2 / 127, wave: programToWave(channelProgram[ch]) });
+        activeNotes.set(key, { tick, ch, program: channelProgram[ch], midi: d1, vel: d2 / 127, wave: programToWave(channelProgram[ch]) });
       } else if (type === 0x80 || (type === 0x90 && d2 === 0)) {
         const key = `${ch}:${d1}`;
         const open = activeNotes.get(key);
@@ -222,6 +243,9 @@ export function parseMidi(buffer) {
   }
 
   tempoEvents.sort((a, b) => a.tick - b.tick);
+  const tick0Events = tempoEvents.filter((te) => te.tick === 0);
+  const initialUsPerBeat = tick0Events.length ? tick0Events[tick0Events.length - 1].usPerBeat : 500000;
+  const firstBpm = Math.max(40, Math.min(260, Math.round(60000000 / initialUsPerBeat)));
   const tickToSec = (targetTick) => {
     let sec = 0;
     let lastTick = 0;
@@ -240,12 +264,190 @@ export function parseMidi(buffer) {
     .map((e) => {
       const startSec = tickToSec(e.tick);
       const durSec = Math.max(0.04, Math.min(8, tickToSec(e.endTick) - startSec));
-      return { midi: e.midi, startSec, durSec, vel: e.vel, wave: e.wave, isDrum: e.ch === 9 };
+      return { midi: e.midi, startSec, durSec, vel: e.vel, wave: e.wave, isDrum: e.ch === 9, ch: e.ch, program: e.program ?? 0 };
     })
     .sort((a, b) => a.startSec - b.startSec);
 
   const totalSec = notes.reduce((mx, n) => Math.max(mx, n.startSec + n.durSec), 0.1);
-  return { notes, totalSec, numTracks };
+  return { notes, totalSec, numTracks, bpm: firstBpm };
+}
+
+/* ------------------ Standard MIDI Encoder & MML Export ------------------- */
+
+function writeVlq(value) {
+  let v = Math.max(0, Math.floor(value));
+  const out = [v & 0x7f];
+  v >>= 7;
+  while (v > 0) {
+    out.unshift((v & 0x7f) | 0x80);
+    v >>= 7;
+  }
+  return out;
+}
+
+function writeAscii(str) {
+  const s = String(str || '');
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    out.push(code < 128 ? code : 0x5f);
+  }
+  return out;
+}
+
+function makeChunk(tag, dataBytes) {
+  const len = dataBytes.length;
+  return [
+    tag.charCodeAt(0), tag.charCodeAt(1), tag.charCodeAt(2), tag.charCodeAt(3),
+    (len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff,
+    ...dataBytes,
+  ];
+}
+
+/**
+ * Encodes a multi-track song into a Standard MIDI File (SMF Format 1).
+ * Each track: { name, voice, isDrum, volume (0..1), notes: [{ midi, startBeat, durBeat, vel }] }
+ */
+export function encodeMidi({ bpm = 120, timeSigNum = 4, timeSigDen = 4, tracks = [], ticksPerBeat = 480 } = {}) {
+  const safeBpm = Math.max(40, Math.min(260, Math.round(Number(bpm) || 120)));
+  const usPerBeat = Math.round(60000000 / safeBpm);
+  const denPow = Math.max(0, Math.round(Math.log2(timeSigDen || 4)));
+
+  const activeTracks = tracks.filter((t) => Array.isArray(t.notes) && t.notes.length > 0);
+  const numTracks = 1 + activeTracks.length;
+
+  const header = makeChunk('MThd', [
+    0x00, 0x01, // Format 1
+    (numTracks >>> 8) & 0xff, numTracks & 0xff,
+    (ticksPerBeat >>> 8) & 0xff, ticksPerBeat & 0xff,
+  ]);
+
+  // Track 0: tempo & time signature
+  const metaData = [
+    0x00, 0xff, 0x58, 0x04, Math.max(1, Math.min(16, timeSigNum || 4)), denPow, 24, 8,
+    0x00, 0xff, 0x51, 0x03, (usPerBeat >>> 16) & 0xff, (usPerBeat >>> 8) & 0xff, usPerBeat & 0xff,
+    0x00, 0xff, 0x2f, 0x00,
+  ];
+  const chunks = [header, makeChunk('MTrk', metaData)];
+
+  let nextCh = 0;
+  for (const tr of activeTracks) {
+    let ch;
+    if (tr.isDrum) {
+      ch = 9;
+    } else {
+      if (nextCh === 9) nextCh++;
+      ch = nextCh % 16;
+      if (ch === 9) ch = 0;
+      nextCh++;
+    }
+
+    const events = [];
+    const nameBytes = writeAscii((tr.name || 'Spur').slice(0, 40));
+    events.push({ tick: 0, order: 0, bytes: [0xff, 0x03, ...writeVlq(nameBytes.length), ...nameBytes] });
+    if (!tr.isDrum) {
+      const prog = VOICE_TO_PROGRAM[String(tr.voice || 'piano').toLowerCase()] ?? 0;
+      events.push({ tick: 0, order: 1, bytes: [0xc0 | ch, prog & 0x7f] });
+    }
+    const volScale = Math.max(0.05, Math.min(1, Number(tr.volume ?? 0.85)));
+    for (const n of tr.notes) {
+      const midi = Math.max(12, Math.min(127, Math.round(Number(n.midi) || 60)));
+      const startTick = Math.max(0, Math.round((Number(n.startBeat) || 0) * ticksPerBeat));
+      const durTicks = Math.max(Math.round(ticksPerBeat / 16), Math.round((Number(n.durBeat) || 0.25) * ticksPerBeat));
+      const vel = Math.max(1, Math.min(127, Math.round((Number(n.vel ?? 0.8)) * volScale * 127)));
+      events.push({ tick: startTick, order: 3, bytes: [0x90 | ch, midi, vel] });
+      events.push({ tick: startTick + durTicks, order: 2, bytes: [0x80 | ch, midi, 0] });
+    }
+
+    events.sort((a, b) => (a.tick - b.tick) || (a.order - b.order));
+    const trackBytes = [];
+    let lastTick = 0;
+    for (const ev of events) {
+      trackBytes.push(...writeVlq(ev.tick - lastTick), ...ev.bytes);
+      lastTick = ev.tick;
+    }
+    trackBytes.push(0x00, 0xff, 0x2f, 0x00);
+    chunks.push(makeChunk('MTrk', trackBytes));
+  }
+
+  const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return out;
+}
+
+const MML_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const MML_LENGTH_TOKENS = [
+  { steps: 16, tok: '1' },
+  { steps: 12, tok: '2.' },
+  { steps: 8, tok: '2' },
+  { steps: 6, tok: '4.' },
+  { steps: 4, tok: '4' },
+  { steps: 3, tok: '8.' },
+  { steps: 2, tok: '8' },
+  { steps: 1, tok: '16' },
+];
+
+function stepsToMmlPieces(stepCount, prefix) {
+  let rem = Math.max(0, Math.round(stepCount));
+  const out = [];
+  while (rem > 0) {
+    const hit = MML_LENGTH_TOKENS.find((l) => l.steps <= rem) || MML_LENGTH_TOKENS[MML_LENGTH_TOKENS.length - 1];
+    out.push(`${prefix}${hit.tok}`);
+    rem -= hit.steps;
+  }
+  return out;
+}
+
+/**
+ * Converts step-quantized track notes into a Kiki BASIC MML string for PLAY "...".
+ * Uses highest note at each step for polyphonic tracks.
+ */
+export function notesToMml(notes, { bpm = 120, voice = 'piano', totalSteps = 0 } = {}) {
+  const safeBpm = Math.max(40, Math.min(260, Math.round(Number(bpm) || 120)));
+  const cleanVoice = VOICE_MAP[String(voice || 'piano').toLowerCase()] ? String(voice).toLowerCase() : 'piano';
+  const sorted = [...(notes || [])]
+    .filter((n) => n && Number.isFinite(n.step))
+    .sort((a, b) => (a.step - b.step) || (b.midi - a.midi));
+
+  // Keep highest note per starting step for monophonic MML export
+  const byStep = [];
+  for (const n of sorted) {
+    const last = byStep[byStep.length - 1];
+    if (last && last.step === n.step) continue;
+    byStep.push({ midi: Math.round(n.midi), step: Math.max(0, Math.round(n.step)), len: Math.max(1, Math.round(n.len || 1)) });
+  }
+
+  const tokens = [`T${safeBpm}`, `I${cleanVoice}`];
+  let cursor = 0;
+  let lastOct = -1;
+
+  for (let i = 0; i < byStep.length; i++) {
+    const cur = byStep[i];
+    if (cur.step > cursor) {
+      tokens.push(...stepsToMmlPieces(cur.step - cursor, 'R'));
+      cursor = cur.step;
+    }
+    const nextStart = i + 1 < byStep.length ? byStep[i + 1].step : Math.max(totalSteps, cur.step + cur.len);
+    const dur = Math.max(1, Math.min(cur.len, Math.max(1, nextStart - cur.step)));
+    const oct = Math.max(1, Math.min(7, Math.floor(cur.midi / 12) - 1));
+    if (oct !== lastOct) {
+      tokens.push(`O${oct}`);
+      lastOct = oct;
+    }
+    const name = MML_NOTE_NAMES[((cur.midi % 12) + 12) % 12];
+    tokens.push(...stepsToMmlPieces(dur, name));
+    cursor += dur;
+  }
+
+  if (totalSteps > cursor) {
+    tokens.push(...stepsToMmlPieces(totalSteps - cursor, 'R'));
+  }
+  return tokens.join(' ');
 }
 
 /* --------------------- Local MIDI Storage (IndexedDB) -------------------- */
@@ -793,12 +995,57 @@ export function createAudioEngine({ onStatus } = {}) {
     }
   }
 
+  function playStudioNote(midi, durSec = 0.25, { wave = 'triangle', vel = 0.78, isDrum = false, when = null } = {}) {
+    const c = ensureContext();
+    if (!c || !master) return;
+    const start = when !== null ? Math.max(c.currentTime, when) : c.currentTime + 0.004;
+    const safeVel = Math.max(0.05, Math.min(1, Number(vel) || 0.75));
+    if (isDrum) {
+      if (midi === 35 || midi === 36) {
+        // Kick
+        playToneOn(master, 145, start, 0.16, { type: 'sine', gain: safeVel * 0.95, endFreq: 42 });
+      } else if (midi === 38 || midi === 40) {
+        // Snare
+        playNoiseOn(master, start, 0.12, { filterType: 'highpass', freq: 1200, q: 0.7, gain: safeVel * 0.65 });
+        playToneOn(master, 190, start, 0.08, { type: 'triangle', gain: safeVel * 0.5, endFreq: 95 });
+      } else if (midi === 39) {
+        // Clap
+        playNoiseOn(master, start, 0.05, { filterType: 'bandpass', freq: 1600, q: 1.4, gain: safeVel * 0.55 });
+        playNoiseOn(master, start + 0.018, 0.09, { filterType: 'bandpass', freq: 1850, q: 1.1, gain: safeVel * 0.6 });
+      } else {
+        // Hi-Hat (42/44/46/etc.)
+        playNoiseOn(master, start, 0.055, { filterType: 'highpass', freq: 5200, q: 0.8, gain: safeVel * 0.42 });
+      }
+      return;
+    }
+    const dur = Math.max(0.04, Math.min(6, Number(durSec) || 0.25));
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    const resolvedWave = VOICE_MAP[wave] || wave || 'triangle';
+    osc.type = resolvedWave;
+    osc.frequency.setValueAtTime(midiToFreq(midi), start);
+    const peak = resolvedWave === 'sawtooth' || resolvedWave === 'square' ? safeVel * 0.34 : safeVel * 0.7;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak, start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g).connect(master);
+    osc.start(start);
+    osc.stop(start + dur + 0.03);
+    activeNodes.push(osc);
+    osc.onended = () => {
+      const idx = activeNodes.indexOf(osc);
+      if (idx !== -1) activeNodes.splice(idx, 1);
+    };
+  }
+
   return {
     tone,
     beep: () => tone(880, 180),
     playSfx,
     playMml,
     playMidi,
+    playStudioNote,
+    getAudioTime: () => { const c = ensureContext(); return c ? c.currentTime : 0; },
     duckMusic,
     setMusicDucked,
     stop,

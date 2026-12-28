@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Musik-Werkstatt – Kiki</title>
+<meta name="theme-color" content="#FFF8EE" />
+<link rel="stylesheet" href="/styles.css?v=98" />
+<link rel="stylesheet" href="/musik-studio.css?v=98" />
+</head>
+<body class="kid musik-body">
+<main class="musik-shell">
+  <header class="musik-head">
+    <div class="musik-head-left">
+      <a class="back" href="/">← Chat</a>
+      <h1>🎵 Musik-Werkstatt</h1>
+      <span class="ide-version-badge" id="musikVersion">v98</span>
+      <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
+    </div>
+    <div class="musik-head-actions">
+      <button type="button" class="btn small ghost" id="mkNew" title="Neues Stück oder Vorlage wählen">📄 Neu</button>
+      <button type="button" class="btn small ghost" id="mkOpen" title="Gespeicherte Stücke &amp; Vorlagen öffnen">📂 Öffnen</button>
+      <button type="button" class="btn small" id="mkSave" title="Lokal speichern (optional direkt als .mid für Programmieren)">💾 Speichern</button>
+      <label class="btn small ghost" for="mkImportMid" title=".mid-Datei importieren und weiterbauen" style="cursor:pointer">⬆ .mid</label>
+      <input type="file" id="mkImportMid" accept=".mid,.midi,audio/midi,audio/x-midi" hidden />
+      <button type="button" class="btn small ghost" id="mkExportMid" title="Als .mid-Datei herunterladen">⬇ .mid</button>
+      <button type="button" class="btn small ghost" id="mkExportCode" title="BASIC-Code (PLAY / PLAYMIDI) für Programmieren">💻 Code</button>
+      <a class="btn small ghost" href="/programmieren" title="Zum Programmieren">IDE</a>
+      <a class="btn small ghost" href="/3d" title="Zur 3D-Werkstatt">🧊</a>
+    </div>
+  </header>
+
+  <section class="musik-transport" aria-label="Steuerung">
+    <div class="mk-tr-group">
+      <button type="button" class="btn small" id="mkPlay" title="Abspielen / Pause (Leertaste)">▶ Play</button>
+      <button type="button" class="btn small ghost" id="mkStop" title="Stopp">⏹</button>
+      <button type="button" class="btn small ghost mk-toggle" id="mkLoop" aria-pressed="true" title="Schleife an/aus">🔁</button>
+      <button type="button" class="btn small ghost mk-toggle mk-rec" id="mkRec" aria-pressed="false" title="Live über Klaviatur aufnehmen">● Rec</button>
+    </div>
+
+    <div class="mk-tr-group mk-mode-switch" role="group" aria-label="Abspielmodus">
+      <button type="button" class="mk-seg" id="mkModePattern" aria-pressed="true" title="Nur das aktive Muster abspielen">Muster</button>
+      <button type="button" class="mk-seg" id="mkModeSong" aria-pressed="false" title="Alle Bausteine im Song-Ablauf abspielen">Song</button>
+    </div>
+
+    <label class="mk-ctrl" title="Tempo in Schlägen pro Minute">
+      <span>BPM</span>
+      <input type="range" id="mkBpm" min="40" max="240" value="120" />
+      <input type="number" id="mkBpmNum" min="40" max="240" value="120" aria-label="BPM Zahl" />
+    </label>
+
+    <label class="mk-ctrl" title="Taktart">
+      <span>Takt</span>
+      <select id="mkTimeSig">
+        <option value="4">4/4</option>
+        <option value="3">3/4</option>
+      </select>
+    </label>
+
+    <label class="mk-ctrl" title="Tonleiter-Hilfe: passende Töne leuchten auf">
+      <span>Tonleiter</span>
+      <select id="mkScale">
+        <option value="all">Alle Töne</option>
+        <option value="C-maj" selected>C-Dur</option>
+        <option value="A-min">a-Moll</option>
+        <option value="D-min">d-Moll</option>
+        <option value="C-pent">Pentatonik</option>
+        <option value="F-maj">F-Dur</option>
+        <option value="G-maj">G-Dur</option>
+      </select>
+    </label>
+
+    <div class="mk-tr-group">
+      <button type="button" class="btn small ghost" id="mkUndo" title="Rückgängig (⌘/Ctrl+Z)">↩︎</button>
+      <button type="button" class="btn small ghost" id="mkRedo" title="Wiederholen (⌘/Ctrl+Shift+Z)">↪︎</button>
+    </div>
+
+    <label class="mk-ctrl mk-vol" title="Lautstärke">
+      <span>🔊</span>
+      <input type="range" id="mkVol" min="0" max="100" value="70" />
+    </label>
+  </section>
+
+  <div class="musik-main">
+    <aside class="musik-sidebar" aria-label="Muster und Spuren">
+      <section class="mk-panel">
+        <div class="mk-panel-head">
+          <h2>🧩 Muster</h2>
+          <div class="mk-mini-btns">
+            <button type="button" class="mk-icon-btn" id="mkPatAdd" title="Neues Muster">＋</button>
+            <button type="button" class="mk-icon-btn" id="mkPatDup" title="Aktives Muster duplizieren">⧉</button>
+            <button type="button" class="mk-icon-btn danger" id="mkPatDel" title="Aktives Muster löschen">🗑</button>
+          </div>
+        </div>
+        <div class="mk-pat-list" id="mkPatList"></div>
+        <div class="mk-pat-meta">
+          <label>
+            <span>Name</span>
+            <input type="text" id="mkPatName" maxlength="24" />
+          </label>
+          <label>
+            <span>Takte</span>
+            <select id="mkPatBars">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="4">4</option>
+              <option value="8">8</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="mk-panel mk-tracks-panel">
+        <div class="mk-panel-head">
+          <h2>🎚 Spuren</h2>
+          <button type="button" class="mk-icon-btn" id="mkTrackAdd" title="Neue Spur hinzufügen">＋</button>
+        </div>
+        <div class="mk-track-list" id="mkTrackList"></div>
+      </section>
+    </aside>
+
+    <section class="musik-workspace">
+      <div class="mk-arranger" id="mkArranger">
+        <div class="mk-arr-head">
+          <span class="mk-arr-lbl">Song-Ablauf:</span>
+          <span class="muted mk-arr-hint">Klicke unten oder auf „+ Baustein“, um dein Stück aufzubauen</span>
+          <div class="mk-arr-add" id="mkArrAddBtns"></div>
+        </div>
+        <div class="mk-arr-lane" id="mkArrLane"></div>
+      </div>
+
+      <div class="mk-editor-wrap">
+        <div class="mk-editor-head">
+          <span id="mkActiveTrackBadge" class="mk-track-badge">🎹 Piano</span>
+          <span class="muted mk-editor-hint" id="mkEditorHint">Klick: Note setzen/löschen · Rechter Rand ziehen: länger ziehen · Rechtsklick: löschen</span>
+          <div class="mk-mini-btns">
+            <button type="button" class="btn small ghost" id="mkClearTrack" title="Noten dieser Spur im Muster leeren">Spur leeren</button>
+          </div>
+        </div>
+        <div class="mk-grid-scroll" id="mkGridScroll">
+          <div class="mk-grid-inner" id="mkGridInner"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="musik-dock" aria-label="SFX-Soundboard und Live-Klaviatur">
+    <div class="mk-dock-tabs">
+      <button type="button" class="mk-dock-tab" id="mkTabKeys" aria-pressed="true">🎹 Live-Klaviatur</button>
+      <button type="button" class="mk-dock-tab" id="mkTabSfx" aria-pressed="false">✨ Kiki-SFX (12)</button>
+      <span class="mk-status" id="mkStatus">Bereit · Leertaste: Play/Stop · Tasten A–K: live spielen</span>
+    </div>
+    <div class="mk-keys-wrap" id="mkKeysWrap">
+      <div class="mk-piano" id="mkPiano" role="group" aria-label="Bildschirmklavier"></div>
+      <div class="mk-oct-ctrl">
+        <button type="button" class="mk-icon-btn" id="mkOctDown" title="Tiefer">−</button>
+        <span id="mkOctLabel">O4</span>
+        <button type="button" class="mk-icon-btn" id="mkOctUp" title="Höher">＋</button>
+      </div>
+    </div>
+    <div class="mk-sfx-grid" id="mkSfxGrid" hidden></div>
+  </footer>
+
+  <!-- Modals -->
+  <div class="ide-modal-backdrop" id="mkOpenModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkOpenTitle">
+    <div class="ide-modal-card mk-modal-wide">
+      <div class="mk-panel-head">
+        <h2 id="mkOpenTitle">📂 Stücke &amp; Vorlagen</h2>
+        <button type="button" class="btn small ghost" data-close="mkOpenModal">✕</button>
+      </div>
+      <h3>Gespeicherte Projekte (dieses Gerät)</h3>
+      <ul class="mk-saved-list" id="mkSavedList"></ul>
+      <h3>Starter-Vorlagen</h3>
+      <div class="mk-tpl-grid" id="mkOpenTplGrid"></div>
+      <h3>Eingebaute MIDI-Stücke laden</h3>
+      <div class="mk-tpl-grid">
+        <button type="button" class="btn small ghost" data-builtin-mid="/music/ruhige_klaviermusik.mid">🎹 ruhige_klaviermusik.mid</button>
+        <button type="button" class="btn small ghost" data-builtin-mid="/music/bekannte_melodien_klavier_5min.mid">🎼 bekannte_melodien_klavier_5min.mid</button>
+      </div>
+      <div class="ide-modal-actions">
+        <label class="btn small ghost" for="mkImportJson" style="cursor:pointer">📥 .json laden</label>
+        <input type="file" id="mkImportJson" accept=".json,.kikimusic.json" hidden />
+        <button type="button" class="btn small ghost" id="mkExportJson">📤 .json sichern</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ide-modal-backdrop" id="mkNewModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkNewTitle">
+    <div class="ide-modal-card">
+      <div class="mk-panel-head">
+        <h2 id="mkNewTitle">📄 Neues Musikstück</h2>
+        <button type="button" class="btn small ghost" data-close="mkNewModal">✕</button>
+      </div>
+      <p class="muted" style="font-size:.86rem;margin:4px 0 10px">Wähle eine Vorlage oder starte mit einer leeren Seite:</p>
+      <div class="mk-tpl-grid" id="mkNewTplGrid"></div>
+    </div>
+  </div>
+
+  <div class="ide-modal-backdrop" id="mkSaveModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkSaveTitle">
+    <div class="ide-modal-card">
+      <div class="mk-panel-head">
+        <h2 id="mkSaveTitle">💾 Musikstück speichern</h2>
+        <button type="button" class="btn small ghost" data-close="mkSaveModal">✕</button>
+      </div>
+      <label class="mk-field">
+        <span>Name des Stücks</span>
+        <input type="text" id="mkSaveName" maxlength="48" placeholder="z. B. MeinAbenteuer" autocomplete="off" />
+      </label>
+      <label class="mk-check">
+        <input type="checkbox" id="mkSaveAlsoMidi" checked />
+        <span>Auch direkt als <code>.mid</code> für <strong>/programmieren</strong> speichern (<code>PLAYMIDI</code>)</span>
+      </label>
+      <div class="ide-modal-actions">
+        <button type="button" class="btn small ghost" data-close="mkSaveModal">Abbrechen</button>
+        <button type="button" class="btn small" id="mkSaveConfirm">💾 Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ide-modal-backdrop" id="mkAddTrackModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkAddTrackTitle">
+    <div class="ide-modal-card">
+      <div class="mk-panel-head">
+        <h2 id="mkAddTrackTitle">＋ Neue Spur hinzufügen</h2>
+        <button type="button" class="btn small ghost" data-close="mkAddTrackModal">✕</button>
+      </div>
+      <div class="mk-voice-grid" id="mkVoicePicker"></div>
+    </div>
+  </div>
+
+  <div class="ide-modal-backdrop" id="mkCodeModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkCodeTitle">
+    <div class="ide-modal-card mk-modal-wide">
+      <div class="mk-panel-head">
+        <h2 id="mkCodeTitle">💻 In Kiki BASIC verwenden</h2>
+        <button type="button" class="btn small ghost" data-close="mkCodeModal">✕</button>
+      </div>
+      <p class="muted" style="font-size:.84rem;margin:4px 0 8px">
+        1) Komplettes Stück (mehrspurig, inkl. Drums) direkt als <code>.mid</code> speichern &amp; per <code>PLAYMIDI</code> abspielen:
+      </p>
+      <div class="mk-code-row">
+        <pre class="mk-code-box" id="mkMidiCode"></pre>
+        <div class="mk-code-btns">
+          <button type="button" class="btn small" id="mkSaveMidiForBasic">🎵 In Kiki speichern</button>
+          <button type="button" class="btn small ghost" data-copy="mkMidiCode">Kopieren</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:.84rem;margin:12px 0 6px">
+        2) Aktive Spur im aktuellen Muster als <code>PLAY</code>-Befehl (MML, einstimmig):
+      </p>
+      <div class="mk-code-row">
+        <pre class="mk-code-box" id="mkMmlCode"></pre>
+        <div class="mk-code-btns">
+          <button type="button" class="btn small ghost" id="mkTestMml">▶ Testen</button>
+          <button type="button" class="btn small ghost" data-copy="mkMmlCode">Kopieren</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="module" src="/musik-studio.js?v=98"></script>
+</body>
+</html>

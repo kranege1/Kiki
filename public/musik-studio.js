@@ -1,0 +1,1667 @@
+/* Kiki Musik-Werkstatt (/musik) */
+import {
+  createAudioEngine,
+  encodeMidi,
+  notesToMml,
+  parseMidi,
+  programToVoice,
+  saveMidiFile,
+  VOICE_MAP,
+} from '/code-audio.js?v=98';
+
+const APP_VERSION = 'v98';
+const versionEl = document.getElementById('musikVersion');
+if (versionEl) versionEl.textContent = APP_VERSION;
+
+const DB_NAME = 'kiki_music_db';
+const DB_STORE = 'projects';
+const STEP_PX = 28;
+const STEPS_PER_BEAT = 4; // 16th-note grid
+
+const VOICE_PRESETS = [
+  { voice: 'piano', label: 'Piano', icon: '🎹', color: '#e8723f', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'spieluhr', label: 'Spieluhr', icon: '🔔', color: '#eab308', isDrum: false, minMidi: 60, maxMidi: 96 },
+  { voice: 'bass', label: 'Bass', icon: '🎸', color: '#3b82f6', isDrum: false, minMidi: 36, maxMidi: 60 },
+  { voice: 'strings', label: 'Strings', icon: '🎻', color: '#a855f7', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'organ', label: 'Orgel', icon: '🎶', color: '#14b8a6', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'retro', label: 'Retro 8-Bit', icon: '🕹', color: '#ec4899', isDrum: false, minMidi: 55, maxMidi: 91 },
+  { voice: 'synth', label: 'Synth', icon: '🎛', color: '#f97316', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'drums', label: 'Drums', icon: '🥁', color: '#475569', isDrum: true, minMidi: 36, maxMidi: 42 },
+];
+
+const DRUM_LANES = [
+  { midi: 42, label: 'Hi-Hat', icon: '🥢' },
+  { midi: 39, label: 'Clap', icon: '👏' },
+  { midi: 38, label: 'Snare', icon: '🥁' },
+  { midi: 36, label: 'Kick', icon: '💥' },
+];
+
+const SFX_ITEMS = [
+  { id: 'bell', icon: '🔔', label: 'Glocke' },
+  { id: 'win', icon: '🏆', label: 'Sieg-Fanfare' },
+  { id: 'chest', icon: '🧰', label: 'Truhe' },
+  { id: 'pickup', icon: '✨', label: 'Aufsammeln' },
+  { id: 'unlock', icon: '🗝', label: 'Schlüssel' },
+  { id: 'door', icon: '🚪', label: 'Tür knarrt' },
+  { id: 'oil', icon: '🛢', label: 'Öl gießen' },
+  { id: 'paper', icon: '📜', label: 'Papier' },
+  { id: 'cafe', icon: '☕', label: 'Café-Klingel' },
+  { id: 'footstep', icon: '👟', label: 'Schritte' },
+  { id: 'error', icon: '⚠️', label: 'Falsch' },
+  { id: 'click', icon: '🖱', label: 'Klick' },
+];
+
+const SCALES = {
+  all: { root: null, pcs: null },
+  'C-maj': { root: 0, pcs: [0, 2, 4, 5, 7, 9, 11] },
+  'A-min': { root: 9, pcs: [9, 11, 0, 2, 4, 5, 7] },
+  'D-min': { root: 2, pcs: [2, 4, 5, 7, 9, 10, 0] },
+  'C-pent': { root: 0, pcs: [0, 2, 4, 7, 9] },
+  'F-maj': { root: 5, pcs: [5, 7, 9, 10, 0, 2, 4] },
+  'G-maj': { root: 7, pcs: [7, 9, 11, 0, 2, 4, 6] },
+};
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const IS_BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+
+const KEYBOARD_MAP = [
+  { key: 'a', off: 0, label: 'A' },
+  { key: 'w', off: 1, label: 'W', black: true },
+  { key: 's', off: 2, label: 'S' },
+  { key: 'e', off: 3, label: 'E', black: true },
+  { key: 'd', off: 4, label: 'D' },
+  { key: 'f', off: 5, label: 'F' },
+  { key: 't', off: 6, label: 'T', black: true },
+  { key: 'g', off: 7, label: 'G' },
+  { key: 'y', off: 8, label: 'Y', black: true },
+  { key: 'h', off: 9, label: 'H' },
+  { key: 'u', off: 10, label: 'U', black: true },
+  { key: 'j', off: 11, label: 'J' },
+  { key: 'k', off: 12, label: 'K' },
+];
+
+let uidSeq = 1;
+const uid = (p) => `${p}_${Date.now().toString(36)}_${(uidSeq++).toString(36)}`;
+const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+
+function voiceMeta(voice, isDrum = false) {
+  if (isDrum || voice === 'drums') return VOICE_PRESETS.find((v) => v.isDrum);
+  return VOICE_PRESETS.find((v) => v.voice === voice) || VOICE_PRESETS[0];
+}
+
+function makeTrack(voice, customName = null, notes = []) {
+  const m = voiceMeta(voice, voice === 'drums');
+  return {
+    id: uid('tr'),
+    name: customName || m.label,
+    voice: m.voice,
+    color: m.color,
+    isDrum: m.isDrum,
+    muted: false,
+    solo: false,
+    volume: m.isDrum ? 0.8 : m.voice === 'bass' ? 0.8 : m.voice === 'strings' ? 0.5 : 0.78,
+    notes: notes.map((n) => ({ midi: n[0], step: n[1], len: n[2] ?? 1, vel: n[3] ?? 0.82 })),
+  };
+}
+
+function makePattern(name, bars, tracks) {
+  return { id: uid('pat'), name, bars, tracks };
+}
+
+function buildTemplates() {
+  return [
+    {
+      id: 'happy',
+      label: '☀️ Fröhliche Melodie',
+      desc: 'C-Dur · Piano, Bass, Spieluhr & Drums',
+      create() {
+        const intro = makePattern('Intro', 1, [
+          makeTrack('spieluhr', 'Spieluhr', [
+            [72, 0, 2], [76, 4, 2], [79, 8, 2], [84, 12, 4],
+          ]),
+          makeTrack('piano', 'Piano', [
+            [60, 0, 8, 0.5], [64, 0, 8, 0.45], [67, 0, 8, 0.45],
+            [60, 8, 8, 0.55], [64, 8, 8, 0.5], [67, 8, 8, 0.5],
+          ]),
+          makeTrack('bass', 'Bass', [[48, 0, 8], [48, 8, 4], [55, 12, 4]]),
+          makeTrack('drums', 'Drums', [[36, 0, 1], [36, 8, 1], [42, 4, 1], [42, 12, 1]]),
+        ]);
+        const verse = makePattern('Strophe', 2, [
+          makeTrack('piano', 'Piano', [
+            [64, 0, 2], [67, 2, 2], [72, 4, 4], [71, 8, 2], [69, 10, 2], [67, 12, 4],
+            [65, 16, 2], [69, 18, 2], [72, 20, 4], [67, 24, 4], [64, 28, 4],
+          ]),
+          makeTrack('spieluhr', 'Spieluhr', [
+            [79, 4, 2, 0.65], [76, 12, 2, 0.65], [81, 20, 2, 0.65], [79, 28, 4, 0.65],
+          ]),
+          makeTrack('bass', 'Bass', [
+            [48, 0, 4], [48, 4, 4], [45, 8, 4], [45, 12, 4],
+            [41, 16, 4], [41, 20, 4], [43, 24, 4], [48, 28, 4],
+          ]),
+          makeTrack('drums', 'Drums', [
+            [36, 0, 1], [38, 4, 1], [36, 8, 1], [38, 12, 1],
+            [36, 16, 1], [38, 20, 1], [36, 24, 1], [38, 28, 1],
+            [42, 0, 1], [42, 2, 1], [42, 4, 1], [42, 6, 1], [42, 8, 1], [42, 10, 1], [42, 12, 1], [42, 14, 1],
+            [42, 16, 1], [42, 18, 1], [42, 20, 1], [42, 22, 1], [42, 24, 1], [42, 26, 1], [42, 28, 1], [42, 30, 1],
+          ]),
+        ]);
+        const chorus = makePattern('Refrain', 2, [
+          makeTrack('piano', 'Piano', [
+            [72, 0, 4], [74, 4, 2], [76, 6, 2], [79, 8, 4], [76, 12, 4],
+            [77, 16, 4], [76, 20, 4], [74, 24, 4], [72, 28, 4],
+          ]),
+          makeTrack('spieluhr', 'Spieluhr', [
+            [84, 0, 2], [79, 4, 2], [84, 8, 2], [79, 12, 2],
+            [81, 16, 2], [79, 20, 2], [76, 24, 2], [72, 28, 4],
+          ]),
+          makeTrack('bass', 'Bass', [
+            [48, 0, 4], [55, 4, 4], [48, 8, 4], [52, 12, 4],
+            [53, 16, 4], [48, 20, 4], [43, 24, 4], [48, 28, 4],
+          ]),
+          makeTrack('drums', 'Drums', [
+            [36, 0, 1], [36, 6, 1], [38, 4, 1], [36, 8, 1], [38, 12, 1], [39, 12, 1],
+            [36, 16, 1], [36, 22, 1], [38, 20, 1], [36, 24, 1], [38, 28, 1], [39, 28, 1],
+            [42, 0, 1], [42, 2, 1], [42, 4, 1], [42, 6, 1], [42, 8, 1], [42, 10, 1], [42, 12, 1], [42, 14, 1],
+            [42, 16, 1], [42, 18, 1], [42, 20, 1], [42, 22, 1], [42, 24, 1], [42, 26, 1], [42, 28, 1], [42, 30, 1],
+          ]),
+        ]);
+        return {
+          name: 'Fröhliche Melodie',
+          bpm: 120,
+          timeSig: 4,
+          scale: 'C-maj',
+          patterns: [intro, verse, chorus],
+          arrangement: [intro.id, verse.id, chorus.id, verse.id, chorus.id],
+          activePatternId: verse.id,
+          activeTrackId: verse.tracks[0].id,
+        };
+      },
+    },
+    {
+      id: 'adventure',
+      label: '🕰 Abenteuer-Loop',
+      desc: 'd-Moll · Strings, Spieluhr & Spannung',
+      create() {
+        const a = makePattern('Gasse', 2, [
+          makeTrack('piano', 'Piano', [
+            [62, 0, 4], [65, 4, 4], [69, 8, 4], [65, 12, 4],
+            [62, 16, 4], [65, 20, 4], [67, 24, 4], [64, 28, 4],
+          ]),
+          makeTrack('spieluhr', 'Spieluhr', [
+            [74, 0, 2, 0.7], [77, 6, 2, 0.65], [81, 10, 2, 0.75], [76, 16, 2, 0.65], [79, 22, 2, 0.7], [74, 28, 4, 0.75],
+          ]),
+          makeTrack('strings', 'Strings', [
+            [50, 0, 16, 0.45], [57, 0, 16, 0.4], [46, 16, 8, 0.45], [45, 24, 8, 0.45],
+          ]),
+          makeTrack('bass', 'Bass', [[38, 0, 8], [38, 8, 8], [46, 16, 8], [45, 24, 8]]),
+          makeTrack('drums', 'Drums', [
+            [36, 0, 1, 0.6], [36, 12, 1, 0.5], [36, 16, 1, 0.6], [38, 28, 1, 0.5],
+            [42, 4, 1, 0.4], [42, 8, 1, 0.4], [42, 20, 1, 0.4], [42, 24, 1, 0.4],
+          ]),
+        ]);
+        const b = makePattern('Uhrturm', 2, [
+          makeTrack('piano', 'Piano', [
+            [69, 0, 2], [67, 2, 2], [65, 4, 4], [64, 8, 2], [65, 10, 2], [62, 12, 4],
+            [62, 16, 4], [64, 20, 4], [65, 24, 4], [69, 28, 4],
+          ]),
+          makeTrack('spieluhr', 'Spieluhr', [
+            [81, 0, 4, 0.7], [77, 8, 4, 0.7], [74, 16, 4, 0.7], [76, 24, 4, 0.7],
+          ]),
+          makeTrack('strings', 'Strings', [
+            [53, 0, 8, 0.48], [50, 8, 8, 0.48], [48, 16, 8, 0.48], [49, 24, 8, 0.48],
+          ]),
+          makeTrack('bass', 'Bass', [[41, 0, 8], [38, 8, 8], [43, 16, 8], [45, 24, 8]]),
+          makeTrack('drums', 'Drums', [
+            [36, 0, 1, 0.75], [38, 4, 1, 0.6], [36, 8, 1, 0.75], [38, 12, 1, 0.6],
+            [36, 16, 1, 0.75], [38, 20, 1, 0.6], [36, 24, 1, 0.75], [38, 28, 1, 0.65], [39, 30, 1, 0.5],
+          ]),
+        ]);
+        return {
+          name: 'Abenteuer-Loop',
+          bpm: 94,
+          timeSig: 4,
+          scale: 'D-min',
+          patterns: [a, b],
+          arrangement: [a.id, a.id, b.id],
+          activePatternId: a.id,
+          activeTrackId: a.tracks[0].id,
+        };
+      },
+    },
+    {
+      id: 'retro',
+      label: '🕹 8-Bit Jump\'n\'Run',
+      desc: 'Schneller Retro-Chip-Beat',
+      create() {
+        const run = makePattern('Level 1', 2, [
+          makeTrack('retro', 'Retro 8-Bit', [
+            [72, 0, 2], [76, 2, 2], [79, 4, 2], [76, 6, 2], [84, 8, 3], [79, 12, 2], [76, 14, 2],
+            [74, 16, 2], [77, 18, 2], [81, 20, 2], [79, 22, 2], [74, 24, 4], [79, 28, 4],
+          ]),
+          makeTrack('bass', 'Bass', [
+            [48, 0, 2], [48, 4, 2], [55, 8, 2], [48, 12, 2],
+            [50, 16, 2], [53, 20, 2], [55, 24, 2], [43, 28, 2],
+          ]),
+          makeTrack('drums', 'Drums', [
+            [36, 0, 1], [38, 4, 1], [36, 8, 1], [36, 10, 1], [38, 12, 1],
+            [36, 16, 1], [38, 20, 1], [36, 24, 1], [38, 28, 1], [39, 30, 1],
+            [42, 0, 1], [42, 2, 1], [42, 4, 1], [42, 6, 1], [42, 8, 1], [42, 10, 1], [42, 12, 1], [42, 14, 1],
+            [42, 16, 1], [42, 18, 1], [42, 20, 1], [42, 22, 1], [42, 24, 1], [42, 26, 1], [42, 28, 1], [42, 30, 1],
+          ]),
+        ]);
+        const bonus = makePattern('Power-Up', 1, [
+          makeTrack('retro', 'Retro 8-Bit', [
+            [72, 0, 1], [76, 1, 1], [79, 2, 1], [84, 3, 2], [86, 6, 2], [88, 8, 4], [84, 12, 4],
+          ]),
+          makeTrack('bass', 'Bass', [[48, 0, 4], [52, 4, 4], [55, 8, 4], [48, 12, 4]]),
+          makeTrack('drums', 'Drums', [[36, 0, 1], [39, 4, 1], [36, 8, 1], [38, 12, 1], [39, 14, 1]]),
+        ]);
+        return {
+          name: '8-Bit Jump\'n\'Run',
+          bpm: 146,
+          timeSig: 4,
+          scale: 'C-maj',
+          patterns: [run, bonus],
+          arrangement: [run.id, run.id, bonus.id],
+          activePatternId: run.id,
+          activeTrackId: run.tracks[0].id,
+        };
+      },
+    },
+    {
+      id: 'lullaby',
+      label: '🔔 Spieluhr-Walzer',
+      desc: '3/4-Takt · Sanft in F-Dur',
+      create() {
+        const w = makePattern('Wiegenlied', 4, [
+          makeTrack('spieluhr', 'Spieluhr', [
+            [77, 0, 4], [81, 4, 4], [79, 8, 4],
+            [77, 12, 8], [72, 20, 4],
+            [74, 24, 4], [77, 28, 4], [76, 32, 4],
+            [77, 36, 12],
+          ]),
+          makeTrack('piano', 'Piano', [
+            [53, 0, 4], [60, 4, 4], [65, 8, 4],
+            [53, 12, 4], [60, 16, 4], [65, 20, 4],
+            [58, 24, 4], [62, 28, 4], [60, 32, 4],
+            [53, 36, 8], [60, 36, 8], [65, 36, 8],
+          ]),
+          makeTrack('strings', 'Strings', [
+            [53, 0, 24, 0.38], [58, 24, 12, 0.38], [53, 36, 12, 0.38],
+          ]),
+        ]);
+        return {
+          name: 'Spieluhr-Walzer',
+          bpm: 108,
+          timeSig: 3,
+          scale: 'F-maj',
+          patterns: [w],
+          arrangement: [w.id],
+          activePatternId: w.id,
+          activeTrackId: w.tracks[0].id,
+        };
+      },
+    },
+    {
+      id: 'empty',
+      label: '📄 Leeres Stück',
+      desc: 'Ganz neu anfangen (Piano, Bass & Drums)',
+      create() {
+        const p = makePattern('Muster 1', 2, [
+          makeTrack('piano', 'Piano', []),
+          makeTrack('bass', 'Bass', []),
+          makeTrack('drums', 'Drums', []),
+        ]);
+        return {
+          name: 'Neues Lied',
+          bpm: 120,
+          timeSig: 4,
+          scale: 'C-maj',
+          patterns: [p],
+          arrangement: [p.id],
+          activePatternId: p.id,
+          activeTrackId: p.tracks[0].id,
+        };
+      },
+    },
+  ];
+}
+
+const TEMPLATES = buildTemplates();
+
+/* -------------------------- IndexedDB Storage ---------------------------- */
+
+function openMusicDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('no-idb')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveProjectDb(project) {
+  const name = String(project.name || 'Mein Lied').trim() || 'Mein Lied';
+  project.name = name;
+  project.updatedAt = Date.now();
+  const db = await openMusicDb();
+  await new Promise((res, rej) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(project, name);
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+  return name;
+}
+
+async function listProjectsDb() {
+  try {
+    const db = await openMusicDb();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).getAll();
+      req.onsuccess = () => res((req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+      req.onerror = () => rej(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function deleteProjectDb(name) {
+  const db = await openMusicDb();
+  await new Promise((res, rej) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).delete(name);
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+/* ------------------------------- DOM Refs -------------------------------- */
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('mkStatus');
+const songTitleEl = $('mkSongTitle');
+const playBtn = $('mkPlay');
+const stopBtn = $('mkStop');
+const loopBtn = $('mkLoop');
+const recBtn = $('mkRec');
+const modePatternBtn = $('mkModePattern');
+const modeSongBtn = $('mkModeSong');
+const bpmRange = $('mkBpm');
+const bpmNum = $('mkBpmNum');
+const timeSigSel = $('mkTimeSig');
+const scaleSel = $('mkScale');
+const volRange = $('mkVol');
+const patListEl = $('mkPatList');
+const patNameInput = $('mkPatName');
+const patBarsSel = $('mkPatBars');
+const trackListEl = $('mkTrackList');
+const arrAddBtnsEl = $('mkArrAddBtns');
+const arrLaneEl = $('mkArrLane');
+const gridScrollEl = $('mkGridScroll');
+const gridInnerEl = $('mkGridInner');
+const activeTrackBadge = $('mkActiveTrackBadge');
+const editorHintEl = $('mkEditorHint');
+const pianoEl = $('mkPiano');
+const octLabelEl = $('mkOctLabel');
+const sfxGridEl = $('mkSfxGrid');
+const keysWrapEl = $('mkKeysWrap');
+
+const audio = createAudioEngine({ onStatus: (m, err) => setStatus(m, err) });
+audio.setVolume(Number(volRange?.value ?? 70));
+
+/* -------------------------------- State ---------------------------------- */
+
+let song = TEMPLATES[0].create();
+let undoStack = [];
+let redoStack = [];
+let loopEnabled = true;
+let playMode = 'pattern'; // 'pattern' | 'song'
+let isPlaying = false;
+let isRecording = false;
+let liveOctave = 4;
+let selectedArrIndex = 0;
+
+// Scheduler state
+let schedTimer = null;
+let rafId = null;
+let playStartAudioTime = 0;
+let nextStepToSchedule = 0;
+let totalTimelineSteps = 0;
+let timelineSegments = []; // [{ arrIndex, patternId, startStep, steps }]
+let lastPlayheadPatId = null;
+
+function setStatus(msg, isError = false) {
+  if (!statusEl) return;
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('err', Boolean(isError));
+}
+
+function getActivePattern() {
+  return song.patterns.find((p) => p.id === song.activePatternId) || song.patterns[0];
+}
+
+function getActiveTrack() {
+  const pat = getActivePattern();
+  return pat?.tracks.find((t) => t.id === song.activeTrackId) || pat?.tracks[0];
+}
+
+function stepsPerBar() {
+  return (song.timeSig || 4) * STEPS_PER_BEAT;
+}
+
+function patternSteps(pat) {
+  return (pat?.bars || 1) * stepsPerBar();
+}
+
+function safeMidiName(name) {
+  const base = String(name || 'MeinLied')
+    .trim()
+    .replace(/\.midi?$/i, '')
+    .replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'MeinLied';
+  return `${base}.mid`;
+}
+
+function pushUndo() {
+  undoStack.push(deepClone(song));
+  if (undoStack.length > 40) undoStack.shift();
+  redoStack = [];
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(deepClone(song));
+  song = undoStack.pop();
+  stopPlayback();
+  renderAll();
+  setStatus('Rückgängig gemacht.');
+}
+
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(deepClone(song));
+  song = redoStack.pop();
+  stopPlayback();
+  renderAll();
+  setStatus('Wiederholt.');
+}
+
+function isInScale(midi) {
+  const sc = SCALES[song.scale] || SCALES.all;
+  if (!sc.pcs) return { inScale: true, isRoot: false };
+  const pc = ((midi % 12) + 12) % 12;
+  return { inScale: sc.pcs.includes(pc), isRoot: pc === sc.root };
+}
+
+function formatMidiNote(midi) {
+  const name = NOTE_NAMES[((midi % 12) + 12) % 12];
+  const oct = Math.floor(midi / 12) - 1;
+  return `${name}${oct}`;
+}
+
+/* ----------------------------- Rendering --------------------------------- */
+
+function renderHeaderAndTransport() {
+  songTitleEl.textContent = song.name || 'Mein Lied';
+  bpmRange.value = String(song.bpm);
+  bpmNum.value = String(song.bpm);
+  timeSigSel.value = String(song.timeSig || 4);
+  scaleSel.value = song.scale || 'all';
+  loopBtn.setAttribute('aria-pressed', String(loopEnabled));
+  recBtn.setAttribute('aria-pressed', String(isRecording));
+  modePatternBtn.setAttribute('aria-pressed', String(playMode === 'pattern'));
+  modeSongBtn.setAttribute('aria-pressed', String(playMode === 'song'));
+  playBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+}
+
+function renderPatterns() {
+  const active = getActivePattern();
+  patListEl.innerHTML = '';
+  for (const p of song.patterns) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mk-pat-chip';
+    btn.setAttribute('aria-pressed', String(p.id === active?.id));
+    btn.innerHTML = `${escapeHtml(p.name)} <small>${p.bars}T</small>`;
+    btn.addEventListener('click', () => {
+      const prevTrackIdx = active ? active.tracks.findIndex((t) => t.id === song.activeTrackId) : 0;
+      song.activePatternId = p.id;
+      const keep = p.tracks[Math.max(0, prevTrackIdx)] || p.tracks[0];
+      song.activeTrackId = keep?.id || null;
+      renderAll();
+    });
+    patListEl.append(btn);
+  }
+  if (active) {
+    patNameInput.value = active.name;
+    patBarsSel.value = String(active.bars);
+  }
+}
+
+function renderTracks() {
+  const pat = getActivePattern();
+  const activeTr = getActiveTrack();
+  trackListEl.innerHTML = '';
+  if (!pat) return;
+  for (const tr of pat.tracks) {
+    const meta = voiceMeta(tr.voice, tr.isDrum);
+    const item = document.createElement('div');
+    item.className = `mk-track-item${tr.id === activeTr?.id ? ' active' : ''}${tr.muted ? ' muted' : ''}`;
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('button, input')) return;
+      song.activeTrackId = tr.id;
+      renderTracks();
+      renderGrid();
+      renderPiano();
+    });
+
+    const top = document.createElement('div');
+    top.className = 'mk-track-top';
+    top.innerHTML = `<span class="mk-track-dot" style="background:${tr.color || meta.color}"></span>`
+      + `<span class="mk-track-name">${meta.icon} ${escapeHtml(tr.name)}</span>`
+      + `<span class="mk-track-cnt">${tr.notes.length}</span>`;
+
+    const ctrls = document.createElement('div');
+    ctrls.className = 'mk-track-ctrls';
+
+    const mBtn = document.createElement('button');
+    mBtn.type = 'button';
+    mBtn.className = `mk-ms-btn${tr.muted ? ' m-on' : ''}`;
+    mBtn.textContent = 'M';
+    mBtn.title = 'Stummschalten';
+    mBtn.addEventListener('click', () => {
+      tr.muted = !tr.muted;
+      renderTracks();
+    });
+
+    const sBtn = document.createElement('button');
+    sBtn.type = 'button';
+    sBtn.className = `mk-ms-btn${tr.solo ? ' s-on' : ''}`;
+    sBtn.textContent = 'S';
+    sBtn.title = 'Solo';
+    sBtn.addEventListener('click', () => {
+      tr.solo = !tr.solo;
+      renderTracks();
+    });
+
+    const vol = document.createElement('input');
+    vol.type = 'range';
+    vol.min = '0';
+    vol.max = '100';
+    vol.value = String(Math.round((tr.volume ?? 0.8) * 100));
+    vol.title = 'Spurlautstärke';
+    vol.addEventListener('input', () => { tr.volume = Number(vol.value) / 100; });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mk-ms-btn';
+    del.textContent = '×';
+    del.title = 'Spur löschen';
+    del.addEventListener('click', () => {
+      if (pat.tracks.length <= 1) { setStatus('Mindestens eine Spur muss bleiben.', true); return; }
+      pushUndo();
+      pat.tracks = pat.tracks.filter((x) => x.id !== tr.id);
+      if (song.activeTrackId === tr.id) song.activeTrackId = pat.tracks[0]?.id || null;
+      renderTracks();
+      renderGrid();
+      renderPiano();
+    });
+
+    ctrls.append(mBtn, sBtn, vol, del);
+    item.append(top, ctrls);
+    trackListEl.append(item);
+  }
+}
+
+function renderArranger() {
+  // Clean stale pattern IDs
+  const validIds = new Set(song.patterns.map((p) => p.id));
+  song.arrangement = song.arrangement.filter((id) => validIds.has(id));
+  if (!song.arrangement.length && song.patterns[0]) song.arrangement = [song.patterns[0].id];
+
+  arrAddBtnsEl.innerHTML = '';
+  for (const p of song.patterns) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `+ ${p.name}`;
+    b.title = `Baustein „${p.name}“ hinten anhängen`;
+    b.addEventListener('click', () => {
+      pushUndo();
+      song.arrangement.push(p.id);
+      renderArranger();
+      setStatus(`„${p.name}“ zum Song-Ablauf hinzugefügt.`);
+    });
+    arrAddBtnsEl.append(b);
+  }
+
+  arrLaneEl.innerHTML = '';
+  song.arrangement.forEach((patId, idx) => {
+    const p = song.patterns.find((x) => x.id === patId);
+    if (!p) return;
+    const block = document.createElement('div');
+    block.className = `mk-arr-block${idx === selectedArrIndex ? ' selected' : ''}`;
+    block.dataset.arrIdx = String(idx);
+    block.title = `${p.name} (${p.bars} Takte) – Klick zum Öffnen`;
+
+    const label = document.createElement('span');
+    label.textContent = `${idx + 1}. ${p.name}`;
+    label.addEventListener('click', () => {
+      selectedArrIndex = idx;
+      song.activePatternId = p.id;
+      const tr = p.tracks[0];
+      if (!p.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = tr?.id || null;
+      renderAll();
+    });
+
+    const leftBtn = document.createElement('button');
+    leftBtn.type = 'button';
+    leftBtn.textContent = '‹';
+    leftBtn.title = 'Nach links';
+    leftBtn.disabled = idx === 0;
+    leftBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (idx === 0) return;
+      pushUndo();
+      [song.arrangement[idx - 1], song.arrangement[idx]] = [song.arrangement[idx], song.arrangement[idx - 1]];
+      selectedArrIndex = idx - 1;
+      renderArranger();
+    });
+
+    const rightBtn = document.createElement('button');
+    rightBtn.type = 'button';
+    rightBtn.textContent = '›';
+    rightBtn.title = 'Nach rechts';
+    rightBtn.disabled = idx === song.arrangement.length - 1;
+    rightBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (idx >= song.arrangement.length - 1) return;
+      pushUndo();
+      [song.arrangement[idx], song.arrangement[idx + 1]] = [song.arrangement[idx + 1], song.arrangement[idx]];
+      selectedArrIndex = idx + 1;
+      renderArranger();
+    });
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.textContent = '×';
+    rmBtn.title = 'Aus Ablauf entfernen';
+    rmBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (song.arrangement.length <= 1) { setStatus('Mindestens ein Baustein muss im Ablauf bleiben.', true); return; }
+      pushUndo();
+      song.arrangement.splice(idx, 1);
+      selectedArrIndex = Math.max(0, Math.min(selectedArrIndex, song.arrangement.length - 1));
+      renderArranger();
+    });
+
+    block.append(label, leftBtn, rightBtn, rmBtn);
+    arrLaneEl.append(block);
+  });
+}
+
+function renderGrid() {
+  const pat = getActivePattern();
+  const tr = getActiveTrack();
+  if (!pat || !tr) { gridInnerEl.innerHTML = ''; return; }
+  const meta = voiceMeta(tr.voice, tr.isDrum);
+  const totalSteps = patternSteps(pat);
+  const spb = stepsPerBar();
+
+  activeTrackBadge.textContent = `${meta.icon} ${tr.name}`;
+  activeTrackBadge.style.background = tr.color || meta.color;
+  editorHintEl.textContent = tr.isDrum
+    ? 'Klick: Schlag setzen oder entfernen'
+    : 'Klick: Note setzen/löschen · Rechter Rand ziehen: Länge ändern · Rechtsklick: löschen';
+
+  gridInnerEl.innerHTML = '';
+
+  // Ruler
+  const ruler = document.createElement('div');
+  ruler.className = 'mk-ruler';
+  const corner = document.createElement('div');
+  corner.className = 'mk-ruler-corner';
+  ruler.append(corner);
+  for (let s = 0; s < totalSteps; s++) {
+    const cell = document.createElement('div');
+    const isBar = s % spb === 0;
+    const isBeat = s % STEPS_PER_BEAT === 0;
+    cell.className = `mk-ruler-cell${isBar ? ' bar-start' : isBeat ? ' beat-start' : ''}`;
+    if (isBar) cell.textContent = `${Math.floor(s / spb) + 1}`;
+    else if (isBeat) cell.textContent = `${Math.floor((s % spb) / STEPS_PER_BEAT) + 1}`;
+    ruler.append(cell);
+  }
+  gridInnerEl.append(ruler);
+
+  // Determine rows
+  let rows;
+  if (tr.isDrum) {
+    rows = DRUM_LANES.map((d) => ({ midi: d.midi, label: `${d.icon} ${d.label}`, isDrum: true }));
+  } else {
+    let minM = meta.minMidi;
+    let maxM = meta.maxMidi;
+    for (const n of tr.notes) {
+      if (n.midi < minM) minM = Math.max(24, n.midi - 2);
+      if (n.midi > maxM) maxM = Math.min(108, n.midi + 2);
+    }
+    rows = [];
+    for (let m = maxM; m >= minM; m--) {
+      rows.push({ midi: m, label: formatMidiNote(m), isDrum: false });
+    }
+  }
+
+  // Group notes by midi
+  const byMidi = new Map();
+  for (const n of tr.notes) {
+    if (!byMidi.has(n.midi)) byMidi.set(n.midi, []);
+    byMidi.get(n.midi).push(n);
+  }
+
+  for (const r of rows) {
+    const rowEl = document.createElement('div');
+    const pc = ((r.midi % 12) + 12) % 12;
+    const sc = r.isDrum ? { inScale: true, isRoot: false } : isInScale(r.midi);
+    const black = !r.isDrum && IS_BLACK[pc];
+    rowEl.className = `mk-row${r.isDrum ? ' drum-row' : ''}${black ? ' black-key' : ''}${!sc.inScale ? ' out-scale' : ''}${sc.isRoot ? ' in-scale-root' : ''}`;
+
+    const keyLbl = document.createElement('div');
+    keyLbl.className = `mk-key-label${r.isDrum ? ' drum' : black ? ' black' : sc.isRoot ? ' root' : ''}`;
+    keyLbl.innerHTML = `<span>${r.label}</span>${!r.isDrum && sc.inScale && song.scale !== 'all' ? '<span class="mk-scale-dot"></span>' : ''}`;
+    keyLbl.addEventListener('click', () => {
+      audio.playStudioNote(r.midi, r.isDrum ? 0.16 : 0.32, {
+        wave: VOICE_MAP[tr.voice] || 'triangle',
+        vel: tr.volume ?? 0.8,
+        isDrum: r.isDrum,
+      });
+    });
+
+    const cellsWrap = document.createElement('div');
+    cellsWrap.className = 'mk-row-cells';
+
+    for (let s = 0; s < totalSteps; s++) {
+      const bg = document.createElement('div');
+      const isBar = s % spb === 0;
+      const isBeat = s % STEPS_PER_BEAT === 0;
+      bg.className = `mk-step-bg${isBar ? ' bar-start' : isBeat ? ' beat-start' : ''}`;
+      bg.addEventListener('click', () => {
+        pushUndo();
+        const existingIdx = tr.notes.findIndex((n) => n.midi === r.midi && s >= n.step && s < n.step + (n.len || 1));
+        if (existingIdx !== -1) {
+          tr.notes.splice(existingIdx, 1);
+        } else {
+          const defaultLen = tr.isDrum ? 1 : 2;
+          const clampedLen = Math.min(defaultLen, totalSteps - s);
+          tr.notes.push({ midi: r.midi, step: s, len: clampedLen, vel: 0.85 });
+          audio.playStudioNote(r.midi, r.isDrum ? 0.16 : (clampedLen * stepDurationSec()), {
+            wave: VOICE_MAP[tr.voice] || 'triangle',
+            vel: tr.volume ?? 0.8,
+            isDrum: r.isDrum,
+          });
+        }
+        renderTracks();
+        renderGrid();
+      });
+      cellsWrap.append(bg);
+    }
+
+    // Placed notes
+    for (const n of byMidi.get(r.midi) || []) {
+      if (n.step >= totalSteps) continue;
+      const len = Math.max(1, Math.min(n.len || 1, totalSteps - n.step));
+      const noteEl = document.createElement('div');
+      noteEl.className = `mk-note${r.isDrum ? ' drum' : ''}`;
+      noteEl.style.left = `${n.step * STEP_PX + 1}px`;
+      noteEl.style.width = `${len * STEP_PX - 2}px`;
+      noteEl.style.background = tr.color || meta.color;
+      noteEl.title = r.isDrum ? r.label : `${r.label} (Länge: ${len}/16)`;
+
+      const removeNote = () => {
+        pushUndo();
+        const i = tr.notes.indexOf(n);
+        if (i !== -1) tr.notes.splice(i, 1);
+        renderTracks();
+        renderGrid();
+      };
+      noteEl.addEventListener('click', (e) => {
+        if (e.target.classList.contains('mk-note-handle')) return;
+        e.stopPropagation();
+        removeNote();
+      });
+      noteEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        removeNote();
+      });
+
+      if (!r.isDrum) {
+        const handle = document.createElement('div');
+        handle.className = 'mk-note-handle';
+        handle.title = 'Ziehen, um Note zu verlängern/kürzen';
+        handle.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const startX = e.clientX;
+          const origLen = n.len || 1;
+          pushUndo();
+          const onMove = (ev) => {
+            const deltaSteps = Math.round((ev.clientX - startX) / STEP_PX);
+            n.len = Math.max(1, Math.min(totalSteps - n.step, origLen + deltaSteps));
+            noteEl.style.width = `${n.len * STEP_PX - 2}px`;
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            renderGrid();
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+        noteEl.append(handle);
+      }
+      cellsWrap.append(noteEl);
+    }
+
+    rowEl.append(keyLbl, cellsWrap);
+    gridInnerEl.append(rowEl);
+  }
+
+  // Playhead line
+  const ph = document.createElement('div');
+  ph.className = 'mk-playhead';
+  ph.id = 'mkPlayhead';
+  gridInnerEl.append(ph);
+}
+
+function renderPiano() {
+  octLabelEl.textContent = `O${liveOctave}`;
+  pianoEl.innerHTML = '';
+  const baseMidi = (liveOctave + 1) * 12;
+  const whites = KEYBOARD_MAP.filter((k) => !k.black);
+  const whiteCount = whites.length;
+
+  whites.forEach((k, idx) => {
+    const midi = baseMidi + k.off;
+    const sc = isInScale(midi);
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `mk-pkey-white${sc.inScale && song.scale !== 'all' ? ' in-scale' : ''}`;
+    el.dataset.midi = String(midi);
+    el.innerHTML = `<span>${formatMidiNote(midi)}</span><small style="opacity:.55">${k.label}</small>`;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      triggerLiveNote(midi, el);
+    });
+    pianoEl.append(el);
+    // Attach matching sharp/black key right after this white key
+    const nextBlack = KEYBOARD_MAP.find((b) => b.black && b.off === k.off + 1);
+    if (nextBlack) {
+      const bm = baseMidi + nextBlack.off;
+      const bEl = document.createElement('button');
+      bEl.type = 'button';
+      bEl.className = 'mk-pkey-black';
+      bEl.dataset.midi = String(bm);
+      bEl.style.left = `${((idx + 1) / whiteCount) * 100}%`;
+      bEl.textContent = nextBlack.label;
+      bEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerLiveNote(bm, bEl);
+      });
+      pianoEl.append(bEl);
+    }
+  });
+}
+
+function renderSfxPads() {
+  sfxGridEl.innerHTML = '';
+  for (const s of SFX_ITEMS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mk-sfx-pad';
+    btn.innerHTML = `<span style="font-size:1.25rem">${s.icon}</span><span>${s.label}<small>SFX "${s.id}"</small></span>`;
+    btn.title = `Kiki BASIC: SFX "${s.id}"`;
+    btn.addEventListener('click', () => {
+      audio.playSfx(s.id);
+      setStatus(`SFX "${s.id}" abgespielt (in BASIC: SFX "${s.id}").`);
+    });
+    sfxGridEl.append(btn);
+  }
+}
+
+function renderAll() {
+  renderHeaderAndTransport();
+  renderPatterns();
+  renderTracks();
+  renderArranger();
+  renderGrid();
+  renderPiano();
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ----------------------------- Live Playing ------------------------------ */
+
+function triggerLiveNote(midi, keyEl = null) {
+  const tr = getActiveTrack();
+  const isDrum = Boolean(tr?.isDrum);
+  const wave = VOICE_MAP[tr?.voice || 'piano'] || 'triangle';
+  audio.playStudioNote(midi, isDrum ? 0.16 : 0.38, { wave, vel: 0.85, isDrum });
+
+  if (keyEl) {
+    keyEl.classList.add('active');
+    setTimeout(() => keyEl.classList.remove('active'), 170);
+  }
+
+  // Live recording when playing + Rec active
+  if (isRecording && isPlaying && tr) {
+    const pat = getActivePattern();
+    if (!pat) return;
+    const totalSteps = patternSteps(pat);
+    const curStep = getCurrentGlobalStep();
+    const localStep = Math.round(curStep) % totalSteps;
+    const exists = tr.notes.some((n) => n.midi === midi && n.step === localStep);
+    if (!exists) {
+      pushUndo();
+      tr.notes.push({ midi, step: localStep, len: isDrum ? 1 : 2, vel: 0.85 });
+      renderTracks();
+      renderGrid();
+      setStatus(`Aufgenommen: ${isDrum ? 'Drum' : formatMidiNote(midi)} auf Schritt ${localStep + 1}`);
+    }
+  }
+}
+
+/* -------------------------- Lookahead Scheduler -------------------------- */
+
+function stepDurationSec() {
+  return 60 / Math.max(40, Math.min(260, song.bpm || 120)) / STEPS_PER_BEAT;
+}
+
+function buildTimeline() {
+  timelineSegments = [];
+  let cursor = 0;
+  if (playMode === 'pattern') {
+    const p = getActivePattern();
+    if (p) {
+      const steps = patternSteps(p);
+      timelineSegments.push({ arrIndex: selectedArrIndex, patternId: p.id, startStep: 0, steps });
+      cursor = steps;
+    }
+  } else {
+    song.arrangement.forEach((patId, arrIndex) => {
+      const p = song.patterns.find((x) => x.id === patId);
+      if (!p) return;
+      const steps = patternSteps(p);
+      timelineSegments.push({ arrIndex, patternId: p.id, startStep: cursor, steps });
+      cursor += steps;
+    });
+  }
+  totalTimelineSteps = Math.max(1, cursor);
+}
+
+function getCurrentGlobalStep() {
+  if (!isPlaying) return 0;
+  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime);
+  const raw = elapsed / stepDurationSec();
+  return loopEnabled ? (raw % totalTimelineSteps) : Math.min(totalTimelineSteps, raw);
+}
+
+function scheduleStepAt(globalStep, whenAudioTime) {
+  const seg = timelineSegments.find((s) => globalStep >= s.startStep && globalStep < s.startStep + s.steps);
+  if (!seg) return;
+  const pat = song.patterns.find((p) => p.id === seg.patternId);
+  if (!pat) return;
+  const localStep = globalStep - seg.startStep;
+  const hasSolo = pat.tracks.some((t) => t.solo);
+  const stepSec = stepDurationSec();
+
+  for (const tr of pat.tracks) {
+    if (tr.muted || (hasSolo && !tr.solo)) continue;
+    const wave = VOICE_MAP[tr.voice] || 'triangle';
+    for (const n of tr.notes) {
+      if (n.step === localStep) {
+        audio.playStudioNote(n.midi, tr.isDrum ? 0.16 : Math.max(0.08, (n.len || 1) * stepSec * 0.94), {
+          wave,
+          vel: (n.vel ?? 0.82) * (tr.volume ?? 0.8),
+          isDrum: tr.isDrum,
+          when: whenAudioTime,
+        });
+      }
+    }
+  }
+}
+
+function schedulerTick() {
+  if (!isPlaying) return;
+  const now = audio.getAudioTime();
+  const stepSec = stepDurationSec();
+  const lookAheadSec = 0.14;
+
+  while (true) {
+    const stepTime = playStartAudioTime + nextStepToSchedule * stepSec;
+    if (stepTime > now + lookAheadSec) break;
+
+    if (nextStepToSchedule >= totalTimelineSteps) {
+      if (loopEnabled) {
+        playStartAudioTime += totalTimelineSteps * stepSec;
+        nextStepToSchedule = 0;
+        continue;
+      } else {
+        stopPlayback();
+        setStatus('Fertig abgespielt.');
+        return;
+      }
+    }
+    scheduleStepAt(nextStepToSchedule, stepTime);
+    nextStepToSchedule++;
+  }
+}
+
+function updatePlayheadRaf() {
+  if (!isPlaying) return;
+  const gStep = getCurrentGlobalStep();
+  const seg = timelineSegments.find((s) => gStep >= s.startStep && gStep < s.startStep + s.steps) || timelineSegments[0];
+
+  if (playMode === 'song' && seg) {
+    arrLaneEl.querySelectorAll('.mk-arr-block').forEach((el) => {
+      el.classList.toggle('playing', Number(el.dataset.arrIdx) === seg.arrIndex);
+    });
+    if (seg.patternId !== lastPlayheadPatId) {
+      lastPlayheadPatId = seg.patternId;
+      song.activePatternId = seg.patternId;
+      const p = getActivePattern();
+      if (p && !p.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = p.tracks[0]?.id || null;
+      renderPatterns();
+      renderTracks();
+      renderGrid();
+    }
+  }
+
+  const ph = $('mkPlayhead');
+  if (ph && seg) {
+    const localStep = gStep - seg.startStep;
+    const x = 68 + localStep * STEP_PX;
+    ph.style.display = 'block';
+    ph.style.left = `${x}px`;
+  }
+  rafId = requestAnimationFrame(updatePlayheadRaf);
+}
+
+function startPlayback() {
+  audio.stop();
+  buildTimeline();
+  if (!totalTimelineSteps) return;
+  isPlaying = true;
+  playStartAudioTime = audio.getAudioTime() + 0.04;
+  nextStepToSchedule = 0;
+  lastPlayheadPatId = song.activePatternId;
+  renderHeaderAndTransport();
+  schedTimer = setInterval(schedulerTick, 25);
+  rafId = requestAnimationFrame(updatePlayheadRaf);
+  setStatus(playMode === 'song' ? '♪ Song läuft…' : '♪ Muster läuft…');
+}
+
+function stopPlayback() {
+  isPlaying = false;
+  if (schedTimer) { clearInterval(schedTimer); schedTimer = null; }
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  audio.stop();
+  const ph = $('mkPlayhead');
+  if (ph) ph.style.display = 'none';
+  arrLaneEl.querySelectorAll('.mk-arr-block.playing').forEach((el) => el.classList.remove('playing'));
+  renderHeaderAndTransport();
+}
+
+/* ---------------------------- MIDI Export/Import ------------------------- */
+
+function buildMidiBytesFromSong() {
+  const bpm = Math.max(40, Math.min(260, Number(song.bpm) || 120));
+  const spb = stepsPerBar();
+  const tracksByKey = new Map();
+  let beatCursor = 0;
+
+  for (const patId of song.arrangement) {
+    const pat = song.patterns.find((p) => p.id === patId);
+    if (!pat) continue;
+    const hasSolo = pat.tracks.some((t) => t.solo);
+    for (const tr of pat.tracks) {
+      if (tr.muted || (hasSolo && !tr.solo)) continue;
+      if (!tr.notes.length) continue;
+      const key = tr.isDrum ? 'drums' : `${tr.voice}:${tr.name}`;
+      if (!tracksByKey.has(key)) {
+        tracksByKey.set(key, {
+          name: tr.name,
+          voice: tr.voice,
+          isDrum: tr.isDrum,
+          volume: tr.volume ?? 0.85,
+          notes: [],
+        });
+      }
+      const bucket = tracksByKey.get(key);
+      for (const n of tr.notes) {
+        bucket.notes.push({
+          midi: n.midi,
+          startBeat: beatCursor + n.step / STEPS_PER_BEAT,
+          durBeat: Math.max(0.125, (n.len || 1) / STEPS_PER_BEAT),
+          vel: n.vel ?? 0.82,
+        });
+      }
+    }
+    beatCursor += (pat.bars * spb) / STEPS_PER_BEAT;
+  }
+
+  return encodeMidi({
+    bpm,
+    timeSigNum: song.timeSig || 4,
+    timeSigDen: 4,
+    tracks: [...tracksByKey.values()],
+  });
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function importMidiBytes(bytes, filename) {
+  const parsed = parseMidi(bytes);
+  if (!parsed.notes.length) throw new Error('Diese MIDI-Datei enthält keine Noten.');
+  const bpm = Math.max(40, Math.min(240, parsed.bpm || 120));
+  const beatSec = 60 / bpm;
+  const stepSec = beatSec / STEPS_PER_BEAT;
+  const spb = 16; // 4/4
+  const patBars = 4;
+  const patSteps = spb * patBars;
+  const maxPatterns = 16;
+
+  // Group notes into voices + drums
+  const voiceSet = new Map();
+  for (const n of parsed.notes) {
+    const startStep = Math.max(0, Math.round(n.startSec / stepSec));
+    const lenSteps = Math.max(1, Math.min(32, Math.round(n.durSec / stepSec)));
+    const patIdx = Math.floor(startStep / patSteps);
+    if (patIdx >= maxPatterns) continue;
+    const localStep = startStep % patSteps;
+    const voice = n.isDrum ? 'drums' : programToVoice(n.program || 0);
+    if (!voiceSet.has(voice)) voiceSet.set(voice, voice);
+  }
+
+  const maxPatIdx = Math.min(
+    maxPatterns - 1,
+    Math.max(0, ...parsed.notes.map((n) => Math.floor(Math.max(0, Math.round(n.startSec / stepSec)) / patSteps)))
+  );
+  const voiceList = [...voiceSet.keys()].slice(0, 6);
+  if (!voiceList.length) voiceList.push('piano');
+
+  const patterns = [];
+  for (let pi = 0; pi <= maxPatIdx; pi++) {
+    const tracks = voiceList.map((v) => makeTrack(v));
+    const byVoice = new Map(tracks.map((t) => [t.voice, t]));
+    patterns.push(makePattern(`Teil ${pi + 1}`, patBars, tracks));
+    patterns[pi]._byVoice = byVoice;
+  }
+
+  for (const n of parsed.notes) {
+    const startStep = Math.max(0, Math.round(n.startSec / stepSec));
+    const patIdx = Math.floor(startStep / patSteps);
+    if (patIdx > maxPatIdx) continue;
+    const voice = n.isDrum ? 'drums' : programToVoice(n.program || 0);
+    const tr = patterns[patIdx]._byVoice.get(voice);
+    if (!tr) continue;
+    const localStep = startStep % patSteps;
+    const lenSteps = Math.max(1, Math.min(patSteps - localStep, Math.round(n.durSec / stepSec)));
+    const dup = tr.notes.some((e) => e.midi === n.midi && e.step === localStep);
+    if (!dup) tr.notes.push({ midi: n.midi, step: localStep, len: lenSteps, vel: Math.max(0.2, Math.min(1, n.vel ?? 0.8)) });
+  }
+  for (const p of patterns) delete p._byVoice;
+
+  pushUndo();
+  stopPlayback();
+  song = {
+    name: String(filename || 'Importiert').replace(/\.midi?$/i, '').replace(/[_-]+/g, ' ').trim() || 'Importiert',
+    bpm,
+    timeSig: 4,
+    scale: 'all',
+    patterns,
+    arrangement: patterns.map((p) => p.id),
+    activePatternId: patterns[0].id,
+    activeTrackId: patterns[0].tracks[0].id,
+  };
+  selectedArrIndex = 0;
+  renderAll();
+  setStatus(`✓ „${filename}“ geladen (${patterns.length} Teile, ${parsed.notes.length} Noten, ${bpm} BPM).`);
+}
+
+/* ------------------------------- Modals ---------------------------------- */
+
+function openModal(id) { const el = $(id); if (el) el.hidden = false; }
+function closeModal(id) { const el = $(id); if (el) el.hidden = true; }
+
+function renderTemplateButtons(container, modalId) {
+  container.innerHTML = '';
+  for (const tpl of TEMPLATES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small ghost';
+    b.style.justifyContent = 'flex-start';
+    b.style.textAlign = 'left';
+    b.innerHTML = `<div><div>${tpl.label}</div><small class="muted" style="font-weight:500">${tpl.desc}</small></div>`;
+    b.addEventListener('click', () => {
+      pushUndo();
+      stopPlayback();
+      song = tpl.create();
+      selectedArrIndex = 0;
+      closeModal(modalId);
+      renderAll();
+      setStatus(`Vorlage „${song.name}“ geladen.`);
+    });
+    container.append(b);
+  }
+}
+
+async function openLibraryModal() {
+  const listEl = $('mkSavedList');
+  listEl.innerHTML = '<li class="muted" style="font-size:.82rem">Lade…</li>';
+  renderTemplateButtons($('mkOpenTplGrid'), 'mkOpenModal');
+  openModal('mkOpenModal');
+  const projects = await listProjectsDb();
+  listEl.innerHTML = '';
+  if (!projects.length) {
+    listEl.innerHTML = '<li class="muted" style="font-size:.82rem">Noch keine gespeicherten Stücke – klicke oben auf „Speichern“.</li>';
+    return;
+  }
+  for (const p of projects) {
+    const li = document.createElement('li');
+    li.className = 'mk-saved-row';
+    const info = document.createElement('span');
+    info.innerHTML = `<strong>${escapeHtml(p.name)}</strong> <small class="muted">· ${p.bpm} BPM · ${p.patterns?.length || 1} Muster</small>`;
+    const btns = document.createElement('div');
+    btns.className = 'mk-mini-btns';
+    const loadBtn = document.createElement('button');
+    loadBtn.type = 'button';
+    loadBtn.className = 'btn small';
+    loadBtn.textContent = 'Öffnen';
+    loadBtn.addEventListener('click', () => {
+      pushUndo();
+      stopPlayback();
+      song = deepClone(p);
+      if (!song.activePatternId && song.patterns[0]) song.activePatternId = song.patterns[0].id;
+      const ap = getActivePattern();
+      if (ap && !ap.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = ap.tracks[0]?.id || null;
+      selectedArrIndex = 0;
+      closeModal('mkOpenModal');
+      renderAll();
+      setStatus(`„${song.name}“ geöffnet.`);
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mk-icon-btn danger';
+    delBtn.textContent = '🗑';
+    delBtn.title = 'Löschen';
+    delBtn.addEventListener('click', async () => {
+      if (!confirm(`„${p.name}“ wirklich löschen?`)) return;
+      await deleteProjectDb(p.name);
+      openLibraryModal();
+    });
+    btns.append(loadBtn, delBtn);
+    li.append(info, btns);
+    listEl.append(li);
+  }
+}
+
+function openCodeModal() {
+  const midiName = safeMidiName(song.name);
+  $('mkMidiCode').textContent = `MUSICVOL 80\nPLAYMIDI "${midiName}", TRUE`;
+  const pat = getActivePattern();
+  const tr = getActiveTrack();
+  if (pat && tr && !tr.isDrum && tr.notes.length) {
+    const mml = notesToMml(tr.notes, { bpm: song.bpm, voice: tr.voice, totalSteps: patternSteps(pat) });
+    $('mkMmlCode').textContent = `PLAY "${mml}"`;
+  } else {
+    $('mkMmlCode').textContent = `REM Wähle eine Melodie-Spur mit Noten (z. B. Piano oder Spieluhr).`;
+  }
+  openModal('mkCodeModal');
+}
+
+function openVoicePicker() {
+  const box = $('mkVoicePicker');
+  box.innerHTML = '';
+  for (const vp of VOICE_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small ghost';
+    b.style.justifyContent = 'flex-start';
+    b.innerHTML = `<span style="font-size:1.15rem">${vp.icon}</span> <span>${vp.label}</span>`;
+    b.addEventListener('click', () => {
+      const pat = getActivePattern();
+      if (!pat) return;
+      pushUndo();
+      const tr = makeTrack(vp.voice);
+      pat.tracks.push(tr);
+      song.activeTrackId = tr.id;
+      closeModal('mkAddTrackModal');
+      renderTracks();
+      renderGrid();
+      renderPiano();
+      setStatus(`Spur „${vp.label}“ hinzugefügt.`);
+    });
+    box.append(b);
+  }
+  openModal('mkAddTrackModal');
+}
+
+/* ------------------------------- Events ---------------------------------- */
+
+document.querySelectorAll('[data-close]').forEach((btn) => {
+  btn.addEventListener('click', () => closeModal(btn.dataset.close));
+});
+document.querySelectorAll('.ide-modal-backdrop').forEach((bd) => {
+  bd.addEventListener('click', (e) => { if (e.target === bd) bd.hidden = true; });
+});
+document.querySelectorAll('[data-copy]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const txt = $(btn.dataset.copy)?.textContent || '';
+    try {
+      await navigator.clipboard.writeText(txt);
+      setStatus('✓ Code kopiert – in /programmieren einfügen!');
+    } catch {
+      setStatus('Konnte nicht automatisch kopieren – bitte markieren & kopieren.', true);
+    }
+  });
+});
+
+playBtn.addEventListener('click', () => (isPlaying ? stopPlayback() : startPlayback()));
+stopBtn.addEventListener('click', () => { stopPlayback(); setStatus('Gestoppt.'); });
+loopBtn.addEventListener('click', () => { loopEnabled = !loopEnabled; renderHeaderAndTransport(); });
+recBtn.addEventListener('click', () => {
+  isRecording = !isRecording;
+  renderHeaderAndTransport();
+  setStatus(isRecording ? '● Aufnahme scharf: Drücke Play und spiele auf der Klaviatur!' : 'Aufnahme beendet.');
+});
+modePatternBtn.addEventListener('click', () => {
+  playMode = 'pattern';
+  renderHeaderAndTransport();
+  if (isPlaying) startPlayback();
+});
+modeSongBtn.addEventListener('click', () => {
+  playMode = 'song';
+  renderHeaderAndTransport();
+  if (isPlaying) startPlayback();
+});
+
+const applyBpm = (val) => {
+  const n = Math.max(40, Math.min(240, Math.round(Number(val) || 120)));
+  song.bpm = n;
+  bpmRange.value = String(n);
+  bpmNum.value = String(n);
+  if (isPlaying) startPlayback();
+};
+bpmRange.addEventListener('input', () => applyBpm(bpmRange.value));
+bpmNum.addEventListener('change', () => applyBpm(bpmNum.value));
+
+timeSigSel.addEventListener('change', () => {
+  pushUndo();
+  stopPlayback();
+  song.timeSig = Number(timeSigSel.value) === 3 ? 3 : 4;
+  renderGrid();
+});
+scaleSel.addEventListener('change', () => {
+  song.scale = scaleSel.value;
+  renderGrid();
+  renderPiano();
+});
+volRange.addEventListener('input', () => audio.setVolume(Number(volRange.value)));
+
+$('mkUndo').addEventListener('click', undo);
+$('mkRedo').addEventListener('click', redo);
+
+$('mkPatAdd').addEventListener('click', () => {
+  pushUndo();
+  const cur = getActivePattern();
+  const newTracks = (cur?.tracks || [makeTrack('piano'), makeTrack('drums')]).map((t) => ({
+    ...deepClone(t),
+    id: uid('tr'),
+    notes: [],
+  }));
+  const p = makePattern(`Muster ${song.patterns.length + 1}`, cur?.bars || 2, newTracks);
+  song.patterns.push(p);
+  song.activePatternId = p.id;
+  song.activeTrackId = p.tracks[0]?.id || null;
+  renderAll();
+});
+
+$('mkPatDup').addEventListener('click', () => {
+  const cur = getActivePattern();
+  if (!cur) return;
+  pushUndo();
+  const copy = deepClone(cur);
+  copy.id = uid('pat');
+  copy.name = `${cur.name} 2`.slice(0, 24);
+  copy.tracks.forEach((t) => { t.id = uid('tr'); });
+  song.patterns.push(copy);
+  song.activePatternId = copy.id;
+  song.activeTrackId = copy.tracks[0]?.id || null;
+  renderAll();
+});
+
+$('mkPatDel').addEventListener('click', () => {
+  if (song.patterns.length <= 1) { setStatus('Mindestens ein Muster muss bleiben.', true); return; }
+  const cur = getActivePattern();
+  if (!cur) return;
+  pushUndo();
+  song.patterns = song.patterns.filter((p) => p.id !== cur.id);
+  song.arrangement = song.arrangement.filter((id) => id !== cur.id);
+  song.activePatternId = song.patterns[0].id;
+  song.activeTrackId = song.patterns[0].tracks[0]?.id || null;
+  renderAll();
+});
+
+patNameInput.addEventListener('input', () => {
+  const cur = getActivePattern();
+  if (!cur) return;
+  cur.name = patNameInput.value || 'Muster';
+  renderPatterns();
+  renderArranger();
+});
+patBarsSel.addEventListener('change', () => {
+  const cur = getActivePattern();
+  if (!cur) return;
+  pushUndo();
+  cur.bars = Math.max(1, Math.min(8, Number(patBarsSel.value) || 2));
+  const maxSteps = patternSteps(cur);
+  for (const t of cur.tracks) t.notes = t.notes.filter((n) => n.step < maxSteps);
+  renderPatterns();
+  renderGrid();
+});
+
+$('mkTrackAdd').addEventListener('click', openVoicePicker);
+$('mkClearTrack').addEventListener('click', () => {
+  const tr = getActiveTrack();
+  if (!tr || !tr.notes.length) return;
+  pushUndo();
+  tr.notes = [];
+  renderTracks();
+  renderGrid();
+  setStatus(`Spur „${tr.name}“ geleert.`);
+});
+
+// Dock tabs
+$('mkTabKeys').addEventListener('click', () => {
+  $('mkTabKeys').setAttribute('aria-pressed', 'true');
+  $('mkTabSfx').setAttribute('aria-pressed', 'false');
+  keysWrapEl.hidden = false;
+  sfxGridEl.hidden = true;
+});
+$('mkTabSfx').addEventListener('click', () => {
+  $('mkTabKeys').setAttribute('aria-pressed', 'false');
+  $('mkTabSfx').setAttribute('aria-pressed', 'true');
+  keysWrapEl.hidden = true;
+  sfxGridEl.hidden = false;
+});
+$('mkOctDown').addEventListener('click', () => { liveOctave = Math.max(2, liveOctave - 1); renderPiano(); });
+$('mkOctUp').addEventListener('click', () => { liveOctave = Math.min(6, liveOctave + 1); renderPiano(); });
+
+// Header actions
+$('mkNew').addEventListener('click', () => {
+  renderTemplateButtons($('mkNewTplGrid'), 'mkNewModal');
+  openModal('mkNewModal');
+});
+$('mkOpen').addEventListener('click', openLibraryModal);
+$('mkSave').addEventListener('click', () => {
+  $('mkSaveName').value = song.name || 'Mein Lied';
+  openModal('mkSaveModal');
+});
+$('mkSaveConfirm').addEventListener('click', async () => {
+  const name = $('mkSaveName').value.trim() || 'Mein Lied';
+  song.name = name;
+  try {
+    await saveProjectDb(deepClone(song));
+    if ($('mkSaveAlsoMidi').checked) {
+      const midiName = safeMidiName(name);
+      const bytes = buildMidiBytesFromSong();
+      await saveMidiFile(midiName, bytes);
+      setStatus(`✓ Gespeichert! In /programmieren nutzbar: PLAYMIDI "${midiName}", TRUE`);
+    } else {
+      setStatus(`✓ Projekt „${name}“ gespeichert.`);
+    }
+    songTitleEl.textContent = song.name;
+    closeModal('mkSaveModal');
+  } catch (err) {
+    setStatus('Speichern fehlgeschlagen: ' + err.message, true);
+  }
+});
+
+$('mkExportMid').addEventListener('click', () => {
+  try {
+    const bytes = buildMidiBytesFromSong();
+    const fname = safeMidiName(song.name);
+    downloadBlob(new Blob([bytes], { type: 'audio/midi' }), fname);
+    setStatus(`✓ „${fname}“ heruntergeladen!`);
+  } catch (err) {
+    setStatus('MIDI-Export fehlgeschlagen: ' + err.message, true);
+  }
+});
+
+$('mkImportMid').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    importMidiBytes(buf, file.name);
+  } catch (err) {
+    setStatus('MIDI-Import fehlgeschlagen: ' + err.message, true);
+  }
+});
+
+document.querySelectorAll('[data-builtin-mid]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const url = btn.dataset.builtinMid;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Datei nicht erreichbar');
+      const buf = new Uint8Array(await res.arrayBuffer());
+      importMidiBytes(buf, url.split('/').pop());
+      closeModal('mkOpenModal');
+    } catch (err) {
+      setStatus('Konnte MIDI nicht laden: ' + err.message, true);
+    }
+  });
+});
+
+$('mkExportJson').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(song, null, 2)], { type: 'application/json' });
+  downloadBlob(blob, `${safeMidiName(song.name).replace(/\.mid$/, '')}.kikimusic.json`);
+});
+$('mkImportJson').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!Array.isArray(parsed?.patterns) || !parsed.patterns.length) throw new Error('Ungültige Projektdatei.');
+    pushUndo();
+    stopPlayback();
+    song = parsed;
+    selectedArrIndex = 0;
+    closeModal('mkOpenModal');
+    renderAll();
+    setStatus(`✓ Projekt „${song.name}“ importiert.`);
+  } catch (err) {
+    setStatus('JSON-Import fehlgeschlagen: ' + err.message, true);
+  }
+});
+
+$('mkExportCode').addEventListener('click', openCodeModal);
+$('mkSaveMidiForBasic').addEventListener('click', async () => {
+  try {
+    const midiName = safeMidiName(song.name);
+    const bytes = buildMidiBytesFromSong();
+    await saveMidiFile(midiName, bytes);
+    setStatus(`✓ „${midiName}“ in Kiki gespeichert – läuft sofort mit PLAYMIDI!`);
+  } catch (err) {
+    setStatus('Fehler: ' + err.message, true);
+  }
+});
+$('mkTestMml').addEventListener('click', () => {
+  const txt = $('mkMmlCode').textContent || '';
+  const m = txt.match(/PLAY\s+"([^"]+)"/);
+  if (m) {
+    stopPlayback();
+    audio.playMml(m[1], false);
+    setStatus('♪ Spiele MML-Vorschau…');
+  }
+});
+
+// Drag & Drop .mid directly onto the grid
+gridScrollEl.addEventListener('dragover', (e) => { e.preventDefault(); });
+gridScrollEl.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  if (/\.midi?$/i.test(file.name)) {
+    try {
+      importMidiBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+    } catch (err) {
+      setStatus('MIDI-Import fehlgeschlagen: ' + err.message, true);
+    }
+  }
+});
+
+// Keyboard shortcuts & live piano keys
+window.addEventListener('keydown', (e) => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    isPlaying ? stopPlayback() : startPlayback();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    e.shiftKey ? redo() : undo();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    redo();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const hit = KEYBOARD_MAP.find((k) => k.key === e.key.toLowerCase());
+  if (hit) {
+    const midi = (liveOctave + 1) * 12 + hit.off;
+    const keyEl = pianoEl.querySelector(`[data-midi="${midi}"]`);
+    triggerLiveNote(midi, keyEl);
+  }
+});
+
+renderSfxPads();
+renderAll();
