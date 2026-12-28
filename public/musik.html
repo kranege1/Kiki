@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=109" />
-<link rel="stylesheet" href="/musik-studio.css?v=109" />
+<link rel="stylesheet" href="/styles.css?v=110" />
+<link rel="stylesheet" href="/musik-studio.css?v=110" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v109</span>
+      <span class="ide-version-badge" id="musikVersion">v110</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -32,6 +32,7 @@
 
   <section class="musik-transport" aria-label="Steuerung">
     <div class="mk-tr-group">
+      <button type="button" class="btn small ghost mk-toggle" id="mkSidebarToggle" aria-pressed="true" title="Muster &amp; Spuren ein-/ausblenden">☰ Spuren</button>
       <button type="button" class="btn small" id="mkPlay" title="Abspielen / Pause (Leertaste)">▶ Play</button>
       <button type="button" class="btn small ghost" id="mkStop" title="Stopp">⏹</button>
       <button type="button" class="btn small ghost mk-toggle" id="mkLoop" aria-pressed="true" title="Schleife an/aus">🔁</button>
@@ -113,7 +114,7 @@
 
       <section class="mk-panel mk-tracks-panel">
         <div class="mk-panel-head">
-          <h2>🎚 Spuren</h2>
+          <h2>🎛 Spuren</h2>
           <button type="button" class="mk-icon-btn" id="mkTrackAdd" title="Neue Spur hinzufügen">＋</button>
         </div>
         <div class="mk-track-list" id="mkTrackList"></div>
@@ -294,6 +295,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=109"></script>
+<script type="module" src="/musik-studio.js?v=110"></script>
 </body>
 </html>

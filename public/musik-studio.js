@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=109';
+} from '/code-audio.js?v=110';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=109';
+} from '/musik-notation.js?v=110';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=109';
+} from '/musik-falling.js?v=110';
 
-const APP_VERSION = 'v109';
+const APP_VERSION = 'v110';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -409,6 +409,8 @@ const patListEl = $('mkPatList');
 const patNameInput = $('mkPatName');
 const patBarsSel = $('mkPatBars');
 const trackListEl = $('mkTrackList');
+const musikMainEl = document.querySelector('.musik-main');
+const sidebarToggleBtn = $('mkSidebarToggle');
 const arrangerEl = $('mkArranger');
 const arrToggleBtn = $('mkArrToggle');
 const arrCountEl = $('mkArrCount');
@@ -459,6 +461,7 @@ let pausedStep = 0;    // saved step position for Pause/Resume in pattern/song m
 let isPaused = false;
 let bpmRestartTimer = null;
 let arrangerCollapsed = false;
+let sidebarHidden = false;
 let isPlaying = false;
 let isRecording = false;
 let liveOctave = 3; // 3 full octaves: O3..O5 (C3..B5)
@@ -597,15 +600,59 @@ function renderPatterns() {
   }
 }
 
+function trackGroupKey(tr) {
+  return tr?.groupKey || `${tr?.voice || 'piano'}:${tr?.name || ''}`;
+}
+
+function propagateTrackMix(sourceTr, patch) {
+  const key = trackGroupKey(sourceTr);
+  for (const p of song.patterns) {
+    for (const t of p.tracks) {
+      if (trackGroupKey(t) === key) Object.assign(t, patch);
+    }
+  }
+}
+
+function getActiveMixMap() {
+  const pat = getActivePattern();
+  const map = new Map();
+  let hasSolo = false;
+  for (const t of pat?.tracks || []) {
+    if (t.solo) hasSolo = true;
+    map.set(trackGroupKey(t), { muted: Boolean(t.muted), solo: Boolean(t.solo), volume: Number(t.volume ?? 0.85) });
+  }
+  return { map, hasSolo };
+}
+
+function refreshMixAfterChange({ volumeOnly = false } = {}) {
+  rebuildTimelineNotesSec();
+  if (playMode === 'original' && rawMidi && isPlaying) {
+    origOffsetSec = getCurrentRawCanonSec();
+    playStartAudioTime = audio.getAudioTime();
+    if (bpmRestartTimer) clearTimeout(bpmRestartTimer);
+    if (volumeOnly) {
+      bpmRestartTimer = setTimeout(() => {
+        if (isPlaying && playMode === 'original') startPlayback({ keepPos: true });
+      }, 70);
+    } else {
+      startPlayback({ keepPos: true });
+    }
+  } else if (!isPlaying && editorView === 'falling') {
+    drawFallingFrame(getCurrentVisualTimeSec());
+  }
+}
+
 function renderTracks() {
   const pat = getActivePattern();
   const activeTr = getActiveTrack();
   trackListEl.innerHTML = '';
   if (!pat) return;
+  const hasAnySolo = pat.tracks.some((x) => x.solo);
   for (const tr of pat.tracks) {
     const meta = voiceMeta(tr.voice, tr.isDrum);
+    const silenced = tr.muted || (hasAnySolo && !tr.solo);
     const item = document.createElement('div');
-    item.className = `mk-track-item${tr.id === activeTr?.id ? ' active' : ''}${tr.muted ? ' muted' : ''}`;
+    item.className = `mk-track-item${tr.id === activeTr?.id ? ' active' : ''}${silenced ? ' muted' : ''}`;
     item.addEventListener('click', (e) => {
       if (e.target.closest('button, input')) return;
       song.activeTrackId = tr.id;
@@ -629,8 +676,9 @@ function renderTracks() {
     mBtn.textContent = 'M';
     mBtn.title = 'Stummschalten';
     mBtn.addEventListener('click', () => {
-      tr.muted = !tr.muted;
+      propagateTrackMix(tr, { muted: !tr.muted });
       renderTracks();
+      refreshMixAfterChange({ volumeOnly: false });
     });
 
     const sBtn = document.createElement('button');
@@ -639,8 +687,9 @@ function renderTracks() {
     sBtn.textContent = 'S';
     sBtn.title = 'Solo';
     sBtn.addEventListener('click', () => {
-      tr.solo = !tr.solo;
+      propagateTrackMix(tr, { solo: !tr.solo });
       renderTracks();
+      refreshMixAfterChange({ volumeOnly: false });
     });
 
     const vol = document.createElement('input');
@@ -649,7 +698,10 @@ function renderTracks() {
     vol.max = '100';
     vol.value = String(Math.round((tr.volume ?? 0.8) * 100));
     vol.title = 'Spurlautstärke';
-    vol.addEventListener('input', () => { tr.volume = Number(vol.value) / 100; });
+    vol.addEventListener('input', () => {
+      propagateTrackMix(tr, { volume: Number(vol.value) / 100 });
+      refreshMixAfterChange({ volumeOnly: true });
+    });
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -1313,15 +1365,28 @@ function getRawTempoScale() {
 function getScaledRawMidi() {
   if (!rawMidi) return null;
   const scale = getRawTempoScale();
-  if (Math.abs(scale - 1) < 0.001) return rawMidi.parsed;
-  return {
-    ...rawMidi.parsed,
-    totalSec: Math.max(0.2, (rawMidi.parsed.totalSec || 1) / scale),
-    notes: rawMidi.parsed.notes.map((n) => ({
+  const { map, hasSolo } = getActiveMixMap();
+  const filtered = [];
+  for (const n of rawMidi.parsed.notes) {
+    const mix = n.groupKey ? map.get(n.groupKey) : null;
+    if (mix) {
+      if (mix.muted || (hasSolo && !mix.solo)) continue;
+    } else if (hasSolo) {
+      continue;
+    }
+    const volScale = mix ? Math.max(0, Math.min(1.5, mix.volume)) : 1;
+    if (volScale <= 0.005) continue;
+    filtered.push({
       ...n,
       startSec: n.startSec / scale,
       durSec: Math.max(0.03, n.durSec / scale),
-    })),
+      vel: Math.max(0.03, Math.min(1, (n.vel ?? 0.8) * volScale)),
+    });
+  }
+  return {
+    ...rawMidi.parsed,
+    totalSec: Math.max(0.2, (rawMidi.parsed.totalSec || 1) / scale),
+    notes: filtered,
   };
 }
 
@@ -1706,6 +1771,7 @@ function importMidiBytes(bytes, filename) {
   for (let pi = 0; pi <= maxPatIdx; pi++) {
     const tracks = cappedDefs.map((def) => {
       const tr = makeTrack(def.voice, def.label);
+      tr.groupKey = def.key;
       if (def.color) tr.color = def.color;
       newClefs[tr.id] = def.clef;
       return tr;
@@ -1715,13 +1781,19 @@ function importMidiBytes(bytes, filename) {
     patterns[pi]._byKey = byKey;
   }
 
-  for (const n of parsed.notes) {
+  // Tag every raw MIDI note with its matching track groupKey so Mute/Solo/Volume work in Original mode too!
+  const taggedNotes = parsed.notes.map((n) => {
+    const voice = n.isDrum ? 'drums' : programToVoice(n.program || 0);
+    const groupKey = (voice === 'piano' && splitPianoHands) ? (n.midi < 58 ? 'piano-lh' : 'piano-rh') : voice;
+    return { ...n, groupKey };
+  });
+  const taggedParsed = { ...parsed, notes: taggedNotes };
+
+  for (const n of taggedNotes) {
     const startStep = Math.max(0, Math.round(n.startSec / stepSec));
     const patIdx = Math.floor(startStep / patSteps);
     if (patIdx > maxPatIdx) continue;
-    const voice = n.isDrum ? 'drums' : programToVoice(n.program || 0);
-    const key = (voice === 'piano' && splitPianoHands) ? (n.midi < 58 ? 'piano-lh' : 'piano-rh') : voice;
-    const tr = patterns[patIdx]._byKey.get(key);
+    const tr = patterns[patIdx]._byKey.get(n.groupKey);
     if (!tr) continue;
     let localStep = startStep % patSteps;
     const lenSteps = Math.max(1, Math.min(patSteps - localStep, Math.round(n.durSec / stepSec)));
@@ -1737,7 +1809,7 @@ function importMidiBytes(bytes, filename) {
   pushUndo();
   stopPlayback();
   scoreClefByTrack = { ...scoreClefByTrack, ...newClefs };
-  rawMidi = { bytes, parsed, filename, bpm };
+  rawMidi = { bytes, parsed: taggedParsed, filename, bpm };
   origOffsetSec = 0;
   playMode = 'original';
   // Collapse the part strip automatically on long imported MIDIs so the screen stays clean!
@@ -1903,6 +1975,14 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
 
 playBtn.addEventListener('click', () => (isPlaying ? pausePlayback() : startPlayback({ keepPos: true })));
 stopBtn.addEventListener('click', () => { stopPlayback(true); setStatus('Gestoppt.'); });
+sidebarToggleBtn?.addEventListener('click', () => {
+  sidebarHidden = !sidebarHidden;
+  musikMainEl?.classList.toggle('sidebar-hidden', sidebarHidden);
+  sidebarToggleBtn.setAttribute('aria-pressed', String(!sidebarHidden));
+  if (editorView === 'falling') {
+    requestAnimationFrame(() => drawFallingFrame(getCurrentVisualTimeSec()));
+  }
+});
 arrToggleBtn?.addEventListener('click', () => {
   arrangerCollapsed = !arrangerCollapsed;
   renderArranger();
