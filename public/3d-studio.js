@@ -5,10 +5,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const DB_NAME = 'kiki-3d-db';
 const SCENES_STORE = 'scenes';
 const TEXTURES_STORE = 'textures';
+const MODELS_STORE = 'models';
 const RAD2DEG = 180 / Math.PI;
 const DEG2RAD = Math.PI / 180;
 
@@ -20,11 +22,12 @@ function openDb() {
       reject(new Error('IndexedDB nicht verfügbar.'));
       return;
     }
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SCENES_STORE)) db.createObjectStore(SCENES_STORE, { keyPath: 'name' });
       if (!db.objectStoreNames.contains(TEXTURES_STORE)) db.createObjectStore(TEXTURES_STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(MODELS_STORE)) db.createObjectStore(MODELS_STORE, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -77,6 +80,26 @@ async function dbGetTexture(id) {
     const tx = db.transaction(TEXTURES_STORE, 'readonly');
     const req = tx.objectStore(TEXTURES_STORE).get(id);
     req.onsuccess = () => res(req.result?.dataUrl || null);
+    req.onerror = () => res(null);
+  });
+}
+
+async function dbPutModel(id, buffer) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(MODELS_STORE, 'readwrite');
+    tx.objectStore(MODELS_STORE).put({ id, buffer });
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+async function dbGetModel(id) {
+  const db = await openDb();
+  return new Promise((res) => {
+    const tx = db.transaction(MODELS_STORE, 'readonly');
+    const req = tx.objectStore(MODELS_STORE).get(id);
+    req.onsuccess = () => res(req.result?.buffer || null);
     req.onerror = () => res(null);
   });
 }
@@ -305,26 +328,128 @@ function defaultName(shape) {
   return `${labels[shape] || 'Objekt'} ${nextId++}`;
 }
 
-function applyMaterialProps(mesh) {
-  const u = mesh.userData;
-  const mat = mesh.material;
-  mat.color.set(u.color || '#e8734a');
-  mat.metalness = Number(u.metalness ?? 0.15);
-  mat.roughness = Number(u.roughness ?? 0.45);
-  const op = Number(u.opacity ?? 1);
-  mat.opacity = op;
-  mat.transparent = op < 0.99;
-  const em = Number(u.emissive ?? 0);
-  mat.emissive.set(em > 0 ? (u.color || '#ffffff') : '#000000');
-  mat.emissiveIntensity = em;
-  mat.envMapIntensity = Number(lightState.env ?? 0.9);
-  const rep = Math.max(1, Number(u.repeat || 1));
-  if (u.customTexData) {
-    mat.map = makeCustomTexture(u.customTexData, rep);
-  } else {
-    mat.map = makeProceduralTexture(u.texture || 'none', rep);
+function applyMaterialProps(obj, overrideColorAndTex = true) {
+  const u = obj.userData;
+  const mats = [];
+  if (obj.isMesh && obj.material) mats.push(obj.material);
+  else if (obj.isGroup) {
+    obj.traverse((child) => {
+      if (child.isMesh && child.material) {
+        if (Array.isArray(child.material)) mats.push(...child.material);
+        else mats.push(child.material);
+      }
+    });
   }
-  mat.needsUpdate = true;
+  const rep = Math.max(1, Number(u.repeat || 1));
+  const tex = u.customTexData
+    ? makeCustomTexture(u.customTexData, rep)
+    : (u.texture && u.texture !== 'none' ? makeProceduralTexture(u.texture, rep) : null);
+
+  for (const mat of mats) {
+    if (overrideColorAndTex && (!obj.isGroup || u.colorTouched)) {
+      if (mat.color && u.color) mat.color.set(u.color);
+    }
+    if ('metalness' in mat) mat.metalness = Number(u.metalness ?? mat.metalness ?? 0.15);
+    if ('roughness' in mat) mat.roughness = Number(u.roughness ?? mat.roughness ?? 0.45);
+    const op = Number(u.opacity ?? 1);
+    if ('opacity' in mat) {
+      mat.opacity = op;
+      mat.transparent = op < 0.99;
+    }
+    if (mat.emissive) {
+      const em = Number(u.emissive ?? 0);
+      if (overrideColorAndTex && em > 0) mat.emissive.set(u.color || '#ffffff');
+      else if (overrideColorAndTex && em === 0 && !obj.isGroup) mat.emissive.set('#000000');
+      mat.emissiveIntensity = em;
+    }
+    if ('envMapIntensity' in mat) mat.envMapIntensity = Number(lightState.env ?? 0.9);
+    if (overrideColorAndTex && (!obj.isGroup || u.customTexData || (u.texture && u.texture !== 'none'))) {
+      if ('map' in mat) mat.map = tex;
+    }
+    mat.needsUpdate = true;
+  }
+}
+
+const gltfLoader = new GLTFLoader();
+
+function loadGlbBuffer(buffer, name = 'Modell', opts = {}) {
+  return new Promise((resolve, reject) => {
+    gltfLoader.parse(
+      buffer,
+      '',
+      (gltf) => {
+        const wrapper = new THREE.Group();
+        const root = gltf.scene || gltf.scenes?.[0];
+        if (!root) { reject(new Error('Leere GLB-Datei.')); return; }
+
+        root.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const m of mats) {
+              if (m && 'envMapIntensity' in m) m.envMapIntensity = lightState.env;
+            }
+          }
+        });
+
+        // Normalize size & rest model cleanly on floor y=0 on fresh import
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        if (!opts.scale) {
+          const factor = (maxDim > 5.5 || maxDim < 0.45) ? (2.4 / maxDim) : 1;
+          root.scale.multiplyScalar(factor);
+          box.setFromObject(root);
+        }
+        const center = box.getCenter(new THREE.Vector3());
+        root.position.x -= center.x;
+        root.position.z -= center.z;
+        root.position.y -= box.min.y;
+
+        wrapper.add(root);
+        const [px, py, pz] = opts.pos || [0, 0, 0];
+        wrapper.position.set(px, py, pz);
+        if (opts.rot) wrapper.rotation.set(opts.rot[0] * DEG2RAD, opts.rot[1] * DEG2RAD, opts.rot[2] * DEG2RAD);
+        if (opts.scale) wrapper.scale.set(opts.scale[0], opts.scale[1], opts.scale[2]);
+        wrapper.userData = {
+          shape: 'glb',
+          modelId: opts.modelId || null,
+          name: opts.name || name,
+          color: opts.color || '#ffffff',
+          colorTouched: Boolean(opts.colorTouched),
+          texture: opts.texture || 'none',
+          customTexId: opts.customTexId || null,
+          customTexData: opts.customTexData || null,
+          metalness: opts.metalness ?? 0.2,
+          roughness: opts.roughness ?? 0.45,
+          opacity: opts.opacity ?? 1,
+          emissive: opts.emissive ?? 0,
+          repeat: opts.repeat ?? 1,
+        };
+        objectsGroup.add(wrapper);
+        resolve(wrapper);
+      },
+      (err) => reject(err || new Error('GLB konnte nicht geladen werden.'))
+    );
+  });
+}
+
+async function importGlbFile(file) {
+  if (!file) return;
+  setStatus(`Lade „${file.name}“…`);
+  try {
+    const buffer = await file.arrayBuffer();
+    const modelId = `glb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    try { await dbPutModel(modelId, buffer); } catch {}
+    pushUndo();
+    const cleanName = file.name.replace(/\.(glb|gltf)$/i, '') || 'GLB-Modell';
+    const group = await loadGlbBuffer(buffer, cleanName, { modelId });
+    selectObject(group);
+    setStatus(`„${cleanName}“ importiert & in IndexedDB gespeichert.`);
+  } catch (err) {
+    setStatus(`GLB-Import fehlgeschlagen: ${err?.message || err}`);
+  }
 }
 
 function addShape(shape, opts = {}) {
@@ -418,6 +543,8 @@ function serializeScene() {
       rot: [m.rotation.x * RAD2DEG, m.rotation.y * RAD2DEG, m.rotation.z * RAD2DEG],
       scale: [m.scale.x, m.scale.y, m.scale.z],
       shape: m.userData.shape,
+      modelId: m.userData.modelId || null,
+      colorTouched: Boolean(m.userData.colorTouched),
       name: m.userData.name,
       color: m.userData.color,
       texture: m.userData.texture,
@@ -440,6 +567,11 @@ async function deserializeScene(data, embeddedTextures = null) {
     let customTexData = null;
     if (obj.customTexId) {
       customTexData = embeddedTextures?.[obj.customTexId] || (await dbGetTexture(obj.customTexId).catch(() => null));
+    }
+    if (obj.shape === 'glb' && obj.modelId) {
+      const buf = await dbGetModel(obj.modelId).catch(() => null);
+      if (buf) await loadGlbBuffer(buf, obj.name || 'GLB-Modell', { ...obj, customTexData });
+      continue;
     }
     addShape(obj.shape || 'box', { ...obj, customTexData });
   }
@@ -553,8 +685,12 @@ function applyLighting() {
   renderer.shadowMap.enabled = Boolean(lightState.shadows);
   floorMat.color.set(m.floor);
   gridHelper.visible = Boolean(lightState.grid);
-  objectsGroup.children.forEach((mesh) => {
-    mesh.material.envMapIntensity = lightState.env;
+  objectsGroup.children.forEach((obj) => {
+    obj.traverse((child) => {
+      if (child.isMesh && child.material && 'envMapIntensity' in child.material) {
+        child.material.envMapIntensity = lightState.env;
+      }
+    });
   });
 }
 
@@ -588,8 +724,14 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(objectsGroup.children, false);
-  selectObject(hits.length ? hits[0].object : null);
+  const hits = raycaster.intersectObjects(objectsGroup.children, true);
+  if (!hits.length) {
+    selectObject(null);
+    return;
+  }
+  let target = hits[0].object;
+  while (target.parent && target.parent !== objectsGroup) target = target.parent;
+  selectObject(target);
 });
 
 /* -------------------------- UI Wire-Up ------------------------------- */
@@ -629,6 +771,7 @@ bindNum('pSclZ', (v) => { selected.scale.z = Math.max(0.05, v); });
 
 const bindMat = (id, key, fmt) => el(id).addEventListener('input', () => {
   if (!selected) return;
+  if (key === 'color') selected.userData.colorTouched = true;
   selected.userData[key] = el(id).type === 'range' ? parseFloat(el(id).value) : el(id).value;
   if (fmt) el(`${id}Val`).textContent = fmt(selected.userData[key]);
   applyMaterialProps(selected);
@@ -687,13 +830,21 @@ el('s3dDuplicate').addEventListener('click', () => {
   if (!selected) return;
   pushUndo();
   const u = selected.userData;
-  const copy = addShape(u.shape, {
-    ...u,
-    name: `${u.name} Kopie`,
-    pos: [selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4],
-    rot: [selected.rotation.x * RAD2DEG, selected.rotation.y * RAD2DEG, selected.rotation.z * RAD2DEG],
-    scale: [selected.scale.x, selected.scale.y, selected.scale.z],
-  });
+  let copy;
+  if (u.shape === 'glb') {
+    copy = selected.clone(true);
+    copy.position.set(selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4);
+    copy.userData = { ...u, name: `${u.name} Kopie` };
+    objectsGroup.add(copy);
+  } else {
+    copy = addShape(u.shape, {
+      ...u,
+      name: `${u.name} Kopie`,
+      pos: [selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4],
+      rot: [selected.rotation.x * RAD2DEG, selected.rotation.y * RAD2DEG, selected.rotation.z * RAD2DEG],
+      scale: [selected.scale.x, selected.scale.y, selected.scale.z],
+    });
+  }
   selectObject(copy);
   setStatus(`„${copy.userData.name}“ erstellt.`);
 });
@@ -823,6 +974,22 @@ el('s3dImportJson').addEventListener('change', (e) => {
     }
   };
   reader.readAsText(file);
+});
+
+el('s3dImportGlb').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) importGlbFile(file);
+});
+
+// Drag & Drop .glb / .gltf directly onto the 3D viewport
+viewport.addEventListener('dragover', (e) => {
+  e.preventDefault();
+});
+viewport.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const file = [...(e.dataTransfer?.files || [])].find((f) => /\.(glb|gltf)$/i.test(f.name));
+  if (file) importGlbFile(file);
 });
 
 el('s3dExportGlb').addEventListener('click', () => {
