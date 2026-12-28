@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=102" />
-<link rel="stylesheet" href="/musik-studio.css?v=102" />
+<link rel="stylesheet" href="/styles.css?v=103" />
+<link rel="stylesheet" href="/musik-studio.css?v=103" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v102</span>
+      <span class="ide-version-badge" id="musikVersion">v103</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -41,6 +41,7 @@
     <div class="mk-tr-group mk-mode-switch" role="group" aria-label="Abspielmodus">
       <button type="button" class="mk-seg" id="mkModePattern" aria-pressed="true" title="Nur das aktive Muster abspielen">Muster</button>
       <button type="button" class="mk-seg" id="mkModeSong" aria-pressed="false" title="Alle Bausteine im Song-Ablauf abspielen">Song</button>
+      <button type="button" class="mk-seg" id="mkModeOriginal" aria-pressed="false" hidden title="Importiertes Original-MIDI ungerastert abspielen (inkl. Triolen &amp; echtem Tempo)">Original</button>
     </div>
 
     <label class="mk-ctrl" title="Tempo in Schlägen pro Minute">
@@ -282,6 +283,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=102"></script>
+<script type="module" src="/musik-studio.js?v=103"></script>
 </body>
 </html>

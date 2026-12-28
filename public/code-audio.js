@@ -654,12 +654,23 @@ export function createAudioEngine({ onStatus } = {}) {
       master.gain.value = volume * 0.25;
       duckGain = ctx.createGain();
       duckGain.gain.value = 1;
-      master.connect(duckGain).connect(ctx.destination);
+      let outNode = ctx.destination;
+      try {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -10;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 4;
+        limiter.attack.value = 0.004;
+        limiter.release.value = 0.16;
+        limiter.connect(ctx.destination);
+        outNode = limiter;
+      } catch {}
+      master.connect(duckGain).connect(outNode);
       try {
         const conv = ctx.createConvolver();
         conv.buffer = createRoomImpulse(ctx, 1.2, 2.8);
         reverbSend = ctx.createGain();
-        reverbSend.gain.value = 0.19;
+        reverbSend.gain.value = 0.16;
         reverbSend.connect(conv).connect(duckGain);
       } catch {}
       sfxGain = ctx.createGain();
@@ -745,7 +756,7 @@ export function createAudioEngine({ onStatus } = {}) {
     src.buffer = buf;
     src.playbackRate.value = Math.max(0.25, Math.min(4, playbackRate));
     const g = c.createGain();
-    const peak = Math.max(0.08, Math.min(1.6, vel * 1.45));
+    const peak = Math.max(0.06, Math.min(1.05, vel * 0.92));
     const hold = Math.max(0.18, dur);
     const release = Math.min(1.4, Math.max(0.28, dur * 0.65));
     g.gain.setValueAtTime(0.0001, start);
@@ -1242,12 +1253,24 @@ export function createAudioEngine({ onStatus } = {}) {
     };
   }
 
+  async function playParsedMidi(seq, { loop = false } = {}) {
+    stop();
+    const token = schedToken;
+    if (!seq?.notes?.length) return false;
+    const hasPiano = seq.notes.some((n) => n.voice === 'piano');
+    if (hasPiano && pianoBuffers.size === 0) await preloadPiano();
+    if (token !== schedToken) return false;
+    scheduleSequence(seq, Boolean(loop), token);
+    return true;
+  }
+
   return {
     tone,
     beep: () => tone(880, 180),
     playSfx,
     playMml,
     playMidi,
+    playParsedMidi,
     playStudioNote,
     preloadPiano,
     isPianoSampled: () => pianoBuffers.size > 0,
