@@ -1,4 +1,4 @@
-/* Pure-SVG 5-line Musical Staff Notation Editor for Kiki Musik-Werkstatt (/musik) */
+/* Pure-SVG 5-line & Grand Staff Musical Notation Editor for Kiki Musik-Werkstatt (/musik) */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -72,76 +72,18 @@ function classifyLength(lenSteps) {
   return { kind: 'sixteenth', dotted: false, flags: 2, hollow: false, stem: true };
 }
 
-function drawNoteGlyph(parent, x, y, lenSteps, { color = '#1f1b17', stemUp = true, isDrumX = false, label = null } = {}) {
-  const info = classifyLength(lenSteps);
-  const g = el('g', { class: 'mk-score-note' });
-
-  if (isDrumX) {
-    g.append(
-      el('line', { x1: x - 5, y1: y - 5, x2: x + 5, y2: y + 5, stroke: color, 'stroke-width': 2.1, 'stroke-linecap': 'round' }),
-      el('line', { x1: x + 5, y1: y - 5, x2: x - 5, y2: y + 5, stroke: color, 'stroke-width': 2.1, 'stroke-linecap': 'round' })
-    );
-  } else {
-    g.append(el('ellipse', {
-      cx: x,
-      cy: y,
-      rx: info.kind === 'whole' ? 7.8 : 6.6,
-      ry: info.kind === 'whole' ? 5.2 : 4.8,
-      transform: info.kind === 'whole' ? null : `rotate(-18 ${x} ${y})`,
-      fill: info.hollow ? '#fffdf9' : color,
-      stroke: color,
-      'stroke-width': info.hollow ? 2.2 : 1.1,
-    }));
-  }
-
-  if (info.dotted) {
-    g.append(el('circle', { cx: x + 10.5, cy: y - 1, r: 2.1, fill: color }));
-  }
-
-  if (info.stem) {
-    const stemX = stemUp ? x + 5.8 : x - 5.8;
-    const stemLen = 32;
-    const y2 = stemUp ? y - stemLen : y + stemLen;
-    g.append(el('line', {
-      x1: stemX, y1: y, x2: stemX, y2,
-      stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round',
-    }));
-    for (let f = 0; f < info.flags; f++) {
-      const fy = stemUp ? y2 + f * 7.2 : y2 - f * 7.2;
-      const d = stemUp
-        ? `M ${stemX} ${fy} C ${stemX + 8.5} ${fy + 2.5}, ${stemX + 9.5} ${fy + 8.5}, ${stemX + 4.5} ${fy + 12.5}`
-        : `M ${stemX} ${fy} C ${stemX + 8.5} ${fy - 2.5}, ${stemX + 9.5} ${fy - 8.5}, ${stemX + 4.5} ${fy - 12.5}`;
-      g.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.0, 'stroke-linecap': 'round' }));
-    }
-  }
-
-  if (label) {
-    g.append(el('text', {
-      x,
-      y: y + (stemUp ? 17 : -12),
-      'text-anchor': 'middle',
-      'font-size': 9.5,
-      'font-weight': 700,
-      fill: '#6c5a4a',
-      'font-family': 'system-ui, -apple-system, sans-serif',
-    }, label));
-  }
-  parent.append(g);
-  return g;
-}
-
 /**
- * Draws a crisp vector treble (G) clef mathematically centered on the G4 line (y = gLineY).
- * The spiral curls around (cx, gLineY) so it sits dead-on line 2 from the bottom on every OS.
+ * Crisp vector treble (G) clef centered mathematically on the G4 line (y = gLineY).
  */
-function drawTrebleClef(parent, cx, gLineY) {
-  const g = el('g', { transform: `translate(${cx}, ${gLineY})`, fill: 'none', stroke: '#1f1b17', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  // Vertical backbone + top loop + bottom curl
+function drawTrebleClef(parent, cx, gLineY, scale = 1) {
+  const g = el('g', {
+    transform: `translate(${cx}, ${gLineY}) scale(${scale})`,
+    fill: 'none', stroke: '#1f1b17', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+  });
   g.append(el('path', {
     d: 'M 1.5 -43 C 7.5 -43, 8.5 -31, 0 -22 C -10.5 -11, -12.5 1.5, -3 8 C 4.5 13, 12 7.5, 11 -1 C 10 -8.5, 2.5 -11, -2.5 -7 C -6.5 -4, -6 1.5, -1.5 3.5',
     'stroke-width': 2.5,
   }));
-  // Inner G-line dot accent (reinforces the spiral wrapping right around G4 = y 0)
   g.append(el('path', {
     d: 'M 1.5 -43 C -3.5 -43, -4 -33, -1 -20 L 2.5 18 C 3 25, -4 28, -8 24.5',
     'stroke-width': 2.3,
@@ -151,11 +93,10 @@ function drawTrebleClef(parent, cx, gLineY) {
 }
 
 /**
- * Draws a crisp vector bass (F) clef mathematically centered on the F3 line (y = fLineY).
- * Both the bulb and the colon dots straddle line 4 from the bottom on every OS.
+ * Crisp vector bass (F) clef centered mathematically on the F3 line (y = fLineY).
  */
-function drawBassClef(parent, cx, fLineY) {
-  const g = el('g', { transform: `translate(${cx}, ${fLineY})` });
+function drawBassClef(parent, cx, fLineY, scale = 1) {
+  const g = el('g', { transform: `translate(${cx}, ${fLineY}) scale(${scale})` });
   g.append(el('circle', { cx: -7, cy: 0, r: 3.6, fill: '#1f1b17' }));
   g.append(el('path', {
     d: 'M -7 0 C -9 -10, 4 -14, 9 -5 C 13 3, 5 18, -9 27',
@@ -166,28 +107,214 @@ function drawBassClef(parent, cx, fLineY) {
   parent.append(g);
 }
 
-function drawLedgerLines(parent, x, diat, clefBottomDiat, yForDiat) {
+/**
+ * Classic curly piano brace joining treble & bass staves.
+ */
+function drawGrandBrace(parent, x, topY, bottomY) {
+  const midY = (topY + bottomY) / 2;
+  const d = `M ${x + 12} ${topY}
+    C ${x - 2} ${topY + 4}, ${x + 3} ${midY - 14}, ${x - 8} ${midY}
+    C ${x + 3} ${midY + 14}, ${x - 2} ${bottomY - 4}, ${x + 12} ${bottomY}
+    C ${x + 3} ${bottomY - 6}, ${x + 7} ${midY + 16}, ${x - 3} ${midY}
+    C ${x + 7} ${midY - 16}, ${x + 3} ${topY + 6}, ${x + 12} ${topY} Z`;
+  parent.append(el('path', { d, fill: '#1f1b17' }));
+}
+
+function drawLedgerLines(parent, x, diat, clefBottomDiat, yForDiat, halfWidth = 11.5) {
   const topDiat = clefBottomDiat + 8;
   if (diat < clefBottomDiat - 1) {
     for (let d = clefBottomDiat - 2; d >= diat; d -= 2) {
       const ly = yForDiat(d);
-      parent.append(el('line', { x1: x - 11, y1: ly, x2: x + 11, y2: ly, stroke: '#5a4e43', 'stroke-width': 1.3 }));
+      parent.append(el('line', { x1: x - halfWidth, y1: ly, x2: x + halfWidth, y2: ly, stroke: '#5a4e43', 'stroke-width': 1.25 }));
     }
   } else if (diat > topDiat + 1) {
     for (let d = topDiat + 2; d <= diat; d += 2) {
       const ly = yForDiat(d);
-      parent.append(el('line', { x1: x - 11, y1: ly, x2: x + 11, y2: ly, stroke: '#5a4e43', 'stroke-width': 1.3 }));
+      parent.append(el('line', { x1: x - halfWidth, y1: ly, x2: x + halfWidth, y2: ly, stroke: '#5a4e43', 'stroke-width': 1.25 }));
+    }
+  }
+}
+
+function drawSingleHead(parent, x, y, lenSteps, { color, isDrumX = false } = {}) {
+  const info = classifyLength(lenSteps);
+  if (isDrumX) {
+    parent.append(
+      el('line', { x1: x - 5, y1: y - 5, x2: x + 5, y2: y + 5, stroke: color, 'stroke-width': 2.1, 'stroke-linecap': 'round' }),
+      el('line', { x1: x + 5, y1: y - 5, x2: x - 5, y2: y + 5, stroke: color, 'stroke-width': 2.1, 'stroke-linecap': 'round' })
+    );
+  } else {
+    parent.append(el('ellipse', {
+      cx: x,
+      cy: y,
+      rx: info.kind === 'whole' ? 7.8 : 6.5,
+      ry: info.kind === 'whole' ? 5.1 : 4.7,
+      transform: info.kind === 'whole' ? null : `rotate(-18 ${x} ${y})`,
+      fill: info.hollow ? '#fffdf9' : color,
+      stroke: color,
+      'stroke-width': info.hollow ? 2.1 : 1.0,
+    }));
+  }
+  if (info.dotted) {
+    parent.append(el('circle', { cx: x + 10.5, cy: y - 1, r: 2.0, fill: color }));
+  }
+  return info;
+}
+
+function drawSharedStem(parent, x, minY, maxY, lenSteps, { color, stemUp }) {
+  const info = classifyLength(lenSteps);
+  if (!info.stem) return;
+  const stemX = stemUp ? x + 5.7 : x - 5.7;
+  const yStart = stemUp ? maxY : minY;
+  const yEnd = stemUp ? minY - 32 : maxY + 32;
+  parent.append(el('line', {
+    x1: stemX, y1: yStart, x2: stemX, y2: yEnd,
+    stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round',
+  }));
+  for (let f = 0; f < info.flags; f++) {
+    const fy = stemUp ? yEnd + f * 7.2 : yEnd - f * 7.2;
+    const d = stemUp
+      ? `M ${stemX} ${fy} C ${stemX + 8.5} ${fy + 2.5}, ${stemX + 9.5} ${fy + 8.5}, ${stemX + 4.5} ${fy + 12.5}`
+      : `M ${stemX} ${fy} C ${stemX + 8.5} ${fy - 2.5}, ${stemX + 9.5} ${fy - 8.5}, ${stemX + 4.5} ${fy - 12.5}`;
+    parent.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.0, 'stroke-linecap': 'round' }));
+  }
+}
+
+/**
+ * Draws chords & single notes cleanly onto one staff:
+ * - ONE shared stem + flag per chord step (no overlapping triple stems!)
+ * - Horizontal offset for adjacent 2nd intervals (e.g., E+F#)
+ * - Staggered sharp (♯) columns so accidentals never collide
+ * - Crisp non-overlapping note-name stack below the staff
+ */
+function renderStaffNotes(notesLayer, staff, notes, {
+  trackRef,
+  xForStep,
+  noteColor,
+  showNames,
+  printMode,
+  isDrum,
+  onToggleNote,
+}) {
+  const { clefMeta, yForDiat, staffBottom, labelBaseY } = staff;
+  // Group notes by step so chord notes share one stem & staggered accidentals
+  const byStep = new Map();
+  for (const n of notes) {
+    if (!byStep.has(n.step)) byStep.set(n.step, []);
+    byStep.get(n.step).push(n);
+  }
+
+  for (const [step, list] of byStep.entries()) {
+    const x = xForStep(step);
+    const items = list.map((n) => {
+      if (isDrum) {
+        const lane = DRUM_STAFF_LANES.find((l) => l.midi === n.midi) || DRUM_STAFF_LANES[2];
+        return { n, diat: clefMeta.bottomDiat + lane.diatOffset, sharp: false, isDrumX: lane.kind === 'x', label: lane.label, y: yForDiat(clefMeta.bottomDiat + lane.diatOffset) };
+      }
+      const { diat, sharp } = midiToDiat(n.midi);
+      return { n, diat, sharp, isDrumX: false, label: formatGermanNote(n.midi).replace(/\d+$/, ''), y: yForDiat(diat) };
+    }).sort((a, b) => a.diat - b.diat); // low -> high
+
+    // Stem direction determined by note farthest from middle line
+    let stemUp = true;
+    if (isDrum) {
+      stemUp = items.some((it) => it.n.midi !== 36);
+    } else {
+      const avgDiat = (items[0].diat + items[items.length - 1].diat) / 2;
+      stemUp = avgDiat < clefMeta.midDiat;
+    }
+
+    // Offset second intervals horizontally so heads don't smash together
+    for (let i = 1; i < items.length; i++) {
+      if (!isDrum && items[i].diat - items[i - 1].diat === 1 && !items[i - 1].offsetX) {
+        items[i].offsetX = stemUp ? 11.5 : -11.5;
+      }
+    }
+
+    // Stagger sharp accidentals into neat columns (top -> bottom)
+    const sharpCols = []; // stores last diat placed in each column
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (!it.sharp) continue;
+      let col = 0;
+      while (col < sharpCols.length && Math.abs(sharpCols[col] - it.diat) <= 4) col++;
+      sharpCols[col] = it.diat;
+      it.sharpCol = col;
+    }
+
+    // Shared stem using shortest note duration in the chord (crisp & readable)
+    const stemLenRef = Math.min(...items.map((it) => it.n.len || 1));
+    const minY = Math.min(...items.map((it) => it.y));
+    const maxY = Math.max(...items.map((it) => it.y));
+    if (!isDrum || items.length > 0) {
+      drawSharedStem(notesLayer, x, minY, maxY, stemLenRef, { color: noteColor, stemUp });
+    }
+
+    // Draw each notehead, ledger lines, sharp, & click target
+    for (const it of items) {
+      const nx = x + (it.offsetX || 0);
+      if (!isDrum) drawLedgerLines(notesLayer, nx, it.diat, clefMeta.bottomDiat, yForDiat);
+      if (it.sharp) {
+        const sx = x - 14.5 - (it.sharpCol || 0) * 10 - (it.offsetX < 0 ? 11 : 0);
+        notesLayer.append(el('text', {
+          x: sx, y: it.y + 4.5,
+          'font-size': 14.5, 'font-weight': 700, fill: noteColor, 'font-family': 'serif',
+        }, '♯'));
+      }
+      const ng = el('g', { class: 'mk-score-note' });
+      drawSingleHead(ng, nx, it.y, it.n.len || 1, { color: noteColor, isDrumX: it.isDrumX });
+      if (!printMode) {
+        ng.style.cursor = 'pointer';
+        const title = document.createElementNS(SVG_NS, 'title');
+        title.textContent = isDrum
+          ? `${it.label} auf Schritt ${it.n.step + 1} (Klick: löschen)`
+          : `${formatGermanNote(it.n.midi)} · Länge ${it.n.len || 1}/16 (Klick: löschen)`;
+        ng.append(title);
+        ng.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onToggleNote?.({ existing: it.n, track: trackRef });
+        });
+        ng.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggleNote?.({ existing: it.n, track: trackRef });
+        });
+      }
+      notesLayer.append(ng);
+    }
+
+    // Clean, non-overlapping note-name stack below the staff (highest -> lowest or bottom-up)
+    if (showNames && items.length) {
+      const lowestNoteY = Math.max(staffBottom, maxY) + (stemUp ? 16 : 44);
+      const startY = Math.max(labelBaseY, lowestNoteY);
+      const uniq = [];
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (!uniq.includes(items[i].label)) uniq.push(items[i].label);
+      }
+      uniq.forEach((lbl, idx) => {
+        notesLayer.append(el('text', {
+          x,
+          y: startY + idx * 10.5,
+          'text-anchor': 'middle',
+          'font-size': 9.2,
+          'font-weight': 700,
+          fill: '#6c5a4a',
+          'font-family': 'system-ui, -apple-system, sans-serif',
+        }, lbl));
+      });
     }
   }
 }
 
 /**
- * Renders the interactive 5-line SVG staff inside `container`.
+ * Renders an interactive 5-line SVG staff (or connected Piano Grand Staff: Treble + Bass!).
  * Returns { stepToX(step) } for smooth playhead animation.
  */
 export function renderNotationView(container, {
   pattern,
   track,
+  grandStaff = false,
+  trebleTrack = null,
+  bassTrack = null,
   timeSig = 4,
   clef = 'treble',
   noteLen = 4,
@@ -202,22 +329,65 @@ export function renderNotationView(container, {
   container.innerHTML = '';
   if (!pattern || !track) return { stepToX: () => 0 };
 
+  const useGrand = Boolean(grandStaff && !track.isDrum);
   const spb = (timeSig || 4) * 4;
   const totalSteps = (pattern.bars || 1) * spb;
-  const stepW = printMode ? 24 : 30;
-  const leftPad = track.isDrum ? 68 : 88;
-  const rightPad = 36;
-  const lineGap = 11; // pixels between adjacent staff lines
-  const halfStep = lineGap / 2; // pixels per diatonic step
-  const staffTop = printMode ? 48 : 66;
-  const staffBottom = staffTop + 4 * lineGap;
-  const svgH = printMode ? 148 : 196;
-  const svgW = Math.max(480, leftPad + totalSteps * stepW + rightPad);
+  const stepW = printMode ? 32 : 42; // generous spacing so chords never look cramped!
+  const leftPad = track.isDrum ? 74 : (useGrand ? 112 : 98);
+  const rightPad = 40;
+  const lineGap = 12;
+  const halfStep = lineGap / 2;
 
-  const clefMeta = CLEF_CONFIG[clef] || CLEF_CONFIG.treble;
-  const yForDiat = (d) => staffBottom - (d - clefMeta.bottomDiat) * halfStep;
+  const staves = [];
+  let svgH;
+  if (useGrand) {
+    const trebleTop = printMode ? 52 : 66;
+    const trebleBottom = trebleTop + 4 * lineGap;
+    const bassTop = trebleBottom + 78; // wide breathing gap between hands!
+    const bassBottom = bassTop + 4 * lineGap;
+    staves.push({
+      role: 'treble',
+      clef: 'treble',
+      clefMeta: CLEF_CONFIG.treble,
+      staffTop: trebleTop,
+      staffBottom: trebleBottom,
+      yForDiat: (d) => trebleBottom - (d - CLEF_CONFIG.treble.bottomDiat) * halfStep,
+      labelBaseY: trebleBottom + 18,
+      trackRef: trebleTrack || track,
+    });
+    staves.push({
+      role: 'bass',
+      clef: 'bass',
+      clefMeta: CLEF_CONFIG.bass,
+      staffTop: bassTop,
+      staffBottom: bassBottom,
+      yForDiat: (d) => bassBottom - (d - CLEF_CONFIG.bass.bottomDiat) * halfStep,
+      labelBaseY: bassBottom + 18,
+      trackRef: bassTrack || track,
+    });
+    svgH = bassBottom + (showNames ? 78 : 48);
+  } else {
+    const staffTop = printMode ? 52 : 68;
+    const staffBottom = staffTop + 4 * lineGap;
+    const cm = CLEF_CONFIG[clef] || CLEF_CONFIG.treble;
+    staves.push({
+      role: clef,
+      clef,
+      clefMeta: cm,
+      staffTop,
+      staffBottom,
+      yForDiat: (d) => staffBottom - (d - cm.bottomDiat) * halfStep,
+      labelBaseY: staffBottom + 20,
+      trackRef: track,
+    });
+    svgH = staffBottom + (showNames ? 82 : 52);
+  }
+
+  const svgW = Math.max(540, leftPad + totalSteps * stepW + rightPad);
   const xForStep = (s) => leftPad + s * stepW + stepW * 0.5;
   const xForBoundary = (s) => leftPad + s * stepW;
+  const topStaffTop = staves[0].staffTop;
+  const botStaffBottom = staves[staves.length - 1].staffBottom;
 
   const svg = el('svg', {
     class: 'mk-score-svg',
@@ -235,216 +405,175 @@ export function renderNotationView(container, {
     rx: printMode ? 0 : 10,
   }));
 
-  // Light beat & bar guides (edit mode only)
+  // Light beat guides & numbers
   if (!printMode) {
     for (let s = 0; s < totalSteps; s++) {
       const isBeat = s % 4 === 0;
       const isBar = s % spb === 0;
       if (isBeat && !isBar) {
         svg.append(el('line', {
-          x1: xForBoundary(s), y1: staffTop - 10,
-          x2: xForBoundary(s), y2: staffBottom + 10,
+          x1: xForBoundary(s), y1: topStaffTop - 8,
+          x2: xForBoundary(s), y2: botStaffBottom + 8,
           stroke: 'rgba(0,0,0,0.06)', 'stroke-width': 1, 'stroke-dasharray': '3 3',
         }));
       }
-      // Subtle beat number
       if (isBeat) {
         svg.append(el('text', {
-          x: xForStep(s), y: staffTop - 28,
-          'text-anchor': 'middle', 'font-size': 9, fill: '#9a8a78',
-          'font-weight': 600,
+          x: xForStep(s), y: topStaffTop - 28,
+          'text-anchor': 'middle', 'font-size': 9.5, fill: '#9a8a78', 'font-weight': 700,
         }, String(Math.floor((s % spb) / 4) + 1)));
       }
     }
   }
 
-  // Five staff lines
-  for (let i = 0; i < 5; i++) {
-    const ly = staffTop + i * lineGap;
-    svg.append(el('line', {
-      x1: 14, y1: ly, x2: svgW - 14, y2: ly,
-      stroke: '#3a322a', 'stroke-width': 1.25,
-    }));
+  // Draw five staff lines for each staff
+  const startLineX = useGrand ? 28 : 14;
+  for (const st of staves) {
+    for (let i = 0; i < 5; i++) {
+      const ly = st.staffTop + i * lineGap;
+      svg.append(el('line', {
+        x1: startLineX, y1: ly, x2: svgW - 16, y2: ly,
+        stroke: '#3a322a', 'stroke-width': 1.25,
+      }));
+    }
+    if (useGrand) {
+      svg.append(el('text', {
+        x: startLineX + 4, y: st.staffTop - 10,
+        'font-size': 8.5, 'font-weight': 700, fill: '#8e7d6c',
+      }, st.clef === 'treble' ? 'Rechte Hand' : 'Linke Hand'));
+    }
   }
 
-  // Measure bar lines + bar numbers
+  // Curly piano brace joining treble & bass staves
+  if (useGrand) {
+    drawGrandBrace(svg, 16, topStaffTop, botStaffBottom);
+  }
+
+  // Measure bar lines connecting all staves + bar numbers
   for (let bar = 0; bar <= (pattern.bars || 1); bar++) {
-    const bx = bar === 0 ? 14 : xForBoundary(bar * spb);
+    const bx = bar === 0 ? startLineX : xForBoundary(bar * spb);
     svg.append(el('line', {
-      x1: bx, y1: staffTop, x2: bx, y2: staffBottom,
+      x1: bx, y1: topStaffTop, x2: bx, y2: botStaffBottom,
       stroke: '#2c251f', 'stroke-width': bar === pattern.bars ? 2.4 : 1.3,
     }));
     if (bar < (pattern.bars || 1)) {
       svg.append(el('text', {
-        x: xForBoundary(bar * spb) + 4, y: staffTop - 42,
+        x: xForBoundary(bar * spb) + 4, y: topStaffTop - 42,
         'font-size': 10, 'font-weight': 700, fill: '#6c5a4a',
       }, `Takt ${bar + 1}`));
     }
   }
-  // Closing double barline
   const endX = xForBoundary(totalSteps);
-  if (endX > 24) {
+  if (endX > 28) {
     svg.append(el('line', {
-      x1: endX - 4.5, y1: staffTop, x2: endX - 4.5, y2: staffBottom,
+      x1: endX - 4.5, y1: topStaffTop, x2: endX - 4.5, y2: botStaffBottom,
       stroke: '#2c251f', 'stroke-width': 1.2,
     }));
   }
 
-  // Clef symbol or Drum label
-  if (track.isDrum) {
-    svg.append(el('line', { x1: 28, y1: staffTop + 12, x2: 28, y2: staffBottom - 12, stroke: '#2c251f', 'stroke-width': 4 }));
-    svg.append(el('line', { x1: 38, y1: staffTop + 12, x2: 38, y2: staffBottom - 12, stroke: '#2c251f', 'stroke-width': 4 }));
-    for (const lane of DRUM_STAFF_LANES) {
-      svg.append(el('text', {
-        x: 52, y: yForDiat(clefMeta.bottomDiat + lane.diatOffset) + 3,
-        'font-size': 8.5, 'font-weight': 700, fill: '#6c5a4a',
-      }, lane.label));
-    }
-  } else if (clef === 'bass') {
-    // 4th line from bottom = F3 (staffTop + 1 * lineGap)
-    drawBassClef(svg, 34, staffTop + lineGap);
-  } else {
-    // 2nd line from bottom = G4 (staffTop + 3 * lineGap)
-    drawTrebleClef(svg, 35, staffTop + 3 * lineGap);
-  }
-
-  // Time signature
-  svg.append(
-    el('text', {
-      x: leftPad - 20, y: staffTop + 17, 'text-anchor': 'middle',
-      'font-size': 18, 'font-weight': 800, fill: '#1f1b17', 'font-family': 'serif',
-    }, String(timeSig || 4)),
-    el('text', {
-      x: leftPad - 20, y: staffTop + 37, 'text-anchor': 'middle',
-      'font-size': 18, 'font-weight': 800, fill: '#1f1b17', 'font-family': 'serif',
-    }, '4')
-  );
-
-  // Subtle rest markers for completely empty beats (melodic tracks)
-  if (!track.isDrum) {
-    const occupied = new Set();
-    for (const n of track.notes) {
-      for (let s = n.step; s < n.step + (n.len || 1); s++) occupied.add(s);
-    }
-    for (let bar = 0; bar < (pattern.bars || 1); bar++) {
-      const bStart = bar * spb;
-      const barEmpty = Array.from({ length: spb }, (_, i) => bStart + i).every((s) => !occupied.has(s));
-      if (barEmpty) {
-        svg.append(el('rect', {
-          x: xForStep(bStart + spb / 2 - 0.5) - 7, y: staffTop + lineGap + 1,
-          width: 14, height: 5, fill: '#8e7d6c', opacity: 0.7,
-        }));
-      } else {
-        for (let b = 0; b < timeSig; b++) {
-          const s0 = bStart + b * 4;
-          const beatEmpty = [0, 1, 2, 3].every((k) => !occupied.has(s0 + k));
-          if (beatEmpty) {
-            svg.append(el('text', {
-              x: xForStep(s0 + 1.5), y: staffTop + 30,
-              'text-anchor': 'middle', 'font-size': 22, fill: '#8e7d6c', opacity: 0.65, 'font-family': 'serif',
-            }, '𝄽'));
-          }
-        }
+  // Clefs & time signatures on each staff
+  for (const st of staves) {
+    if (track.isDrum) {
+      svg.append(el('line', { x1: 28, y1: st.staffTop + 12, x2: 28, y2: st.staffBottom - 12, stroke: '#2c251f', 'stroke-width': 4 }));
+      svg.append(el('line', { x1: 38, y1: st.staffTop + 12, x2: 38, y2: st.staffBottom - 12, stroke: '#2c251f', 'stroke-width': 4 }));
+      for (const lane of DRUM_STAFF_LANES) {
+        svg.append(el('text', {
+          x: 52, y: st.yForDiat(st.clefMeta.bottomDiat + lane.diatOffset) + 3,
+          'font-size': 8.5, 'font-weight': 700, fill: '#6c5a4a',
+        }, lane.label));
       }
+    } else if (st.clef === 'bass') {
+      drawBassClef(svg, startLineX + 22, st.staffTop + lineGap, 1.05);
+    } else {
+      drawTrebleClef(svg, startLineX + 23, st.staffTop + 3 * lineGap, 1.05);
     }
+    svg.append(
+      el('text', {
+        x: leftPad - 22, y: st.staffTop + 18, 'text-anchor': 'middle',
+        'font-size': 19, 'font-weight': 800, fill: '#1f1b17', 'font-family': 'serif',
+      }, String(timeSig || 4)),
+      el('text', {
+        x: leftPad - 22, y: st.staffTop + 39, 'text-anchor': 'middle',
+        'font-size': 19, 'font-weight': 800, fill: '#1f1b17', 'font-family': 'serif',
+      }, '4')
+    );
   }
 
-  // Hover ghost preview (edit mode only)
-  const ghostLayer = el('g', { class: 'mk-score-ghost', opacity: 0.4, 'pointer-events': 'none' });
+  // Hover ghost preview layer
+  const ghostLayer = el('g', { class: 'mk-score-ghost', opacity: 0.42, 'pointer-events': 'none' });
   svg.append(ghostLayer);
 
-  // Draw notes
-  const noteColor = printMode ? '#1f1b17' : (track.color || '#e8723f');
+  // Notes layer
   const notesLayer = el('g', { class: 'mk-score-notes' });
   svg.append(notesLayer);
 
-  for (const n of track.notes) {
-    if (n.step >= totalSteps) continue;
-    const x = xForStep(n.step);
-    let y;
-    let isDrumX = false;
-    let stemUp = true;
-    let label = null;
-
-    if (track.isDrum) {
-      const lane = DRUM_STAFF_LANES.find((l) => l.midi === n.midi) || DRUM_STAFF_LANES[2];
-      y = yForDiat(clefMeta.bottomDiat + lane.diatOffset);
-      isDrumX = lane.kind === 'x';
-      stemUp = lane.midi !== 36;
-      label = showNames ? lane.label : null;
+  if (useGrand) {
+    // Same track or separate RH/LH tracks!
+    const sameTrack = trebleTrack && bassTrack && trebleTrack.id === bassTrack.id;
+    let rhNotes, lhNotes;
+    if (trebleTrack && bassTrack && !sameTrack) {
+      rhNotes = trebleTrack.notes.filter((n) => n.step < totalSteps);
+      lhNotes = bassTrack.notes.filter((n) => n.step < totalSteps);
     } else {
-      const { diat, sharp } = midiToDiat(n.midi);
-      y = yForDiat(diat);
-      drawLedgerLines(notesLayer, x, diat, clefMeta.bottomDiat, yForDiat);
-      if (sharp) {
-        notesLayer.append(el('text', {
-          x: x - 14.5, y: y + 4.5,
-          'font-size': 15, 'font-weight': 700, fill: noteColor, 'font-family': 'serif',
-        }, '♯'));
-      }
-      stemUp = diat < clefMeta.midDiat;
-      label = showNames ? formatGermanNote(n.midi).replace(/\d+$/, '') : null;
+      const src = (trebleTrack || track).notes.filter((n) => n.step < totalSteps);
+      rhNotes = src.filter((n) => n.midi >= 60);
+      lhNotes = src.filter((n) => n.midi < 60);
     }
-
-    const ng = drawNoteGlyph(notesLayer, x, y, n.len || 1, { color: noteColor, stemUp, isDrumX, label });
-    if (!printMode) {
-      ng.style.cursor = 'pointer';
-      const title = document.createElementNS(SVG_NS, 'title');
-      title.textContent = track.isDrum
-        ? `Schlag auf Schritt ${n.step + 1} (Klick: löschen)`
-        : `${formatGermanNote(n.midi)} · Länge ${n.len || 1}/16 (Klick: löschen)`;
-      ng.append(title);
-      ng.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onToggleNote?.({ existing: n });
-      });
-      ng.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onToggleNote?.({ existing: n });
-      });
-    }
+    const rhColor = printMode ? '#1f1b17' : ((trebleTrack || track).color || '#e8723f');
+    const lhColor = printMode ? '#1f1b17' : ((bassTrack && bassTrack !== trebleTrack ? bassTrack.color : '#3b82f6') || '#3b82f6');
+    renderStaffNotes(notesLayer, staves[0], rhNotes, { trackRef: trebleTrack || track, xForStep, noteColor: rhColor, showNames, printMode, isDrum: false, onToggleNote });
+    renderStaffNotes(notesLayer, staves[1], lhNotes, { trackRef: bassTrack || track, xForStep, noteColor: lhColor, showNames, printMode, isDrum: false, onToggleNote });
+  } else {
+    const color = printMode ? '#1f1b17' : (track.color || '#e8723f');
+    renderStaffNotes(notesLayer, staves[0], track.notes.filter((n) => n.step < totalSteps), { trackRef: track, xForStep, noteColor: color, showNames, printMode, isDrum: track.isDrum, onToggleNote });
   }
 
-  // Playhead line
+  // Playhead spanning all staves
   if (!printMode) {
     svg.append(el('line', {
       id: 'mkScorePlayhead',
-      x1: leftPad, y1: 12, x2: leftPad, y2: svgH - 12,
-      stroke: '#e11d48', 'stroke-width': 2.2,
+      x1: leftPad, y1: 12, x2: leftPad, y2: botStaffBottom + 14,
+      stroke: '#e11d48', 'stroke-width': 2.3,
       style: 'display:none;pointer-events:none;',
     }));
   }
 
-  // Interactive pointer mapping for placing notes directly on lines/spaces
+  // Interactive pointer mapping across single or Grand Staff
   if (!printMode) {
     const pointerToTarget = (ev) => {
       const rect = svg.getBoundingClientRect();
       const sx = ((ev.clientX - rect.left) / rect.width) * svgW;
       const sy = ((ev.clientY - rect.top) / rect.height) * svgH;
       if (sx < leftPad || sx > xForBoundary(totalSteps)) return null;
-      const rawStep = Math.floor((sx - leftPad) / stepW);
-      const step = Math.max(0, Math.min(totalSteps - 1, rawStep));
+      const step = Math.max(0, Math.min(totalSteps - 1, Math.floor((sx - leftPad) / stepW)));
+
+      // Pick nearest staff vertically
+      let st = staves[0];
+      if (staves.length > 1) {
+        const splitY = (staves[0].staffBottom + staves[1].staffTop) / 2;
+        st = sy >= splitY ? staves[1] : staves[0];
+      }
 
       if (track.isDrum) {
         let best = DRUM_STAFF_LANES[0];
         let bestDist = Infinity;
         for (const l of DRUM_STAFF_LANES) {
-          const ly = yForDiat(clefMeta.bottomDiat + l.diatOffset);
+          const ly = st.yForDiat(st.clefMeta.bottomDiat + l.diatOffset);
           const dist = Math.abs(sy - ly);
           if (dist < bestDist) { bestDist = dist; best = l; }
         }
-        return { step, midi: best.midi, y: yForDiat(clefMeta.bottomDiat + best.diatOffset), label: best.label, isDrumX: best.kind === 'x' };
+        return { staff: st, step, midi: best.midi, y: st.yForDiat(st.clefMeta.bottomDiat + best.diatOffset), label: best.label, isDrumX: best.kind === 'x' };
       }
 
-      const rawDiat = Math.round((staffBottom - sy) / halfStep) + clefMeta.bottomDiat;
-      const clampedDiat = Math.max(clefMeta.bottomDiat - 5, Math.min(clefMeta.bottomDiat + 13, rawDiat));
+      const rawDiat = Math.round((st.staffBottom - sy) / halfStep) + st.clefMeta.bottomDiat;
+      const clampedDiat = Math.max(st.clefMeta.bottomDiat - 5, Math.min(st.clefMeta.bottomDiat + 13, rawDiat));
       const midi = diatToMidi(clampedDiat, sharpMode);
       return {
+        staff: st,
         step,
         midi,
         diat: clampedDiat,
-        y: yForDiat(clampedDiat),
+        y: st.yForDiat(clampedDiat),
         label: formatGermanNote(midi),
         isDrumX: false,
       };
@@ -456,13 +585,11 @@ export function renderNotationView(container, {
       const tgt = pointerToTarget(ev);
       if (!tgt) { onHoverInfo?.(''); return; }
       const x = xForStep(tgt.step);
-      if (!track.isDrum) drawLedgerLines(ghostLayer, x, tgt.diat, clefMeta.bottomDiat, yForDiat);
-      drawNoteGlyph(ghostLayer, x, tgt.y, track.isDrum ? 1 : noteLen, {
-        color: noteColor,
-        stemUp: track.isDrum ? tgt.midi !== 36 : tgt.diat < clefMeta.midDiat,
-        isDrumX: tgt.isDrumX,
-      });
-      onHoverInfo?.(`${tgt.label} · Takt ${Math.floor(tgt.step / spb) + 1}, Schritt ${(tgt.step % spb) + 1}`);
+      const col = tgt.staff.role === 'bass' && useGrand ? '#3b82f6' : (track.color || '#e8723f');
+      if (!track.isDrum) drawLedgerLines(ghostLayer, x, tgt.diat, tgt.staff.clefMeta.bottomDiat, tgt.staff.yForDiat);
+      drawSingleHead(ghostLayer, x, tgt.y, track.isDrum ? 1 : noteLen, { color: col, isDrumX: tgt.isDrumX });
+      const hand = useGrand ? (tgt.staff.clef === 'bass' ? ' (Links)' : ' (Rechts)') : '';
+      onHoverInfo?.(`${tgt.label}${hand} · Takt ${Math.floor(tgt.step / spb) + 1}, Schritt ${(tgt.step % spb) + 1}`);
     });
     svg.addEventListener('pointerleave', () => {
       ghostLayer.innerHTML = '';
@@ -473,8 +600,8 @@ export function renderNotationView(container, {
       const tgt = pointerToTarget(ev);
       if (!tgt) return;
       const len = track.isDrum ? 1 : Math.max(1, Math.min(noteLen, totalSteps - tgt.step));
-      onPreviewMidi?.(tgt.midi, len);
-      onToggleNote?.({ add: { midi: tgt.midi, step: tgt.step, len, vel: 0.85 } });
+      onPreviewMidi?.(tgt.midi, len, tgt.staff.trackRef);
+      onToggleNote?.({ add: { midi: tgt.midi, step: tgt.step, len, vel: 0.85 }, track: tgt.staff.trackRef });
     });
   }
 
@@ -486,12 +613,12 @@ export function renderNotationView(container, {
 }
 
 /**
- * Opens a clean print-ready sheet music popup window for the active pattern.
+ * Opens a clean print-ready sheet music popup window for the active pattern (supports Grand Staff!).
  */
-export function printSheetMusic({ songName, pattern, track, bpm, timeSig, clef, showNames }) {
+export function printSheetMusic({ songName, pattern, track, grandStaff, trebleTrack, bassTrack, bpm, timeSig, clef, showNames }) {
   const host = document.createElement('div');
-  renderNotationView(host, { pattern, track, timeSig, clef, showNames, printMode: true });
-  const win = window.open('', '_blank', 'width=960,height=640');
+  renderNotationView(host, { pattern, track, grandStaff, trebleTrack, bassTrack, timeSig, clef, showNames, printMode: true });
+  const win = window.open('', '_blank', 'width=1020,height=720');
   if (!win) return false;
   const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   win.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8" /><title>${safe(songName)} – Noten</title>
@@ -504,7 +631,7 @@ export function printSheetMusic({ songName, pattern, track, bpm, timeSig, clef, 
   @media print { button { display: none; } body { margin: 12mm; } }
 </style></head><body>
   <h1>🎼 ${safe(songName)}</h1>
-  <div class="meta">${safe(track.name)} · ${safe(pattern.name)} (${pattern.bars} Takte) · ${bpm} BPM · ${timeSig}/4-Takt</div>
+  <div class="meta">${safe(grandStaff ? 'Klavier (Violin- & Bassschlüssel)' : track.name)} · ${safe(pattern.name)} (${pattern.bars} Takte) · ${bpm} BPM · ${timeSig}/4-Takt</div>
   <div class="sheet">${host.innerHTML}</div>
   <p style="margin-top:20px"><button onclick="window.print()" style="padding:8px 16px;font-size:0.95rem;cursor:pointer">🖨 Drucken / Als PDF speichern</button></p>
 </body></html>`);

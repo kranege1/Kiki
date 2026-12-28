@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=103';
+} from '/code-audio.js?v=104';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=103';
+} from '/musik-notation.js?v=104';
 
-const APP_VERSION = 'v103';
+const APP_VERSION = 'v104';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -416,6 +416,7 @@ const scoreScrollEl = $('mkScoreScroll');
 const scoreSharpBtn = $('mkScoreSharp');
 const scoreEraseBtn = $('mkScoreErase');
 const scoreClefBtn = $('mkScoreClef');
+const scoreGrandBtn = $('mkScoreGrand');
 const scoreNamesChk = $('mkScoreNames');
 const scoreHoverEl = $('mkScoreHover');
 const printScoreBtn = $('mkPrintScore');
@@ -447,6 +448,7 @@ let scoreNoteLen = 4; // 16, 8, 4, 2, 1
 let scoreSharp = false;
 let scoreErase = false;
 let scoreShowNames = true;
+let scoreGrandStaff = true; // default ON for piano tracks -> Violin + Bass together!
 let scoreClefByTrack = {}; // trackId -> 'treble' | 'bass'
 let scoreMapper = null;
 
@@ -732,8 +734,25 @@ function renderArranger() {
   });
 }
 
+function findPianoPair(pat, tr) {
+  if (!pat || !tr || tr.isDrum || tr.voice !== 'piano') return null;
+  const rh = pat.tracks.find((t) => t.voice === 'piano' && /rechts|\(rh\)/i.test(t.name));
+  const lh = pat.tracks.find((t) => t.voice === 'piano' && /links|\(lh\)/i.test(t.name));
+  if (rh && lh) return { trebleTrack: rh, bassTrack: lh };
+  return { trebleTrack: tr, bassTrack: tr };
+}
+
 function renderScoreView(pat, tr) {
+  const isPiano = !tr.isDrum && tr.voice === 'piano';
+  const useGrand = Boolean(isPiano && scoreGrandStaff);
+  const pair = useGrand ? findPianoPair(pat, tr) : null;
   const clef = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
+
+  if (scoreGrandBtn) {
+    scoreGrandBtn.hidden = !isPiano;
+    scoreGrandBtn.setAttribute('aria-pressed', String(useGrand));
+  }
+  scoreClefBtn.hidden = useGrand;
   scoreClefBtn.innerHTML = clef === 'bass'
     ? '<svg width="14" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="9" r="2.6" fill="currentColor"/><path d="M7 9 C6 3,15 2,17 8 C18.5 13,13 19,6 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="20.5" cy="6.5" r="1.5" fill="currentColor"/><circle cx="20.5" cy="11.5" r="1.5" fill="currentColor"/></svg><span>Bass</span>'
     : '<svg width="14" height="18" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2 C16 2,16.5 9,11 15 C5 21,4 28,10 30 C15 32,19 28,18 23 C17 19,12 18,9.5 21 C7.5 23,8 26.5,11 27" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 2 C8 2,8 8,10 15 L12 31 C12.2 34,8.5 35,6.5 33" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg><span>Violin</span>';
@@ -747,34 +766,41 @@ function renderScoreView(pat, tr) {
   });
   editorHintEl.textContent = tr.isDrum
     ? 'Schlagzeug-Notation: Klick setzt/löscht Schlag'
-    : 'Klick auf Linie/Zwischenraum setzt Note · Klick auf Note löscht sie';
+    : useGrand
+      ? 'Klavier-Doppelsystem (Violin + Bass): Klick setzt Note in rechter oder linker Hand'
+      : 'Klick auf Linie/Zwischenraum setzt Note · Klick auf Note löscht sie';
 
   scoreMapper = renderNotationView(scoreScrollEl, {
     pattern: pat,
     track: tr,
+    grandStaff: useGrand,
+    trebleTrack: pair?.trebleTrack || null,
+    bassTrack: pair?.bassTrack || null,
     timeSig: song.timeSig || 4,
     clef,
     noteLen: scoreNoteLen,
     sharpMode: scoreSharp,
     eraseMode: scoreErase,
     showNames: scoreShowNames,
-    onPreviewMidi: (midi, len) => {
-      audio.playStudioNote(midi, tr.isDrum ? 0.16 : Math.max(0.18, len * stepDurationSec()), {
-        wave: VOICE_MAP[tr.voice] || 'triangle',
-        voice: tr.voice,
-        vel: tr.volume ?? 0.82,
-        isDrum: tr.isDrum,
+    onPreviewMidi: (midi, len, targetTr) => {
+      const tt = targetTr || tr;
+      audio.playStudioNote(midi, tt.isDrum ? 0.16 : Math.max(0.18, len * stepDurationSec()), {
+        wave: VOICE_MAP[tt.voice] || 'triangle',
+        voice: tt.voice,
+        vel: tt.volume ?? 0.82,
+        isDrum: tt.isDrum,
       });
     },
-    onToggleNote: ({ existing, add }) => {
+    onToggleNote: ({ existing, add, track: targetTr }) => {
+      const tt = targetTr || tr;
       pushUndo();
       if (existing) {
-        const i = tr.notes.indexOf(existing);
-        if (i !== -1) tr.notes.splice(i, 1);
+        const i = tt.notes.indexOf(existing);
+        if (i !== -1) tt.notes.splice(i, 1);
       } else if (add) {
-        const dup = tr.notes.findIndex((n) => n.midi === add.midi && n.step === add.step);
-        if (dup !== -1) tr.notes.splice(dup, 1);
-        else tr.notes.push(add);
+        const dup = tt.notes.findIndex((n) => n.midi === add.midi && n.step === add.step);
+        if (dup !== -1) tt.notes.splice(dup, 1);
+        else tt.notes.push(add);
       }
       renderTracks();
       renderGrid();
@@ -1729,6 +1755,10 @@ scoreClefBtn.addEventListener('click', () => {
   scoreClefByTrack[tr.id] = cur === 'bass' ? 'treble' : 'bass';
   renderGrid();
 });
+scoreGrandBtn?.addEventListener('click', () => {
+  scoreGrandStaff = !scoreGrandStaff;
+  renderGrid();
+});
 scoreNamesChk.addEventListener('change', () => {
   scoreShowNames = scoreNamesChk.checked;
   renderGrid();
@@ -1737,11 +1767,17 @@ printScoreBtn.addEventListener('click', () => {
   const pat = getActivePattern();
   const tr = getActiveTrack();
   if (!pat || !tr) return;
+  const isPiano = !tr.isDrum && tr.voice === 'piano';
+  const useGrand = Boolean(isPiano && scoreGrandStaff);
+  const pair = useGrand ? findPianoPair(pat, tr) : null;
   const clef = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
   const ok = printSheetMusic({
     songName: song.name,
     pattern: pat,
     track: tr,
+    grandStaff: useGrand,
+    trebleTrack: pair?.trebleTrack || null,
+    bassTrack: pair?.bassTrack || null,
     bpm: song.bpm,
     timeSig: song.timeSig || 4,
     clef,

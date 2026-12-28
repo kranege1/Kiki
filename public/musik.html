@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=103" />
-<link rel="stylesheet" href="/musik-studio.css?v=103" />
+<link rel="stylesheet" href="/styles.css?v=104" />
+<link rel="stylesheet" href="/musik-studio.css?v=104" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v103</span>
+      <span class="ide-version-badge" id="musikVersion">v104</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -155,6 +155,7 @@
           <button type="button" class="mk-note-btn" id="mkScoreSharp" aria-pressed="false" title="Kreuz (♯) – Halbton höher">♯<span>Kreuz</span></button>
           <button type="button" class="mk-note-btn" id="mkScoreErase" aria-pressed="false" title="Radierer: Note anklicken zum Löschen">🗑<span>Löschen</span></button>
           <button type="button" class="mk-note-btn" id="mkScoreClef" title="Notenschlüssel umschalten (Violin / Bass)"><svg width="14" height="18" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2 C16 2,16.5 9,11 15 C5 21,4 28,10 30 C15 32,19 28,18 23 C17 19,12 18,9.5 21 C7.5 23,8 26.5,11 27" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 2 C8 2,8 8,10 15 L12 31 C12.2 34,8.5 35,6.5 33" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg><span>Violin</span></button>
+          <button type="button" class="mk-note-btn" id="mkScoreGrand" aria-pressed="true" title="Klavier-Doppelsystem (Violinschlüssel + Bassschlüssel gleichzeitig)"><span>{ Violin + Bass</span></button>
           <label class="mk-score-check"><input type="checkbox" id="mkScoreNames" checked /> Notennamen</label>
           <span class="mk-score-hover muted" id="mkScoreHover"></span>
         </div>
@@ -283,6 +284,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=103"></script>
+<script type="module" src="/musik-studio.js?v=104"></script>
 </body>
 </html>
