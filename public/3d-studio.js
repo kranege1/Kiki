@@ -1107,7 +1107,12 @@ function resizeImageToJpegDataUrl(file, maxSide = 1024) {
   });
 }
 
-el('s3dImageTo3d')?.addEventListener('change', async (e) => {
+let pendingImageFile = null;
+const imgModal = el('s3dImgModal');
+const imgDetailSel = el('s3dImgDetail');
+const imgHintInput = el('s3dImgHint');
+
+el('s3dImageTo3d')?.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
   if (!file) return;
@@ -1119,14 +1124,42 @@ el('s3dImageTo3d')?.addEventListener('change', async (e) => {
     return;
   }
 
-  const hint = prompt('Kurzer Hinweis für Kiki (optional, z. B. „rotes Auto“, „Ritter“, „Baumhaus“):', '') || '';
-  setStatus('✨ Kiki schaut sich dein Bild an und baut das 3D-Modell…');
+  pendingImageFile = file;
+  if (imgHintInput) imgHintInput.value = '';
+  if (imgModal) imgModal.hidden = false;
+  setTimeout(() => imgHintInput?.focus(), 0);
+});
+
+el('s3dImgCancel')?.addEventListener('click', () => {
+  pendingImageFile = null;
+  if (imgModal) imgModal.hidden = true;
+});
+imgModal?.addEventListener('click', (e) => {
+  if (e.target === imgModal) {
+    pendingImageFile = null;
+    imgModal.hidden = true;
+  }
+});
+
+el('s3dImgStart')?.addEventListener('click', async () => {
+  const file = pendingImageFile;
+  if (!file) return;
+  pendingImageFile = null;
+  if (imgModal) imgModal.hidden = true;
+
+  let childId = null;
+  try { childId = localStorage.getItem('ks_child_id'); } catch {}
+  const detail = imgDetailSel?.value || 'medium';
+  const hint = imgHintInput?.value?.trim() || '';
+  const detailLabel = { low: 'Einfach', medium: 'Mittel', high: 'Hoch', ultra: 'Ultra' }[detail] || 'Mittel';
+
+  setStatus(`✨ Kiki baut dein 3D-Modell (Detailgrad: ${detailLabel})…`);
   try {
     const dataUrl = await resizeImageToJpegDataUrl(file, 1024);
     const res = await fetch('/api/readalong/image-to-3d', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ childId, images: [dataUrl], hint }),
+      body: JSON.stringify({ childId, images: [dataUrl], hint, detail }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !Array.isArray(data.objects) || !data.objects.length) {
@@ -1165,7 +1198,7 @@ el('s3dImageTo3d')?.addEventListener('change', async (e) => {
     }
     if (shouldReplace) currentSceneName = data.title || '';
     refreshObjectList();
-    setStatus(`✨ „${data.title}“ aus ${created.length} 3D-Teilen gebaut!`);
+    setStatus(`✨ „${data.title}“ (${detailLabel}) aus ${created.length} 3D-Teilen gebaut!`);
   } catch (err) {
     setStatus(`Bild→3D fehlgeschlagen: ${err?.message || err}`);
   }

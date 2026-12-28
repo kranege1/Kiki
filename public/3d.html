@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>3D-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=86" />
-<link rel="stylesheet" href="/3d-studio.css?v=86" />
+<link rel="stylesheet" href="/styles.css?v=87" />
+<link rel="stylesheet" href="/3d-studio.css?v=87" />
 <script type="importmap">
 {
   "imports": {
@@ -22,7 +22,7 @@
     <div class="studio3d-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧊 3D-Werkstatt</h1>
-      <span class="ide-version-badge" id="studioVersion">v86</span>
+      <span class="ide-version-badge" id="studioVersion">v87</span>
     </div>
     <div class="studio3d-head-actions">
       <button type="button" class="btn small ghost" id="s3dNew" title="Neue leere Szene">📄 Neu</button>
@@ -260,6 +260,30 @@
     </div>
   </section>
 
+  <div class="ide-modal-backdrop" id="s3dImgModal" hidden role="dialog" aria-modal="true" aria-labelledby="s3dImgTitle">
+    <div class="ide-modal-card">
+      <h2 id="s3dImgTitle">✨ Bild → 3D bauen</h2>
+      <p class="muted" style="font-size:.84rem">Wähle den Detailgrad und optional einen kurzen Hinweis für Kiki:</p>
+      <label class="s3d-field">
+        <span>Detailgrad</span>
+        <select id="s3dImgDetail">
+          <option value="low">Einfach (6–14 Teile · sehr schnell)</option>
+          <option value="medium" selected>Mittel (16–32 Teile · Standard)</option>
+          <option value="high">Hoch (32–55 Teile · viele Details)</option>
+          <option value="ultra">Ultra (55–90 Teile · maximal)</option>
+        </select>
+      </label>
+      <label class="s3d-field">
+        <span>Hinweis (optional)</span>
+        <input type="text" id="s3dImgHint" placeholder="z. B. rotes Auto, Ritter, Baumhaus" autocomplete="off" />
+      </label>
+      <div class="ide-modal-actions">
+        <button type="button" class="btn small ghost" id="s3dImgCancel">Abbrechen</button>
+        <button type="button" class="btn small" id="s3dImgStart">✨ Modell bauen</button>
+      </div>
+    </div>
+  </div>
+
   <div class="ide-modal-backdrop" id="s3dLibraryModal" hidden role="dialog" aria-modal="true" aria-labelledby="s3dLibTitle">
     <div class="ide-modal-card s3d-lib-card">
       <div class="s3d-panel-head">
@@ -276,6 +300,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/3d-studio.js?v=86"></script>
+<script type="module" src="/3d-studio.js?v=87"></script>
 </body>
 </html>
