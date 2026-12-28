@@ -1083,6 +1083,94 @@ el('s3dNew').addEventListener('click', () => {
   setStatus('Neue leere 3D-Szene.');
 });
 
+// ✨ Bild → 3D (Gemini Vision builds the uploaded photo/drawing from 3D primitives)
+function resizeImageToJpegDataUrl(file, maxSide = 1024) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Bild konnte nicht gelesen werden.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Ungültiges Bildformat.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+el('s3dImageTo3d')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+
+  let childId = null;
+  try { childId = localStorage.getItem('ks_child_id'); } catch {}
+  if (!childId) {
+    setStatus('Bitte zuerst im Chat ein Profil auswählen (damit Kiki das Bild analysieren darf).');
+    return;
+  }
+
+  const hint = prompt('Kurzer Hinweis für Kiki (optional, z. B. „rotes Auto“, „Ritter“, „Baumhaus“):', '') || '';
+  setStatus('✨ Kiki schaut sich dein Bild an und baut das 3D-Modell…');
+  try {
+    const dataUrl = await resizeImageToJpegDataUrl(file, 1024);
+    const res = await fetch('/api/readalong/image-to-3d', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ childId, images: [dataUrl], hint }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(data.objects) || !data.objects.length) {
+      throw new Error(data.error || 'Kein 3D-Modell erhalten.');
+    }
+
+    pushUndo();
+    const shouldReplace = objectsGroup.children.length === 0 || confirm(`Aktuelle Szene durch „${data.title}“ ersetzen? (Abbrechen = daneben hinzufügen)`);
+    let offsetX = 0;
+    if (shouldReplace) {
+      clearAllObjects(false);
+    } else {
+      offsetX = 3.2;
+    }
+
+    const created = [];
+    for (const o of data.objects) {
+      const m = addShape(o.shape || 'box', {
+        ...o,
+        pos: [(o.pos?.[0] || 0) + offsetX, o.pos?.[1] || 0.7, o.pos?.[2] || 0],
+      });
+      created.push(m);
+    }
+
+    // Ground the generated assembly cleanly so its lowest point sits at y = 0
+    if (created.length) {
+      const box = new THREE.Box3();
+      created.forEach((m) => box.expandByObject(m));
+      if (Number.isFinite(box.min.y) && Math.abs(box.min.y) > 0.02) {
+        created.forEach((m) => {
+          m.position.y -= box.min.y;
+          updateAnimBase(m);
+        });
+      }
+      selectObject(created[0]);
+    }
+    if (shouldReplace) currentSceneName = data.title || '';
+    refreshObjectList();
+    setStatus(`✨ „${data.title}“ aus ${created.length} 3D-Teilen gebaut!`);
+  } catch (err) {
+    setStatus(`Bild→3D fehlgeschlagen: ${err?.message || err}`);
+  }
+});
+
 // Save / Open (IndexedDB)
 function captureThumb() {
   renderer.render(scene, camera);
