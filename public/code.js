@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v125';
+const APP_VERSION = 'v126';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -1830,13 +1830,14 @@ function formatBasicLine(raw, subCase = userSubCaseMap()) {
       const isAssign = nextNonSpace === '=';
       const isCallContext = !isMember && !isDecl && !isAssign && (prevTokenUp === 'CALL' || nextNonSpace === '(' || prevTokenUp === '');
 
-      if (up === 'ENDIF') {
+      const isStmtStart = !isMember && !isDecl && !isAssign && (prevTokenUp === '' || prevTokenUp === ':');
+      if (isStmtStart && up === 'ENDIF') {
         out += 'END IF';
-      } else if (up === 'ENDSUB') {
+      } else if (isStmtStart && up === 'ENDSUB') {
         out += 'END SUB';
-      } else if (up === 'ENDFUNCTION') {
+      } else if (isStmtStart && up === 'ENDFUNCTION') {
         out += 'END FUNCTION';
-      } else if (up === 'ENDSELECT') {
+      } else if (isStmtStart && up === 'ENDSELECT') {
         out += 'END SELECT';
       } else if (VB_CASE[up]) {
         out += VB_CASE[up];

@@ -1207,7 +1207,7 @@ DIM upHP AS INTEGER, upDmg AS INTEGER, upSpd AS INTEGER
 DIM spielModus AS INTEGER ' 1 = Juwelenjagd, 2 = Showdown
 DIM screen AS INTEGER     ' 0 = Spiel, 1 = Ergebnis, 2 = Hauptmenü, 3 = Brawler, 4 = Shop
 DIM shopMsg AS STRING, shopMsgTick AS INTEGER
-DIM endTitel AS STRING, endSub AS STRING, endWin AS INTEGER
+DIM endTitel AS STRING, endText AS STRING, endWin AS INTEGER
 DIM lastDeltaT AS INTEGER, lastDeltaC AS INTEGER
 DIM rawMap AS STRING
 
@@ -1491,7 +1491,7 @@ END SUB
 SUB BeendeMatch(sieg, titel, subTxt, dT, dC)
   endWin = sieg
   endTitel = titel
-  endSub = subTxt
+  endText = subTxt
   lastDeltaT = dT
   lastDeltaC = dC
   trophaeen = MAX(0, trophaeen + dT)
@@ -1757,7 +1757,7 @@ SUB MaleErgebnis()
 
   DRAWIMAGE brImg(aktivBrawler), 50, 39.5, 13.5
   COLOR IIF(endWin = 1, "#fde047", "#fca5a5") : TEXT endTitel, 26, 46.8
-  COLOR "#e5e7eb" : TEXT endSub, 26, 31.8
+  COLOR "#e5e7eb" : TEXT endText, 26, 31.8
   COLOR "#fde047"
   TEXT IIF(lastDeltaT >= 0, "+" & lastDeltaT, "" & lastDeltaT) & " 🏆   +" & lastDeltaC & " 🪙   (Gesamt: " & trophaeen & "🏆 / " & muenzen & "🪙)", 23.5, 25.5
 
