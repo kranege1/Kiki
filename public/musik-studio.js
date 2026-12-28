@@ -10,25 +10,25 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=120';
+} from '/code-audio.js?v=121';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=120';
+} from '/musik-notation.js?v=121';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=120';
-import { createWebMidiInput } from '/musik-midi.js?v=120';
+} from '/musik-falling.js?v=121';
+import { createWebMidiInput } from '/musik-midi.js?v=121';
 import {
   clearSoundFontFromDb,
   createSoundFontEngine,
   loadSoundFontFromDb,
   saveSoundFontToDb,
-} from '/musik-soundfont.js?v=120';
+} from '/musik-soundfont.js?v=121';
 
-const APP_VERSION = 'v120';
+const APP_VERSION = 'v121';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -459,6 +459,7 @@ const editorHintEl = $('mkEditorHint');
 const pianoEl = $('mkPiano');
 const octLabelEl = $('mkOctLabel');
 const octCountEl = $('mkOctCount');
+const octCountValEl = $('mkOctCountVal');
 const sfxGridEl = $('mkSfxGrid');
 const keysWrapEl = $('mkKeysWrap');
 
@@ -1217,6 +1218,7 @@ function renderPiano() {
   const endOct = liveOctave + liveOctaveCount - 1;
   octLabelEl.textContent = `O${liveOctave}–O${endOct}`;
   if (octCountEl) octCountEl.value = String(liveOctaveCount);
+  if (octCountValEl) octCountValEl.textContent = `${liveOctaveCount} Okt.`;
   const tabKeysEl = $('mkTabKeys');
   if (tabKeysEl) tabKeysEl.textContent = `🎹 Live-Klaviatur (${liveOctaveCount} Okt.)`;
   pianoEl.setAttribute('aria-label', `${liveOctaveCount}-Oktaven-Bildschirmklavier`);
@@ -2668,7 +2670,7 @@ $('mkOctUp').addEventListener('click', () => {
   renderPiano();
   drawFallingFrame(getCurrentVisualTimeSec());
 });
-octCountEl?.addEventListener('change', () => {
+octCountEl?.addEventListener('input', () => {
   releaseAllLiveKeys();
   liveOctaveCount = Math.max(2, Math.min(8, Number(octCountEl.value) || LIVE_OCTAVE_COUNT));
   const maxBase = Math.max(1, 9 - liveOctaveCount);

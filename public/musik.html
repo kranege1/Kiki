@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=120" />
-<link rel="stylesheet" href="/musik-studio.css?v=120" />
+<link rel="stylesheet" href="/styles.css?v=121" />
+<link rel="stylesheet" href="/musik-studio.css?v=121" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v120</span>
+      <span class="ide-version-badge" id="musikVersion">v121</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -190,17 +190,12 @@
             <button type="button" class="mk-icon-btn" id="mkOctDown" title="Eine Oktave tiefer">−</button>
             <span id="mkOctLabel">O3–O5</span>
             <button type="button" class="mk-icon-btn" id="mkOctUp" title="Eine Oktave höher">＋</button>
+            <label class="mk-oct-slider-wrap" title="Anzahl der sichtbaren Oktaven (2–8)">
+              <input type="range" id="mkOctCount" class="mk-oct-count-slider" min="2" max="8" step="1" value="3" aria-label="Anzahl der Oktaven" />
+              <span id="mkOctCountVal">3 Okt.</span>
+            </label>
           </div>
-          <select id="mkOctCount" class="mk-oct-count-select" aria-label="Anzahl der Oktaven" title="Anzahl der sichtbaren Oktaven (2–8)">
-            <option value="2">2 Okt.</option>
-            <option value="3" selected>3 Okt.</option>
-            <option value="4">4 Okt.</option>
-            <option value="5">5 Okt.</option>
-            <option value="6">6 Okt.</option>
-            <option value="7">7 Okt.</option>
-            <option value="8">8 Okt.</option>
-          </select>
-          <span class="mk-status" id="mkStatus">Bereit · Leertaste: Play/Stop · Tasten A–K: mittlere Oktave</span>
+          <span class="mk-status" id="mkStatus">Bereit · Leertaste: Play/Stop · Tasten A–K (W,E,T,Z,U)</span>
         </div>
       </footer>
     </section>
@@ -371,6 +366,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=120"></script>
+<script type="module" src="/musik-studio.js?v=121"></script>
 </body>
 </html>

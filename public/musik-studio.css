@@ -809,17 +809,26 @@
   font-weight: 800;
   color: var(--muted);
   padding: 0 4px;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
-.mk-oct-count-select {
-  height: 24px;
-  padding: 0 5px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
+.mk-oct-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  white-space: nowrap;
+  flex: 0 0 auto;
   font-size: 0.72rem;
   font-weight: 800;
+  color: var(--muted);
+}
+.mk-oct-count-slider {
+  width: 78px !important;
+  flex: 0 0 78px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 .mk-status {
