@@ -48,7 +48,7 @@ const KEYWORDS = new Set([
   'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT',
   'CONST', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD',
   'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
 ]);
@@ -1068,8 +1068,11 @@ export function validateBasic(source) {
     if (word === 'BGIMAGE' && (!rest.length || commaCount > 0)) {
       add(index, 'BGIMAGE braucht eine Bild-Adresse in Anführungszeichen (oder "" zum Ausblenden).');
     }
-    if (word === 'DRAWIMAGE' && (commaCount < 3 || commaCount > 5)) {
-      add(index, 'DRAWIMAGE braucht "bild.png", x, y, groesse [, winkel [, deckkraft]].');
+    if (word === 'SAVEFILE' && commaCount !== 1) {
+      add(index, 'SAVEFILE braucht "datei.txt", text.');
+    }
+    if (word === 'LOADFILE' && rest.length !== 1) {
+      add(index, 'LOADFILE braucht genau eine Variable, z. B. LOADFILE inhalt$.');
     }
     if (word === 'STOPMUSIC' && tokens.length > 1) {
       add(index, 'STOPMUSIC braucht keine Angaben.');
@@ -1212,7 +1215,7 @@ export function runBasic(source, options = {}) {
   const parsed = parseProgram(withImplicitLineNumbers(source));
   const { entries, labels, ifInfo, forEnd, whileEnd, whileStart, doEnd, doStart, selectInfo, subs, defStart } = compile(parsed.entries);
 
-  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0, pendingWaitKey: false, waitKeyTarget: null, warnedLongLoop: false };
+  const state = { steps: 0, outputCount: 0, depth: 0, pendingPauseMs: 0, pendingWaitKey: false, waitKeyTarget: null, pendingLoadFile: false, loadFileTarget: null, warnedLongLoop: false };
 
   const print = (text, newline = true) => {
     state.outputCount++;
@@ -2039,6 +2042,35 @@ export function runBasic(source, options = {}) {
       if (rest.length > 1) throw new BasicError('WAITKEY nimmt optional genau eine Variable, z. B. WAITKEY taste.', line);
       state.pendingWaitKey = true;
       state.waitKeyTarget = rest[0]?.t === 'ident' ? { frame, name: rest[0].v } : null;
+      return {};
+    }
+
+    if (word === 'SAVEFILE') {
+      const p = new Parser(unwrapArgs(tokens.slice(1)), line);
+      p.getVar = (name) => getVar(frame, name);
+      p.hasArray = (name) => Boolean(findArray(frame, name));
+      p.getArrayItem = (name, index, atLine) => getArrayItem(frame, name, index, atLine ?? line);
+      p.arrayBounds = (name) => {
+        const arr = findArray(frame, name);
+        return arr ? { lower: arr.lower, upper: arr.upper } : null;
+      };
+      p.callUser = (name, args) => callUser(name, args, frame, line);
+      const fname = String(p.expression() ?? 'datei.txt');
+      if (!p.isOp(',')) p.fail('SAVEFILE braucht "datei.txt", inhalt.');
+      p.next();
+      const content = String(p.expression() ?? '');
+      if (!p.atEnd()) p.fail('SAVEFILE braucht genau 2 Angaben: "datei.txt", inhalt.');
+      if (turtle.saveFile) turtle.saveFile(fname, content);
+      return {};
+    }
+
+    if (word === 'LOADFILE') {
+      const rest = unwrapArgs(tokens.slice(1));
+      if (rest.length !== 1 || rest[0]?.t !== 'ident') {
+        throw new BasicError('LOADFILE braucht eine Variable, z. B. LOADFILE inhalt$.', line);
+      }
+      state.pendingLoadFile = true;
+      state.loadFileTarget = { frame, name: rest[0].v };
       return {};
     }
 
@@ -2892,6 +2924,7 @@ export function runBasic(source, options = {}) {
       const current = value ? value.frame : frame;
       const pauseMs = state.pendingPauseMs || 0;
       const waitingKey = Boolean(state.pendingWaitKey);
+      const waitingFile = Boolean(state.pendingLoadFile);
       return {
         done,
         error: failure,
@@ -2900,6 +2933,7 @@ export function runBasic(source, options = {}) {
         steps: state.steps,
         pauseMs,
         waitingKey,
+        waitingFile,
         variables: describeVariables(current),
       };
     };
@@ -2938,10 +2972,18 @@ export function runBasic(source, options = {}) {
           state.waitKeyTarget = null;
         }
       },
+      supplyFile(content) {
+        state.pendingLoadFile = false;
+        if (state.loadFileTarget) {
+          setVar(state.loadFileTarget.frame, state.loadFileTarget.name, String(content ?? ''));
+          state.loadFileTarget = null;
+        }
+      },
       step() {
         if (done) return snapshot();
         state.pendingPauseMs = 0;
         state.pendingWaitKey = false;
+        state.pendingLoadFile = false;
         try {
           next = iterator.next();
         } catch (error) {

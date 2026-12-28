@@ -233,6 +233,18 @@ export const COMMAND_SPECS = {
       p('deckkraft', 'Optional: Transparenz 0..1 (1 = voll sichtbar)'),
     ],
   },
+  SAVEFILE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Text oder Arena-Map als Datei herunterladen',
+    params: [p('dateiname', 'z. B. "meine-map.txt"'), p('inhalt', 'Text-Inhalt zum Speichern')],
+  },
+  LOADFILE: {
+    kind: 'cmd',
+    paren: false,
+    doc: 'Text- oder Map-Datei vom Gerät hochladen und in eine Variable laden',
+    params: [p('variable', 'Ziel-Variable für den Datei-Inhalt, z. B. mapText')],
+  },
   PENWIDTH: {
     kind: 'cmd',
     paren: false,

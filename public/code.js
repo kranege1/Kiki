@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v124';
+const APP_VERSION = 'v125';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -200,7 +200,7 @@ const CONTROL = new Set([
 const COMMANDS = new Set([
   'PRINT', 'CLS', 'HOME', 'FD', 'FORWARD', 'BK', 'BACK', 'RT', 'RIGHT', 'PENWIDTH', 'FILL', 'NOFILL', 'TEXT', 'INPUT', 'PSET', 'LINE', 'BEEP', 'TONE', 'PLAY', 'PLAYMIDI', 'STOPMUSIC', 'MUSICVOL', 'SFX', 'SFXVOL', 'SAY', 'SPRITE', 'SPRITEFRAMES', 'WALK', 'WALKAREA',
   'RECT', 'ELLIPSE', 'TRIANGLE', 'ARC', 'HT', 'HIDETURTLE', 'ST', 'SHOWTURTLE', 'DRAWAXIS', 'LEGEND', 'DASHED', 'SOLID',
-  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
+  'BGCOLOR', 'BGIMAGE', 'DRAWIMAGE', 'SAVEFILE', 'LOADFILE', 'ARROW', 'PAUSE', 'WAIT', 'DEG', 'RAD', 'BUTTON', 'TEXTBOX', 'LABEL', 'CHECKBOX', 'SLIDER', 'SETTEXT', 'SETVAL', 'CLEARUI', 'WAITKEY', 'WHILE', 'WEND', 'DO', 'LOOP', 'UNTIL', 'SELECT', 'CASE', 'SWAP', 'RANDOMIZE', 'BYVAL', 'BYREF',
   'DRAWAXIS3D', 'LINE3D', 'ARROW3D', 'POINT3D', 'TEXT3D', 'BOX3D', 'CONE3D', 'CYLINDER3D', 'SPHERE3D', 'PYRAMID3D', 'TORUS3D', 'CAMERA',
   'LT', 'LEFT', 'PU', 'PENUP', 'PD', 'PENDOWN', 'UP', 'DOWN', 'HOCH', 'RUNTER', 'STIFT', 'COLOR', 'PEN', 'CIRCLE', 'SETXY',
 ]);
@@ -330,6 +330,8 @@ const DESCRIPTIONS = {
   BGCOLOR: 'Hintergrundfarbe ändern: BGCOLOR "schwarz"',
   BGIMAGE: 'Hintergrundbild über die ganze Zeichenfläche: BGIMAGE "/images/uhrturm-gasse.png"',
   DRAWIMAGE: 'Bild/Sprite zentriert an (x, y) zeichnen (negatives groesse spiegelt links/rechts): DRAWIMAGE "/images/brawl-gem.png", x, y, groesse [, winkel [, deckkraft]]',
+  SAVEFILE: 'Text- oder Map-Datei herunterladen: SAVEFILE "meine-map.txt", inhalt$',
+  LOADFILE: 'Text- oder Map-Datei vom Gerät hochladen: LOADFILE inhalt$',
   ARROW: 'Pfeil zeichnen: ARROW x1, y1, x2, y2',
   PAUSE: 'kurz warten (Animation): PAUSE 50',
   WAIT: 'kurz warten (Animation): WAIT 50',
@@ -817,6 +819,35 @@ function scheduleGameRender() {
   gameRenderRaf = requestAnimationFrame(() => {
     gameRenderRaf = null;
     render();
+  });
+}
+
+function pickLocalTextFile() {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') { resolve(''); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.txt,.map,.kikimap,.json';
+    input.style.display = 'none';
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(val);
+    };
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) { finish(''); return; }
+      try {
+        finish(await file.text());
+      } catch {
+        finish('');
+      }
+    });
+    input.addEventListener('cancel', () => finish(''));
+    document.body.appendChild(input);
+    input.click();
   });
 }
 
@@ -1481,6 +1512,17 @@ const handlers = {
       alpha: Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1)),
     });
     scheduleGameRender();
+  },
+  saveFile(filename, content) {
+    const safeName = String(filename || 'kiki-datei.txt').replace(/[\\/:*?"<>|]/g, '_').trim() || 'kiki-datei.txt';
+    const blob = new Blob([String(content ?? '')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = safeName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setStatus(`⬇ „${safeName}“ heruntergeladen.`);
   },
   arrow(x1, y1, x2, y2) {
     segments.push({
@@ -2871,7 +2913,7 @@ async function runProgram() {
     let snap = session.snapshot();
     while (myToken === asyncRunToken) {
       const burstStart = performance.now();
-      while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && performance.now() - burstStart < 12) {
+      while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && !snap.waitingFile && performance.now() - burstStart < 12) {
         snap = session.step();
       }
       busyMs += performance.now() - burstStart;
@@ -2896,6 +2938,15 @@ async function runProgram() {
         session.supplyKey?.(pressed);
         snap = session.snapshot();
         if (!longLoopWarn) setStatus('Läuft…');
+        continue;
+      }
+      if (snap.waitingFile) {
+        setStatus('Wähle eine Map-/Text-Datei zum Hochladen…');
+        const fileText = await pickLocalTextFile();
+        if (myToken !== asyncRunToken) break;
+        session.supplyFile?.(fileText);
+        snap = session.snapshot();
+        if (!longLoopWarn) setStatus(fileText ? '⬆ Datei geladen!' : 'Laden abgebrochen.');
         continue;
       }
       const now = performance.now();
