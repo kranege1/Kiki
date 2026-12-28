@@ -107,18 +107,18 @@ function drawNoteGlyph(parent, x, y, lenSteps, { color = '#1f1b17', stemUp = tru
       stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round',
     }));
     for (let f = 0; f < info.flags; f++) {
-      const fy = stemUp ? y2 + f * 7.5 : y2 - f * 7.5;
+      const fy = stemUp ? y2 + f * 7.2 : y2 - f * 7.2;
       const d = stemUp
-        ? `M ${stemX} ${fy} C ${stemX + 10} ${fy + 3}, ${stemX + 11} ${fy + 11}, ${stemX + 5} ${fy + 15}`
-        : `M ${stemX} ${fy} C ${stemX + 10} ${fy - 3}, ${stemX + 11} ${fy - 11}, ${stemX + 5} ${fy - 15}`;
-      g.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round' }));
+        ? `M ${stemX} ${fy} C ${stemX + 8.5} ${fy + 2.5}, ${stemX + 9.5} ${fy + 8.5}, ${stemX + 4.5} ${fy + 12.5}`
+        : `M ${stemX} ${fy} C ${stemX + 8.5} ${fy - 2.5}, ${stemX + 9.5} ${fy - 8.5}, ${stemX + 4.5} ${fy - 12.5}`;
+      g.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.0, 'stroke-linecap': 'round' }));
     }
   }
 
   if (label) {
     g.append(el('text', {
       x,
-      y: y + (stemUp ? 16 : -10),
+      y: y + (stemUp ? 17 : -12),
       'text-anchor': 'middle',
       'font-size': 9.5,
       'font-weight': 700,
@@ -128,6 +128,42 @@ function drawNoteGlyph(parent, x, y, lenSteps, { color = '#1f1b17', stemUp = tru
   }
   parent.append(g);
   return g;
+}
+
+/**
+ * Draws a crisp vector treble (G) clef mathematically centered on the G4 line (y = gLineY).
+ * The spiral curls around (cx, gLineY) so it sits dead-on line 2 from the bottom on every OS.
+ */
+function drawTrebleClef(parent, cx, gLineY) {
+  const g = el('g', { transform: `translate(${cx}, ${gLineY})`, fill: 'none', stroke: '#1f1b17', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  // Vertical backbone + top loop + bottom curl
+  g.append(el('path', {
+    d: 'M 1.5 -43 C 7.5 -43, 8.5 -31, 0 -22 C -10.5 -11, -12.5 1.5, -3 8 C 4.5 13, 12 7.5, 11 -1 C 10 -8.5, 2.5 -11, -2.5 -7 C -6.5 -4, -6 1.5, -1.5 3.5',
+    'stroke-width': 2.5,
+  }));
+  // Inner G-line dot accent (reinforces the spiral wrapping right around G4 = y 0)
+  g.append(el('path', {
+    d: 'M 1.5 -43 C -3.5 -43, -4 -33, -1 -20 L 2.5 18 C 3 25, -4 28, -8 24.5',
+    'stroke-width': 2.3,
+  }));
+  g.append(el('circle', { cx: -7.5, cy: 22.8, r: 2.8, fill: '#1f1b17', stroke: 'none' }));
+  parent.append(g);
+}
+
+/**
+ * Draws a crisp vector bass (F) clef mathematically centered on the F3 line (y = fLineY).
+ * Both the bulb and the colon dots straddle line 4 from the bottom on every OS.
+ */
+function drawBassClef(parent, cx, fLineY) {
+  const g = el('g', { transform: `translate(${cx}, ${fLineY})` });
+  g.append(el('circle', { cx: -7, cy: 0, r: 3.6, fill: '#1f1b17' }));
+  g.append(el('path', {
+    d: 'M -7 0 C -9 -10, 4 -14, 9 -5 C 13 3, 5 18, -9 27',
+    fill: 'none', stroke: '#1f1b17', 'stroke-width': 2.8, 'stroke-linecap': 'round',
+  }));
+  g.append(el('circle', { cx: 14, cy: -5.5, r: 2.2, fill: '#1f1b17' }));
+  g.append(el('circle', { cx: 14, cy: 5.5, r: 2.2, fill: '#1f1b17' }));
+  parent.append(g);
 }
 
 function drawLedgerLines(parent, x, diat, clefBottomDiat, yForDiat) {
@@ -264,14 +300,12 @@ export function renderNotationView(container, {
         'font-size': 8.5, 'font-weight': 700, fill: '#6c5a4a',
       }, lane.label));
     }
+  } else if (clef === 'bass') {
+    // 4th line from bottom = F3 (staffTop + 1 * lineGap)
+    drawBassClef(svg, 34, staffTop + lineGap);
   } else {
-    svg.append(el('text', {
-      x: 20,
-      y: clef === 'bass' ? staffTop + 34 : staffTop + 37,
-      'font-size': clef === 'bass' ? 40 : 54,
-      fill: '#1f1b17',
-      'font-family': 'serif',
-    }, clefMeta.symbol));
+    // 2nd line from bottom = G4 (staffTop + 3 * lineGap)
+    drawTrebleClef(svg, 35, staffTop + 3 * lineGap);
   }
 
   // Time signature
@@ -390,8 +424,7 @@ export function renderNotationView(container, {
       const sy = ((ev.clientY - rect.top) / rect.height) * svgH;
       if (sx < leftPad || sx > xForBoundary(totalSteps)) return null;
       const rawStep = Math.floor((sx - leftPad) / stepW);
-      const snap = track.isDrum ? 1 : Math.min(4, Math.max(1, noteLen));
-      const step = Math.max(0, Math.min(totalSteps - 1, Math.floor(rawStep / snap) * snap));
+      const step = Math.max(0, Math.min(totalSteps - 1, rawStep));
 
       if (track.isDrum) {
         let best = DRUM_STAFF_LANES[0];

@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=100';
+} from '/code-audio.js?v=101';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=100';
+} from '/musik-notation.js?v=101';
 
-const APP_VERSION = 'v100';
+const APP_VERSION = 'v101';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -727,7 +727,9 @@ function renderArranger() {
 
 function renderScoreView(pat, tr) {
   const clef = scoreClefByTrack[tr.id] || defaultClefForTrack(tr);
-  scoreClefBtn.innerHTML = clef === 'bass' ? '𝄢<span>Bass</span>' : '𝄞<span>Violin</span>';
+  scoreClefBtn.innerHTML = clef === 'bass'
+    ? '<svg width="14" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="9" r="2.6" fill="currentColor"/><path d="M7 9 C6 3,15 2,17 8 C18.5 13,13 19,6 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="20.5" cy="6.5" r="1.5" fill="currentColor"/><circle cx="20.5" cy="11.5" r="1.5" fill="currentColor"/></svg><span>Bass</span>'
+    : '<svg width="14" height="18" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2 C16 2,16.5 9,11 15 C5 21,4 28,10 30 C15 32,19 28,18 23 C17 19,12 18,9.5 21 C7.5 23,8 26.5,11 27" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 2 C8 2,8 8,10 15 L12 31 C12.2 34,8.5 35,6.5 33" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg><span>Violin</span>';
   scoreClefBtn.disabled = Boolean(tr.isDrum);
   scoreSharpBtn.disabled = Boolean(tr.isDrum);
   scoreSharpBtn.setAttribute('aria-pressed', String(scoreSharp));
