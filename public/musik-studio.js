@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=101';
+} from '/code-audio.js?v=102';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=101';
+} from '/musik-notation.js?v=102';
 
-const APP_VERSION = 'v101';
+const APP_VERSION = 'v102';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
