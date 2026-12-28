@@ -10,25 +10,25 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=119';
+} from '/code-audio.js?v=120';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=119';
+} from '/musik-notation.js?v=120';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=119';
-import { createWebMidiInput } from '/musik-midi.js?v=119';
+} from '/musik-falling.js?v=120';
+import { createWebMidiInput } from '/musik-midi.js?v=120';
 import {
   clearSoundFontFromDb,
   createSoundFontEngine,
   loadSoundFontFromDb,
   saveSoundFontToDb,
-} from '/musik-soundfont.js?v=119';
+} from '/musik-soundfont.js?v=120';
 
-const APP_VERSION = 'v119';
+const APP_VERSION = 'v120';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -95,7 +95,7 @@ const KEYBOARD_MAP = [
   { key: 'f', off: 5, label: 'F' },
   { key: 't', off: 6, label: 'T', black: true },
   { key: 'g', off: 7, label: 'G' },
-  { key: 'y', off: 8, label: 'Y', black: true },
+  { key: 'z', code: 'KeyY', off: 8, label: 'Z', black: true }, // QWERTZ (physisch KeyY zwischen T und U)
   { key: 'h', off: 9, label: 'H' },
   { key: 'u', off: 10, label: 'U', black: true },
   { key: 'j', off: 11, label: 'J' },
@@ -2848,9 +2848,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  const hit = KEYBOARD_MAP.find((k) => k.key === e.key.toLowerCase());
+  const keyLow = String(e.key || '').toLowerCase();
+  const hit = KEYBOARD_MAP.find((k) => k.key === keyLow || (k.code && e.code === k.code));
   if (hit) {
-    // PC keys A..K play the middle octave of the visible keyboard
+    // PC keys A..K (QWERTZ: W,E,T,Z,U) play the middle octave of the visible keyboard
     const midi = (getKbdOctave() + 1) * 12 + hit.off;
     const keyEl = pianoKeyEls.get(midi) || pianoEl.querySelector(`[data-midi="${midi}"]`);
     pressLiveKey(`kbd:${hit.key}`, midi, keyEl);
@@ -2858,7 +2859,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  releaseLiveKey(`kbd:${String(e.key || '').toLowerCase()}`);
+  const keyLow = String(e.key || '').toLowerCase();
+  const hit = KEYBOARD_MAP.find((k) => k.key === keyLow || (k.code && e.code === k.code));
+  releaseLiveKey(`kbd:${hit ? hit.key : keyLow}`);
 });
 window.addEventListener('blur', releaseAllLiveKeys);
 
