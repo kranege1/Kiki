@@ -1315,6 +1315,7 @@ export function buildCompletions({
   snippets,
   descriptions,
   userSymbols,
+  lineBefore = '',
   forceOpen = false,
 }) {
   const results = [];
@@ -1360,6 +1361,35 @@ export function buildCompletions({
     return results.filter((r) => r.kind === 'val' && r.label.startsWith('"')).slice(0, 12);
   }
 
+  // Block snippet preview right after typing e.g. "FOR ", "IF ", "WHILE ", "DO ", "SELECT ", "SUB ", "FUNCTION "
+  const BLOCK_SIGS = {
+    FOR: 'i = 1 TO 10 … NEXT i',
+    IF: 'bedingung THEN … END IF',
+    WHILE: 'bedingung … WEND',
+    DO: '… LOOP WHILE bedingung',
+    SELECT: 'CASE ausdruck … END SELECT',
+    SUB: 'name() … END SUB',
+    FUNCTION: 'name() … END FUNCTION',
+  };
+  const leadMatch = !word && String(lineBefore || '').match(/^([ \t]*)(FOR|IF|WHILE|DO|SELECT|SUB|FUNCTION)[ \t]+$/i);
+  if (leadMatch) {
+    const kw = leadMatch[2].toUpperCase();
+    if (snippets?.[kw]) {
+      pushUnique({
+        label: kw,
+        insertText: null,
+        snippetBlock: true,
+        replaceFrom: leadMatch[1].length,
+        kind: 'kw',
+        sig: BLOCK_SIGS[kw] || '',
+        doc: descriptions?.[kw] || `Komplettes ${kw}-Konstrukt einfügen (Tab / Enter)`,
+        priority: 0,
+        order: 0,
+      });
+      return results;
+    }
+  }
+
   // If we only triggered from an empty slot (no word typed yet), show enum values only
   if (!word && !forceOpen) {
     return results.slice(0, 12);
@@ -1377,7 +1407,7 @@ export function buildCompletions({
     const kind = cand.kind;
     const isConst = /^VB/.test(up) || up === 'TRUE' || up === 'FALSE' || up === 'PI' || up === 'TIMER' || up === 'MOUSEX' || up === 'MOUSEY' || up === 'MOUSEBTN';
     const displayKind = isConst ? 'val' : kind;
-    const sig = spec ? formatSignatureShort(up, spec) : '';
+    const sig = spec ? formatSignatureShort(up, spec) : (BLOCK_SIGS[up] || '');
     const doc = spec?.doc || descriptions[up] || VALUE_DOCS[cand.name] || VALUE_DOCS[up] || '';
     pushUnique({
       label: cand.name,

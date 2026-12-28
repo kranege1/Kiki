@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v92';
+const APP_VERSION = 'v93';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -1999,6 +1999,9 @@ function syncScroll() {
 const SNIPPETS = {
   IF: (indent) => ({ text: `IF  THEN\n${indent}  \n${indent}END IF`, caret: 3 }),
   FOR: (indent) => ({ text: `FOR i = 1 TO 10\n${indent}  \n${indent}NEXT i`, caret: 4 }),
+  WHILE: (indent) => ({ text: `WHILE \n${indent}  \n${indent}WEND`, caret: 6 }),
+  DO: (indent) => ({ text: `DO\n${indent}  \n${indent}LOOP WHILE `, caret: 5 + indent.length }),
+  SELECT: (indent) => ({ text: `SELECT CASE \n${indent}  CASE 1\n${indent}    \n${indent}  CASE ELSE\n${indent}    \n${indent}END SELECT`, caret: 12 }),
   SUB: (indent) => ({ text: `SUB name()\n${indent}  \n${indent}END SUB`, caret: 4 }),
   FUNCTION: (indent) => ({ text: `FUNCTION name()\n${indent}  \n${indent}END FUNCTION`, caret: 9 }),
   ELSE: () => ({ text: 'ELSE', caret: 4 }),
@@ -2163,7 +2166,9 @@ function updateSuggestions(forceOpen = false) {
     hideSuggestions();
     return;
   }
-  if (!forceOpen && word.length < 1 && !inEnumSlot) {
+  const inBlockLead = !word && /^[ \t]*(FOR|IF|WHILE|DO|SELECT|SUB|FUNCTION)[ \t]+$/i.test(lineBefore);
+
+  if (!forceOpen && word.length < 1 && !inEnumSlot && !inBlockLead) {
     hideSuggestions();
     return;
   }
@@ -2177,6 +2182,7 @@ function updateSuggestions(forceOpen = false) {
     snippets: SNIPPETS,
     descriptions: DESCRIPTIONS,
     userSymbols,
+    lineBefore,
     forceOpen,
   });
 
@@ -2268,9 +2274,10 @@ function acceptSuggestion(index = selected) {
   const { start } = wordRange(caret);
   const snippet = SNIPPETS[item.label.toUpperCase()];
   if (snippet && item.kind === 'kw') {
+    const replaceStart = item.snippetBlock ? (lineStartOf(caret) + (item.replaceFrom || 0)) : start;
     const built = snippet(indentOfLine(caret));
-    replaceRangeUndoSafe(start, caret, built.text);
-    const pos = start + built.caret;
+    replaceRangeUndoSafe(replaceStart, caret, built.text);
+    const pos = replaceStart + built.caret;
     editor.setSelectionRange(pos, pos);
     editor.focus();
     hideSuggestions();
@@ -2304,9 +2311,10 @@ function completeBlock() {
   if (!trimmed) return false;
   const upper = trimmed.toUpperCase();
 
-  // Bare keyword: replace it with the full block.
-  if (SNIPPETS[upper] && trimmed === upper) {
-    const wordStart = lineStart + line.indexOf(trimmed);
+  // Bare keyword (case-insensitive, with or without trailing space): replace with the full block.
+  if (SNIPPETS[upper]) {
+    const kwIdx = line.search(/\S/);
+    const wordStart = lineStart + (kwIdx >= 0 ? kwIdx : 0);
     const built = SNIPPETS[upper](indent);
     editor.value = editor.value.slice(0, wordStart) + built.text + editor.value.slice(caret);
     const pos = wordStart + built.caret;
