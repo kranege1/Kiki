@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v93';
+const APP_VERSION = 'v94';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -2117,19 +2117,28 @@ function updateSuggestions(forceOpen = false) {
   const userSymbols = getUserSymbols();
   activeCallCtx = getActiveCallContext(editor.value, caret, userSymbols);
 
+  const knownCtrls = [
+    ...(canvasUI?.getControlSpecs?.() || []),
+    ...parseControlsFromCode(editor.value),
+  ];
+  const uniqueCtrls = [];
+  const seenCtrl = new Set();
+  for (const c of knownCtrls) {
+    if (!c?.id) continue;
+    const key = c.id.toLowerCase();
+    if (seenCtrl.has(key)) continue;
+    seenCtrl.add(key);
+    uniqueCtrls.push(c);
+  }
+  uniqueCtrls.push({ id: 'Form', kind: 'form' });
+
   // VB6 dot-notation IntelliSense: btn1.<prop>, txt1.<prop>, sld1.<prop>, Form.<prop>
   const lineBefore = editor.value.slice(lineStartOf(caret), caret);
   const dotMatch = lineBefore.match(/([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß-]*)\.([A-Za-z0-9_]*)$/);
   if (dotMatch && !ctxInfo.inComment && !ctxInfo.inString) {
     const objName = dotMatch[1].toLowerCase();
     const propPrefix = dotMatch[2].toLowerCase();
-    const knownCtrls = [
-      ...(canvasUI?.getControlSpecs?.() || []),
-      ...parseControlsFromCode(editor.value),
-    ];
-    const matchedCtrl = objName === 'form'
-      ? { id: 'Form', kind: 'form' }
-      : knownCtrls.find((c) => c.id.toLowerCase() === objName);
+    const matchedCtrl = uniqueCtrls.find((c) => c.id.toLowerCase() === objName);
     if (matchedCtrl) {
       const replaceStart = caret - dotMatch[2].length;
       suggestions = getPropsForKind(matchedCtrl.kind)
@@ -2185,6 +2194,46 @@ function updateSuggestions(forceOpen = false) {
     lineBefore,
     forceOpen,
   });
+
+  // VB6 Form controls: when typing "lbl1" (even before the dot!), suggest lbl1.<prop> items right at the top!
+  if (word && !ctxInfo.inComment && !ctxInfo.inString && !inEnumSlot) {
+    const wLow = word.toLowerCase();
+    const exactCtrl = uniqueCtrls.find((c) => c.id.toLowerCase() === wLow);
+    const ctrlSuggestions = [];
+    if (exactCtrl) {
+      const replaceFrom = caret - word.length;
+      for (const pr of getPropsForKind(exactCtrl.kind)) {
+        ctrlSuggestions.push({
+          label: `${exactCtrl.id}.${pr.name}`,
+          insertText: `${exactCtrl.id}.${pr.name}`,
+          replaceFrom,
+          kind: 'prop',
+          sig: '',
+          doc: pr.doc,
+          meta: { badge: 'P', cls: 'k-val', label: 'Eigenschaft' },
+        });
+      }
+    } else if (word.length >= 2) {
+      const replaceFrom = caret - word.length;
+      for (const c of uniqueCtrls) {
+        if (!c.id.toLowerCase().startsWith(wLow)) continue;
+        const propNames = getPropsForKind(c.kind).slice(0, 3).map((pr) => `.${pr.name}`).join(', ');
+        ctrlSuggestions.push({
+          label: `${c.id}.`,
+          insertText: `${c.id}.`,
+          replaceFrom,
+          openNextDot: true,
+          kind: 'ctrl',
+          sig: propNames,
+          doc: `Steuerelement (${c.kind}) – Eigenschaften wählen`,
+          meta: { badge: 'C', cls: 'k-sub', label: 'Steuerelement' },
+        });
+      }
+    }
+    if (ctrlSuggestions.length) {
+      suggestions = [...ctrlSuggestions, ...suggestions].slice(0, 14);
+    }
+  }
 
   if (!suggestions.length) {
     hideSuggestions();
@@ -2262,12 +2311,16 @@ function acceptSuggestion(index = selected) {
   if (!item) return;
   const caret = editor.selectionStart;
 
-  // Enum value replacement (replaces current argument token cleanly, e.g. "VBAX..." or "\"ro")
+  // Enum / property / control replacement (replaces current token cleanly)
   if (item.insertText !== null && item.replaceFrom !== undefined) {
     replaceRangeUndoSafe(item.replaceFrom, caret, item.insertText);
     editor.focus();
-    hideSuggestions();
     refreshEditor();
+    if (item.openNextDot) {
+      updateSuggestions(true);
+    } else {
+      hideSuggestions();
+    }
     return;
   }
 
