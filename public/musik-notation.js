@@ -43,6 +43,8 @@ export function formatGermanNote(midi) {
 
 export function defaultClefForTrack(track) {
   if (!track || track.isDrum) return 'treble';
+  if (track.hand === 'left') return 'bass';
+  if (track.hand === 'right') return 'treble';
   if (track.voice === 'bass') return 'bass';
   if (Array.isArray(track.notes) && track.notes.length) {
     const avg = track.notes.reduce((s, n) => s + n.midi, 0) / track.notes.length;

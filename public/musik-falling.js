@@ -161,8 +161,9 @@ export function renderFallingNotesCanvas(canvas, {
       const isLH = Boolean(n.isLeftHand || (n.voice === 'bass') || (n.voice === 'piano' && n.midi < 60));
       const isHit = nowSec >= t0 && nowSec < t1;
 
-      const fillTop = isLH ? (geo.isBlack ? '#3b82f6' : '#60a5fa') : (geo.isBlack ? '#ea580c' : '#fb923c');
-      const fillBot = isLH ? (geo.isBlack ? '#1d4ed8' : '#2563eb') : (geo.isBlack ? '#c2410c' : '#e8723f');
+      const customCol = n.color && /^#[0-9a-f]{6}$/i.test(n.color) ? n.color : '';
+      const fillTop = customCol || (isLH ? (geo.isBlack ? '#3b82f6' : '#60a5fa') : (geo.isBlack ? '#ea580c' : '#fb923c'));
+      const fillBot = customCol || (isLH ? (geo.isBlack ? '#1d4ed8' : '#2563eb') : (geo.isBlack ? '#c2410c' : '#e8723f'));
       const grad = ctx.createLinearGradient(x, clampedTop, x, clampedBot);
       grad.addColorStop(0, isHit ? '#fff3c4' : fillTop);
       grad.addColorStop(1, fillBot);

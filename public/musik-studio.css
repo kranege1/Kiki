@@ -1141,3 +1141,43 @@
   .mk-editor-hint { display: none; }
   .mk-vol { margin-left: 0; }
 }
+
+
+/* Synthesia-style per-track color picker, instrument & hand selectors */
+.mk-track-color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid rgba(0, 0, 0, 0.22);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.mk-track-color::-webkit-color-swatch-wrapper { padding: 0; }
+.mk-track-color::-webkit-color-swatch { border: none; border-radius: 50%; }
+.mk-track-props {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mk-track-sel,
+.mk-track-hand {
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  min-width: 0;
+}
+.mk-track-sel { flex: 1.25 1 0; }
+.mk-track-hand { flex: 1 1 0; }
+.mk-key.playing-custom {
+  background: var(--key-play-col) !important;
+  color: #fff !important;
+}

@@ -239,8 +239,8 @@ Eine vollwertige, kindgerechte Web-DAW und Klavier-/MIDI-Lern-App in Kiki (`publ
   - Echte Multi-Samples (CC-BY 3.0 `tonejs-instruments` + CC0 `VCSL`) für **Klavier (Flügel), Gitarre, Streicher, Orgel, Flöte, Trompete, Marimba, Bass und Synth** — automatisches Vorladen beim Spurwechsel.
 - **Eigene SoundFonts (`.sf2` / `.sf3`) via `spessasynth_lib` (`public/musik-soundfont.js`):**
   - Beliebige externe SoundFont-Dateien können lokal geladen und dauerhaft in **IndexedDB** gespeichert werden, um alle General-MIDI-Instrumente in voller Orchesterqualität abzuspielen.
-- **Spuren-Mixer:**
-  - Beliebig viele Spuren mit **Mute (`M`)**, **Solo (`S`)**, Lautstärke-Regler, Notenzähler rechts oben und ein-/ausblendbarer Spuren-Seitenleiste.
+- **Spuren-Mixer (Synthesia-Stil):**
+  - Beliebig viele Spuren mit **Instrument-Auswahl direkt pro Spur** (alle 11 Stimmen/Instrumente live umschaltbar inkl. Sample-Preload & SoundFont-Programmwahl), **freier Farb-Auswahl** (Farbpunkt-Picker — färbt Piano-Roll, Fallende Noten, Notenblatt & leuchtende Klaviatur-Tasten ein), **Hand-Zuweisung** (`✋ Rechts` = Violinschlüssel, `🤚 Links` = Bassschlüssel, `👐 Beide`, `🎧 Begl.`), **Mute (`M`)**, **Solo (`S`)**, Lautstärke-Regler, Notenzähler rechts oben und ein-/ausblendbarer Spuren-Seitenleiste.
 - **Live-Tempo (5–240 BPM):**
   - Tempo-Änderungen während der Wiedergabe wirken sofort, ohne an den Song-Anfang zurückzuspringen.
 - **12 Kiki-SFX-Effekte:** Direkt anspielbar und nutzbar in eigenen Songs oder BASIC-Spielen.

@@ -10,25 +10,26 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=133';
+  VOICE_TO_PROGRAM,
+} from '/code-audio.js?v=138';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=133';
+} from '/musik-notation.js?v=138';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=133';
-import { createWebMidiInput } from '/musik-midi.js?v=133';
+} from '/musik-falling.js?v=138';
+import { createWebMidiInput } from '/musik-midi.js?v=138';
 import {
   clearSoundFontFromDb,
   createSoundFontEngine,
   loadSoundFontFromDb,
   saveSoundFontToDb,
-} from '/musik-soundfont.js?v=133';
+} from '/musik-soundfont.js?v=138';
 
-const APP_VERSION = 'v133';
+const APP_VERSION = 'v138';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -754,13 +755,30 @@ function propagateTrackMix(sourceTr, patch) {
   }
 }
 
+function defaultHandForTrack(tr) {
+  if (tr?.hand) return tr.hand;
+  if (tr?.isDrum) return 'auto';
+  if (/links|\(lh\)/i.test(tr?.name || '') || tr?.voice === 'bass') return 'left';
+  if (/rechts|\(rh\)/i.test(tr?.name || '')) return 'right';
+  return tr?.voice === 'piano' ? 'both' : 'auto';
+}
+
 function getActiveMixMap() {
   const pat = getActivePattern();
   const map = new Map();
   let hasSolo = false;
   for (const t of pat?.tracks || []) {
     if (t.solo) hasSolo = true;
-    map.set(trackGroupKey(t), { muted: Boolean(t.muted), solo: Boolean(t.solo), volume: Number(t.volume ?? 0.85) });
+    const meta = voiceMeta(t.voice, t.isDrum);
+    map.set(trackGroupKey(t), {
+      muted: Boolean(t.muted),
+      solo: Boolean(t.solo),
+      volume: Number(t.volume ?? 0.85),
+      voice: t.voice || 'piano',
+      isDrum: Boolean(t.isDrum),
+      color: t.color || meta.color,
+      hand: defaultHandForTrack(t),
+    });
   }
   return { map, hasSolo };
 }
@@ -795,7 +813,7 @@ function renderTracks() {
     const item = document.createElement('div');
     item.className = `mk-track-item${tr.id === activeTr?.id ? ' active' : ''}${silenced ? ' muted' : ''}`;
     item.addEventListener('click', (e) => {
-      if (e.target.closest('button, input')) return;
+      if (e.target.closest('button, input, select, label')) return;
       song.activeTrackId = tr.id;
       if (!sf2Engine.isReady()) audio.preloadInstrument?.(tr.isDrum ? 'drums' : tr.voice);
       renderTracks();
@@ -806,11 +824,90 @@ function renderTracks() {
     const totalNoteCount = (playMode === 'original' && rawMidi && tr.groupKey)
       ? rawMidi.parsed.notes.filter((n) => n.groupKey === tr.groupKey).length
       : tr.notes.length;
+    const trColor = tr.color || meta.color;
+    const trHand = defaultHandForTrack(tr);
+
     const top = document.createElement('div');
     top.className = 'mk-track-top';
-    top.innerHTML = `<span class="mk-track-dot" style="background:${tr.color || meta.color}"></span>`
-      + `<span class="mk-track-name">${meta.icon} ${escapeHtml(tr.name)}</span>`
-      + `<span class="mk-track-cnt" title="${totalNoteCount} Noten in dieser Spur">${totalNoteCount}</span>`;
+    const colInput = document.createElement('input');
+    colInput.type = 'color';
+    colInput.className = 'mk-track-color';
+    colInput.value = /^#[0-9a-f]{6}$/i.test(trColor) ? trColor : '#e8723f';
+    colInput.title = 'Spur-Farbe ändern (z. B. für Fallende Noten & Klaviatur)';
+    colInput.addEventListener('input', () => {
+      propagateTrackMix(tr, { color: colInput.value });
+      rebuildTimelineNotesSec();
+      renderGrid();
+      if (editorView === 'falling') drawFallingFrame(getCurrentVisualTimeSec());
+    });
+    colInput.addEventListener('change', () => {
+      renderTracks();
+      renderGrid();
+    });
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'mk-track-name';
+    nameSpan.textContent = `${meta.icon} ${tr.name}`;
+
+    const cntSpan = document.createElement('span');
+    cntSpan.className = 'mk-track-cnt';
+    cntSpan.title = `${totalNoteCount} Noten in dieser Spur`;
+    cntSpan.textContent = String(totalNoteCount);
+    top.append(colInput, nameSpan, cntSpan);
+
+    // Synthesia-style row: Instrument selector + Hand assignment (Rechts / Links / Beide / Begleitung)
+    const propsRow = document.createElement('div');
+    propsRow.className = 'mk-track-props';
+
+    const voiceSel = document.createElement('select');
+    voiceSel.className = 'mk-track-sel';
+    voiceSel.title = 'Instrument für diese Spur wählen';
+    for (const vp of VOICE_PRESETS) {
+      const opt = document.createElement('option');
+      opt.value = vp.voice;
+      opt.textContent = `${vp.icon} ${vp.label}`;
+      if (vp.voice === (tr.isDrum ? 'drums' : tr.voice)) opt.selected = true;
+      voiceSel.append(opt);
+    }
+    voiceSel.addEventListener('change', () => {
+      const nextVoice = voiceSel.value;
+      const nextMeta = voiceMeta(nextVoice, nextVoice === 'drums');
+      propagateTrackMix(tr, { voice: nextVoice, isDrum: nextVoice === 'drums' });
+      if (!sf2Engine.isReady()) audio.preloadInstrument?.(nextVoice);
+      renderTracks();
+      renderGrid();
+      refreshMixAfterChange({ volumeOnly: false });
+      setStatus(`${tr.name} → ${nextMeta.icon} ${nextMeta.label}`);
+    });
+
+    const handSel = document.createElement('select');
+    handSel.className = 'mk-track-hand';
+    handSel.title = 'Hand-Zuweisung (wie in Synthesia: Rechts = Violinschlüssel, Links = Bassschlüssel)';
+    const handOpts = [
+      { v: 'right', lbl: '✋ Rechts' },
+      { v: 'left', lbl: '🤚 Links' },
+      { v: 'both', lbl: '👐 Beide' },
+      { v: 'auto', lbl: '🎧 Begl.' },
+    ];
+    for (const ho of handOpts) {
+      const opt = document.createElement('option');
+      opt.value = ho.v;
+      opt.textContent = ho.lbl;
+      if (ho.v === trHand) opt.selected = true;
+      handSel.append(opt);
+    }
+    handSel.addEventListener('change', () => {
+      const nextHand = handSel.value;
+      const patch = { hand: nextHand };
+      // If user picks standard left/right and color is still default, gently offer Synthesia-like colors
+      propagateTrackMix(tr, patch);
+      rebuildTimelineNotesSec();
+      renderTracks();
+      renderGrid();
+      if (editorView === 'falling') drawFallingFrame(getCurrentVisualTimeSec());
+    });
+
+    propsRow.append(voiceSel, handSel);
 
     const ctrls = document.createElement('div');
     ctrls.className = 'mk-track-ctrls';
@@ -864,7 +961,7 @@ function renderTracks() {
     });
 
     ctrls.append(mBtn, sBtn, vol, del);
-    item.append(top, ctrls);
+    item.append(top, propsRow, ctrls);
     trackListEl.append(item);
   }
 }
@@ -1647,8 +1744,16 @@ function getScaledRawMidi() {
     }
     const volScale = mix ? Math.max(0, Math.min(1.5, mix.volume)) : 1;
     if (volScale <= 0.005) continue;
+    const nextVoice = mix ? mix.voice : (n.voice || 'piano');
+    const nextDrum = mix ? mix.isDrum : Boolean(n.isDrum);
+    const nextProg = (mix && VOICE_TO_PROGRAM[nextVoice] !== undefined) ? VOICE_TO_PROGRAM[nextVoice] : n.program;
     filtered.push({
       ...n,
+      voice: nextVoice,
+      isDrum: nextDrum,
+      program: nextProg,
+      color: mix?.color || n.color || '',
+      hand: mix?.hand || '',
       startSec: n.startSec / scale,
       durSec: Math.max(0.03, n.durSec / scale),
       vel: Math.max(0.03, Math.min(1, (n.vel ?? 0.8) * volScale)),
@@ -1664,14 +1769,20 @@ function getScaledRawMidi() {
 function rebuildTimelineNotesSec() {
   if (playMode === 'original' && rawMidi?.parsed?.notes?.length) {
     const seq = getScaledRawMidi();
-    cachedTimelineNotes = seq.notes.map((n) => ({
-      midi: n.midi,
-      startSec: n.startSec,
-      durSec: n.durSec,
-      voice: n.voice || 'piano',
-      isDrum: Boolean(n.isDrum),
-      isLeftHand: !n.isDrum && ((n.voice === 'bass') || (n.voice === 'piano' && n.midi < 60)),
-    }));
+    cachedTimelineNotes = seq.notes.map((n) => {
+      const h = n.hand || '';
+      const isLH = h === 'left' ? true : h === 'right' ? false : h === 'auto' ? false : ((n.voice === 'bass') || (n.voice === 'piano' && n.midi < 60));
+      return {
+        midi: n.midi,
+        startSec: n.startSec,
+        durSec: n.durSec,
+        voice: n.voice || 'piano',
+        isDrum: Boolean(n.isDrum),
+        color: n.color || '',
+        hand: h,
+        isLeftHand: !n.isDrum && isLH,
+      };
+    });
     cachedTimelineTotalSec = Math.max(0.2, seq.totalSec || 1);
     return;
   }
@@ -1683,16 +1794,20 @@ function rebuildTimelineNotesSec() {
     const hasSolo = pat.tracks.some((t) => t.solo);
     for (const tr of pat.tracks) {
       if (tr.muted || (hasSolo && !tr.solo) || tr.isDrum) continue;
-      const isLHTrack = /links|\(lh\)/i.test(tr.name) || tr.voice === 'bass';
+      const h = defaultHandForTrack(tr);
+      const trCol = tr.color || voiceMeta(tr.voice, tr.isDrum).color;
       for (const n of tr.notes) {
         if (n.step >= seg.steps) continue;
+        const isLH = h === 'left' ? true : h === 'right' ? false : h === 'auto' ? false : (tr.voice === 'piano' && n.midi < 60);
         list.push({
           midi: n.midi,
           startSec: (seg.startStep + n.step) * stepSec,
           durSec: Math.max(0.06, (n.len || 1) * stepSec * 0.96),
           voice: tr.voice,
           isDrum: false,
-          isLeftHand: isLHTrack || (tr.voice === 'piano' && n.midi < 60),
+          color: trCol,
+          hand: h,
+          isLeftHand: isLH,
         });
       }
     }
@@ -1728,30 +1843,42 @@ function getCurrentVisualTimeSec() {
 
 function clearPianoHighlights() {
   for (const el of activePlayNoteEls) {
-    el.classList.remove('playing-rh', 'playing-lh');
+    el.classList.remove('playing-rh', 'playing-lh', 'playing-custom');
+    el.style.removeProperty('--key-play-col');
   }
   activePlayNoteEls.clear();
 }
 
 function syncPianoHighlights(nowSec) {
-  const nextActive = new Map(); // el -> 'playing-rh' | 'playing-lh'
+  const nextActive = new Map(); // el -> { cls, color }
   for (const n of cachedTimelineNotes) {
     if (n.isDrum) continue;
     if (nowSec >= n.startSec && nowSec < n.startSec + n.durSec) {
       const el = pianoKeyEls.get(n.midi);
       if (!el) continue;
-      // Right hand takes visual precedence if both hands share the same key
       const cls = n.isLeftHand ? 'playing-lh' : 'playing-rh';
-      if (nextActive.get(el) !== 'playing-rh') nextActive.set(el, cls);
+      if (nextActive.get(el)?.cls !== 'playing-rh') {
+        nextActive.set(el, { cls, color: n.color || '' });
+      }
     }
   }
   for (const el of activePlayNoteEls) {
-    if (!nextActive.has(el)) el.classList.remove('playing-rh', 'playing-lh');
+    if (!nextActive.has(el)) {
+      el.classList.remove('playing-rh', 'playing-lh', 'playing-custom');
+      el.style.removeProperty('--key-play-col');
+    }
   }
-  for (const [el, cls] of nextActive.entries()) {
-    const other = cls === 'playing-rh' ? 'playing-lh' : 'playing-rh';
+  for (const [el, info] of nextActive.entries()) {
+    const other = info.cls === 'playing-rh' ? 'playing-lh' : 'playing-rh';
     el.classList.remove(other);
-    el.classList.add(cls);
+    el.classList.add(info.cls);
+    if (info.color) {
+      el.style.setProperty('--key-play-col', info.color);
+      el.classList.add('playing-custom');
+    } else {
+      el.classList.remove('playing-custom');
+      el.style.removeProperty('--key-play-col');
+    }
   }
   activePlayNoteEls = new Set(nextActive.keys());
 }
