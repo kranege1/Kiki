@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=110';
+} from '/code-audio.js?v=111';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=110';
+} from '/musik-notation.js?v=111';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=110';
+} from '/musik-falling.js?v=111';
 
-const APP_VERSION = 'v110';
+const APP_VERSION = 'v111';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -1498,6 +1498,21 @@ function drawFallingFrame(nowSec) {
   });
 }
 
+function followScroll(scroller, playheadX, instant = false) {
+  if (!scroller || scroller.hidden) return;
+  const viewW = scroller.clientWidth || 0;
+  const maxScroll = Math.max(0, (scroller.scrollWidth || 0) - viewW);
+  if (viewW <= 0 || maxScroll <= 0) return;
+  // Keep playhead ~28% from left edge so ~72% upcoming notes stay visible to read ahead!
+  const desired = Math.max(0, Math.min(maxScroll, playheadX - viewW * 0.28));
+  const diff = desired - scroller.scrollLeft;
+  if (instant || Math.abs(diff) > viewW * 0.65) {
+    scroller.scrollLeft = desired;
+  } else if (Math.abs(diff) > 1.5) {
+    scroller.scrollLeft += diff * 0.22;
+  }
+}
+
 function updatePlayheadRaf() {
   if (!isPlaying) return;
   const nowSec = getCurrentVisualTimeSec();
@@ -1509,10 +1524,12 @@ function updatePlayheadRaf() {
     const gStep = getCurrentRawCanonSec() / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
     const seg = timelineSegments.find((s) => gStep >= s.startStep && gStep < s.startStep + s.steps) || timelineSegments[0];
     if (seg) {
+      let partChanged = false;
       arrLaneEl.querySelectorAll('.mk-arr-block').forEach((el) => {
         el.classList.toggle('playing', Number(el.dataset.arrIdx) === seg.arrIndex);
       });
       if (seg.patternId !== lastPlayheadPatId) {
+        partChanged = true;
         lastPlayheadPatId = seg.patternId;
         song.activePatternId = seg.patternId;
         const p = getActivePattern();
@@ -1523,13 +1540,19 @@ function updatePlayheadRaf() {
       }
       const localStep = gStep - seg.startStep;
       const ph = $('mkPlayhead');
-      if (ph) { ph.style.display = 'block'; ph.style.left = `${68 + localStep * STEP_PX}px`; }
+      if (ph) {
+        const px = 68 + localStep * STEP_PX;
+        ph.style.display = 'block';
+        ph.style.left = `${px}px`;
+        followScroll(gridScrollEl, px, partChanged);
+      }
       const sph = $('mkScorePlayhead');
       if (sph && scoreMapper) {
         const sx = scoreMapper.stepToX(localStep);
         sph.style.display = 'block';
         sph.setAttribute('x1', String(sx));
         sph.setAttribute('x2', String(sx));
+        followScroll(scoreScrollEl, sx, partChanged);
       }
     }
     rafId = requestAnimationFrame(updatePlayheadRaf);
@@ -1538,12 +1561,14 @@ function updatePlayheadRaf() {
 
   const gStep = getCurrentGlobalStep();
   const seg = timelineSegments.find((s) => gStep >= s.startStep && gStep < s.startStep + s.steps) || timelineSegments[0];
+  let partChanged = false;
 
   if (playMode === 'song' && seg) {
     arrLaneEl.querySelectorAll('.mk-arr-block').forEach((el) => {
       el.classList.toggle('playing', Number(el.dataset.arrIdx) === seg.arrIndex);
     });
     if (seg.patternId !== lastPlayheadPatId) {
+      partChanged = true;
       lastPlayheadPatId = seg.patternId;
       song.activePatternId = seg.patternId;
       const p = getActivePattern();
@@ -1560,6 +1585,7 @@ function updatePlayheadRaf() {
     const x = 68 + localStep * STEP_PX;
     ph.style.display = 'block';
     ph.style.left = `${x}px`;
+    followScroll(gridScrollEl, x, partChanged);
   }
   const sph = $('mkScorePlayhead');
   if (sph && seg && scoreMapper) {
@@ -1568,6 +1594,7 @@ function updatePlayheadRaf() {
     sph.style.display = 'block';
     sph.setAttribute('x1', String(sx));
     sph.setAttribute('x2', String(sx));
+    followScroll(scoreScrollEl, sx, partChanged);
   }
   rafId = requestAnimationFrame(updatePlayheadRaf);
 }
