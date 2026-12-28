@@ -1395,6 +1395,10 @@ export function buildCompletions({
     return results.slice(0, 12);
   }
 
+  const beforeWord = String(lineBefore || '').slice(0, Math.max(0, String(lineBefore || '').length - word.length));
+  const isRhsExpr = /(?:=|<>|<=|>=|<|>|\+|-|\*|\/|\^|&|\(|,|;|\b(?:PRINT|TO|STEP|THEN|AND|OR|NOT|MOD|RETURN))\s*$/i.test(beforeWord);
+  const STMT_ONLY_KW = new Set(['IF', 'FOR', 'WHILE', 'DO', 'SELECT', 'CASE', 'SUB', 'FUNCTION', 'ELSE', 'ELSEIF', 'END', 'NEXT', 'WEND', 'LOOP', 'DIM', 'CONST', 'GOTO', 'CALL']);
+
   // Matching commands / builtins / keywords / constants
   for (const cand of candidates) {
     const up = cand.name.toUpperCase();
@@ -1409,6 +1413,7 @@ export function buildCompletions({
     const displayKind = isConst ? 'val' : kind;
     const sig = spec ? formatSignatureShort(up, spec) : (BLOCK_SIGS[up] || '');
     const doc = spec?.doc || descriptions[up] || VALUE_DOCS[cand.name] || VALUE_DOCS[up] || '';
+    const demoteStmt = isRhsExpr && kind === 'kw' && STMT_ONLY_KW.has(up);
     pushUnique({
       label: cand.name,
       insertText: null, // handled by acceptSuggestion (snippets / suffix)
@@ -1417,7 +1422,7 @@ export function buildCompletions({
       doc,
       own: cand.own,
       raw: cand,
-      priority: starts ? (isConst && slotValues ? 1 : 2) : 5,
+      priority: demoteStmt ? 7 : (starts ? (isConst && slotValues ? 1 : 2) : 5),
     });
   }
 
@@ -1440,19 +1445,20 @@ export function buildCompletions({
     }
   }
 
-  // User variables (case-sensitive!)
+  // User variables (case-sensitive!) – always show exact/prefix matches, prioritized on RHS expressions
   if (userSymbols?.vars && word.length >= 1) {
     for (const v of userSymbols.vars.values()) {
       const up = v.name.toUpperCase();
       if (!up.startsWith(wordUpper)) continue;
-      if (v.name === word && !forceOpen) continue;
+      const isExact = v.name === word;
+      if (isExact && !forceOpen && !isRhsExpr) continue;
       pushUnique({
         label: v.name,
         kind: 'var',
         sig: '',
         doc: 'Variable',
         raw: { name: v.name, kind: 'var', own: true },
-        priority: 4,
+        priority: isExact ? (isRhsExpr ? 0 : 1) : (isRhsExpr ? 1 : 3),
       });
     }
   }
