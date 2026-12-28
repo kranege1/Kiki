@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v128';
+const APP_VERSION = 'v129';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -816,8 +816,20 @@ function isDarkHex(c) {
   return (r * 299 + g * 587 + b * 114) / 1000 < 120;
 }
 
+let deferRender = false;
+let renderDirty = false;
 let gameRenderRaf = null;
+function flushDeferredRender() {
+  if (renderDirty) {
+    renderDirty = false;
+    render(true);
+  }
+}
 function scheduleGameRender() {
+  if (deferRender) {
+    renderDirty = true;
+    return;
+  }
   if (typeof requestAnimationFrame !== 'function') { render(); return; }
   if (gameRenderRaf !== null) return;
   gameRenderRaf = requestAnimationFrame(() => {
@@ -917,7 +929,11 @@ function updateLegendOverlay(legendTexts) {
   el.hidden = false;
 }
 
-function render() {
+function render(force = false) {
+  if (deferRender && !force) {
+    renderDirty = true;
+    return;
+  }
   const vw = getViewWorld();
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = bgColor;
@@ -2916,67 +2932,85 @@ async function runProgram() {
     const session = res.debug;
     let winStart = performance.now();
     let busyMs = 0;
+    let frameCount = 0;
     let snap = session.snapshot();
-    while (myToken === asyncRunToken) {
-      const burstStart = performance.now();
-      while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && !snap.waitingFile && performance.now() - burstStart < 12) {
+    try {
+      while (myToken === asyncRunToken) {
+        const burstStart = performance.now();
+        deferRender = true;
+        while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && !snap.waitingFile && performance.now() - burstStart < 14) {
+          snap = session.step();
+        }
+        deferRender = false;
+        busyMs += performance.now() - burstStart;
+        if (snap.error) { flushDeferredRender(); throw snap.error; }
+        if (snap.done) {
+          flushDeferredRender();
+          const elapsed = performance.now() - started;
+          if (!enterFormMode(session, () => myToken === asyncRunToken, { elapsedMs: elapsed, fps: lastFps })) {
+            if (longLoopWarn) {
+              setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
+            } else {
+              setStatus(`Fertig in ${Math.round(elapsed)} ms`);
+            }
+            canvasUI?.setRuntimeLocked?.(false);
+            setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
+          }
+          break;
+        }
+        if (snap.waitingKey && canvasUI?.waitKey) {
+          flushDeferredRender();
+          setStatus('Warte auf Tastendruck…');
+          const pressed = await canvasUI.waitKey();
+          if (myToken !== asyncRunToken || pressed === null) break;
+          session.supplyKey?.(pressed);
+          snap = session.snapshot();
+          if (!longLoopWarn) setStatus('Läuft…');
+          continue;
+        }
+        if (snap.waitingFile) {
+          flushDeferredRender();
+          setStatus('Wähle eine Map-/Text-Datei zum Hochladen…');
+          const fileText = await pickLocalTextFile();
+          if (myToken !== asyncRunToken) break;
+          session.supplyFile?.(fileText);
+          snap = session.snapshot();
+          if (!longLoopWarn) setStatus(fileText ? '⬆ Datei geladen!' : 'Laden abgebrochen.');
+          continue;
+        }
+        if (snap.pauseMs > 0) {
+          flushDeferredRender();
+          frameCount++;
+        }
+        const now = performance.now();
+        if (now - winStart >= 350) {
+          const dtSec = Math.max(0.05, (now - winStart) / 1000);
+          if (frameCount > 0) lastFps = Math.round(frameCount / dtSec);
+          const cpuPct = Math.min(100, Math.round((busyMs / Math.max(1, now - winStart)) * 100));
+          renderPerfPill({ cpuPct, fps: lastFps });
+          winStart = now;
+          busyMs = 0;
+          frameCount = 0;
+        }
+        if (!longLoopWarn) setStatus('Läuft…');
+        if (snap.pauseMs > 200) {
+          let remaining = snap.pauseMs;
+          while (remaining > 0 && myToken === asyncRunToken) {
+            const slice = Math.min(remaining, 50);
+            await new Promise((r) => setTimeout(r, slice));
+            remaining -= slice;
+          }
+        } else {
+          await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
+        }
+        if (myToken !== asyncRunToken) break;
         snap = session.step();
       }
-      busyMs += performance.now() - burstStart;
-      if (snap.error) throw snap.error;
-      if (snap.done) {
-        const elapsed = performance.now() - started;
-        if (!enterFormMode(session, () => myToken === asyncRunToken, { elapsedMs: elapsed, fps: lastFps })) {
-          if (longLoopWarn) {
-            setStatus(`Fertig in ${Math.round(elapsed)} ms (lief lange)`, false, true);
-          } else {
-            setStatus(`Fertig in ${Math.round(elapsed)} ms`);
-          }
-          canvasUI?.setRuntimeLocked?.(false);
-          setRunState('done', 'Fertig', { elapsedMs: elapsed, fps: lastFps });
-        }
-        break;
-      }
-      if (snap.waitingKey && canvasUI?.waitKey) {
-        setStatus('Warte auf Tastendruck…');
-        const pressed = await canvasUI.waitKey();
-        if (myToken !== asyncRunToken || pressed === null) break;
-        session.supplyKey?.(pressed);
-        snap = session.snapshot();
-        if (!longLoopWarn) setStatus('Läuft…');
-        continue;
-      }
-      if (snap.waitingFile) {
-        setStatus('Wähle eine Map-/Text-Datei zum Hochladen…');
-        const fileText = await pickLocalTextFile();
-        if (myToken !== asyncRunToken) break;
-        session.supplyFile?.(fileText);
-        snap = session.snapshot();
-        if (!longLoopWarn) setStatus(fileText ? '⬆ Datei geladen!' : 'Laden abgebrochen.');
-        continue;
-      }
-      const now = performance.now();
-      if (now - winStart >= 250) {
-        const cpuPct = Math.min(100, Math.round((busyMs / Math.max(1, now - winStart)) * 100));
-        renderPerfPill({ cpuPct, fps: lastFps });
-        winStart = now;
-        busyMs = 0;
-      }
-      if (!longLoopWarn) setStatus('Läuft…');
-      if (snap.pauseMs > 200) {
-        let remaining = snap.pauseMs;
-        while (remaining > 0 && myToken === asyncRunToken) {
-          const slice = Math.min(remaining, 50);
-          await new Promise((r) => setTimeout(r, slice));
-          remaining -= slice;
-        }
-      } else {
-        await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
-      }
-      if (myToken !== asyncRunToken) break;
-      snap = session.step();
+      if (!snap.done) session.stop();
+    } finally {
+      deferRender = false;
+      flushDeferredRender();
     }
-    if (!snap.done) session.stop();
   } catch (err) {
     canvasUI?.setRuntimeLocked?.(false);
     if (err instanceof BasicError) {

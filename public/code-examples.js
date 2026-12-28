@@ -1190,7 +1190,7 @@ brHP(1) = 100 : brSpd(1) = 1.18 : brDmg(1) = 24 : brShots(1) = 1 : brCostCoins(1
 
 brName(2) = "STEIN"
 brImg(2) = "/images/brawl-tank.png"
-brHP(2) = 155 : brSpd(2) = 0.96 : brDmg(2) = 20 : brShots(2) = 2 : brCostCoins(2) = 60 : brCostTr(2) = 15 : brOwn(2) = 0
+brHP(2) = 155 : brSpd(2) = 0.96 : brDmg(2) = 17 : brShots(2) = 3 : brCostCoins(2) = 60 : brCostTr(2) = 15 : brOwn(2) = 0
 
 brName(3) = "FUNKE"
 brImg(3) = "/images/brawl-fire.png"
@@ -1220,11 +1220,11 @@ screen = 2
 shopMsg = "" : shopMsgTick = 0
 
 ' --- Bots ---
-DIM bX(2), bY(2), bHP(2), bMaxHP(2), bG(2), bPow(2), bCD(2), bResp(2), bDir(2), bHit(2), bAlive(2)
+DIM bX(2), bY(2), bHP(2), bMaxHP(2), bG(2), bPow(2), bCD(2), bResp(2), bDir(2), bHit(2), bAlive(2), bRev(2)
 ' --- Juwelen / Power-Cubes (gType: 1=Juwel, 2=Power-Cube) ---
 DIM gOn(12), gX(12), gY(12), gType(12)
-' --- Projektile ---
-DIM sOn(28), sOwn(28), sX(28), sY(28), sVX(28), sVY(28), sSup(28), sLife(28), sDmg(28)
+' --- Projektile (sBrawler: 1=Blitz, 2=Stein, 3=Funke Splash) ---
+DIM sOn(28), sOwn(28), sX(28), sY(28), sVX(28), sVY(28), sSup(28), sLife(28), sDmg(28), sSplash(28)
 ' --- Treffer-Blitze & Schwebende Schadenszahlen ---
 DIM fOn(10), fX(10), fY(10), fLife(10), fCol(10)
 DIM dOn(10), dX(10), dY(10), dLife(10), dTxt(10), dCol(10)
@@ -1233,6 +1233,9 @@ DIM dOn(10), dX(10), dY(10), dLife(10), dTxt(10), dCol(10)
 DIM pX AS DOUBLE, pY AS DOUBLE, pHP AS INTEGER, pMaxHP AS INTEGER, pGems AS INTEGER, pPow AS INTEGER
 DIM pAmmo AS DOUBLE, pSuper AS DOUBLE, pDir AS INTEGER, pCD AS INTEGER
 DIM pResp AS INTEGER, pHit AS INTEGER, pHealTick AS INTEGER
+DIM moveDirX AS DOUBLE, moveDirY AS DOUBLE, aimX AS DOUBLE, aimY AS DOUBLE
+DIM lastAimMX AS DOUBLE, lastAimMY AS DOUBLE, useMouseAim AS INTEGER
+DIM killMsg AS STRING, killTick AS INTEGER
 DIM wellX AS DOUBLE, wellY AS DOUBLE
 DIM spawnTimer AS INTEGER, tick AS INTEGER, countdown AS DOUBLE
 DIM holdOwner AS INTEGER, sturm AS DOUBLE, sturmTick AS INTEGER
@@ -1459,11 +1462,14 @@ SUB StarteMatch()
   pHP = pMaxHP
   pX = 50 : pY = 5.5 : pGems = 0 : pPow = 0
   pAmmo = 3 : pSuper = 0 : pDir = 1 : pCD = 0 : pResp = 0 : pHit = 0 : pHealTick = 0
+  moveDirX = 0 : moveDirY = 1 : aimX = 0 : aimY = 1
+  lastAimMX = MOUSEX : lastAimMY = MOUSEY : useMouseAim = 0
+  killMsg = "" : killTick = 0
   spawnTimer = 50 : countdown = 0 : holdOwner = 0
   sturm = 0 : sturmTick = 0
 
-  bX(1) = 18 : bY(1) = 51 : bMaxHP(1) = BOT_MAX_HP : bHP(1) = BOT_MAX_HP : bG(1) = 0 : bPow(1) = 0 : bCD(1) = 35 : bResp(1) = 0 : bDir(1) = 1 : bHit(1) = 0 : bAlive(1) = 1
-  bX(2) = 82 : bY(2) = 51 : bMaxHP(2) = BOT_MAX_HP : bHP(2) = BOT_MAX_HP : bG(2) = 0 : bPow(2) = 0 : bCD(2) = 50 : bResp(2) = 0 : bDir(2) = -1 : bHit(2) = 0 : bAlive(2) = 1
+  bX(1) = 18 : bY(1) = 51 : bMaxHP(1) = BOT_MAX_HP : bHP(1) = BOT_MAX_HP : bG(1) = 0 : bPow(1) = 0 : bCD(1) = 35 : bResp(1) = 0 : bDir(1) = 1 : bHit(1) = 0 : bAlive(1) = 1 : bRev(1) = 0
+  bX(2) = 82 : bY(2) = 51 : bMaxHP(2) = BOT_MAX_HP : bHP(2) = BOT_MAX_HP : bG(2) = 0 : bPow(2) = 0 : bCD(2) = 50 : bResp(2) = 0 : bDir(2) = -1 : bHit(2) = 0 : bAlive(2) = 1 : bRev(2) = 0
 
   FOR i = 1 TO MAX_JUWELEN
     gOn(i) = 0
@@ -1829,8 +1835,10 @@ SUB UpdateSpieler()
 
   IF dx <> 0 OR dy <> 0 THEN
     vecLen = SQR(dx * dx + dy * dy)
-    nx = MAX(2.8, MIN(97.2, pX + (dx / vecLen) * tempo))
-    ny = MAX(2.8, MIN(56.5, pY + (dy / vecLen) * tempo))
+    moveDirX = dx / vecLen
+    moveDirY = dy / vecLen
+    nx = MAX(2.8, MIN(97.2, pX + moveDirX * tempo))
+    ny = MAX(2.8, MIN(56.5, pY + moveDirY * tempo))
     IF BlockiertGehen(nx, pY) = 0 THEN pX = nx
     IF BlockiertGehen(pX, ny) = 0 THEN pY = ny
     IF dx < 0 THEN pDir = -1
@@ -1847,23 +1855,55 @@ SUB UpdateSpieler()
     END IF
   END IF
 
-  IF MOUSEX < pX - 1 THEN pDir = -1
-  IF MOUSEX > pX + 1 THEN pDir = 1
+  ' Zielrichtung bestimmen: Maus (360° inkl. diagonal!) ODER Auto-Aim / diagonale Laufrichtung
+  IF ABS(MOUSEX - lastAimMX) > 0.3 OR ABS(MOUSEY - lastAimMY) > 0.3 OR MOUSEBTN = 1 THEN
+    useMouseAim = 1
+    lastAimMX = MOUSEX : lastAimMY = MOUSEY
+  END IF
 
-  DIM pDmgNow AS INTEGER
+  IF useMouseAim = 1 THEN
+    aimX = MOUSEX - pX
+    aimY = MOUSEY - pY
+  ELSE
+    ' Brawl-Stars Auto-Aim: nächster sichtbarer Bot, sonst aktuelle (auch diagonale!) Laufrichtung
+    aimX = moveDirX : aimY = moveDirY
+    DIM bestBi AS INTEGER, bestDist AS DOUBLE, biA AS INTEGER, dA AS DOUBLE, botVis AS INTEGER
+    bestBi = 0 : bestDist = 48
+    FOR biA = 1 TO MAX_BOTS
+      IF bAlive(biA) = 1 AND bResp(biA) = 0 THEN
+        dA = SQR((bX(biA) - pX) ^ 2 + (bY(biA) - pY) ^ 2)
+        botVis = IIF(ImBusch(bX(biA), bY(biA)) = 0 OR dA < 14 OR bRev(biA) > 0, 1, 0)
+        IF botVis = 1 AND dA < bestDist THEN
+          bestDist = dA : bestBi = biA
+        END IF
+      END IF
+    NEXT biA
+    IF bestBi > 0 THEN
+      aimX = bX(bestBi) - pX
+      aimY = bY(bestBi) - pY
+    END IF
+  END IF
+
+  IF aimX < -0.5 THEN pDir = -1
+  IF aimX > 0.5 THEN pDir = 1
+
+  DIM pDmgNow AS INTEGER, hasSplash AS INTEGER
   pDmgNow = brDmg(aktivBrawler) + upDmg * 5 + pPow * 5
+  hasSplash = IIF(aktivBrawler = 3, 1, 0)
 
-  ' Schießen (Linksklick – oder Leertaste wenn SUPER noch lädt!)
+  ' Schießen (Linksklick = 360° Maus-Zielen, Leertaste = Auto-Aim / Laufrichtung wenn SUPER noch lädt!)
   DIM fireNow AS INTEGER
   fireNow = 0
   IF MOUSEBTN = 1 THEN fireNow = 1
   IF KEYDOWN("space") AND pSuper < 100 THEN fireNow = 1
   IF fireNow = 1 AND pCD = 0 AND pAmmo >= 1 THEN
-    IF brShots(aktivBrawler) = 2 THEN
-      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, -0.14)
-      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0.14)
+    IF brShots(aktivBrawler) = 3 THEN
+      ' STEIN: echter 3er-Schrotfächer (-16°, 0°, +16° in DEG!)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, -16, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 16, 0)
     ELSE
-      CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0)
+      CALL FeuerRichtung(1, pX, pY, aimX, aimY, 0, pDmgNow, 0, hasSplash)
     END IF
     pAmmo = pAmmo - 1
     pCD = IIF(aktivBrawler = 2, 7, 5)
@@ -1874,12 +1914,14 @@ SUB UpdateSpieler()
   IF KEYDOWN("space") AND pSuper >= 100 THEN
     DIM k AS INTEGER
     IF aktivBrawler = 2 THEN
+      ' STEIN SUPER: echte 360°-Schockwelle (0°, 45°, 90°, ..., 315° in DEG!)
       FOR k = 0 TO 7
-        CALL FeuerRichtung(1, pX, pY, COS(k * 0.785), SIN(k * 0.785), 1, pDmgNow + 8, 0)
+        CALL FeuerRichtung(1, pX, pY, COS(k * 45), SIN(k * 45), 1, pDmgNow + 10, 0, 0)
       NEXT k
     ELSE
+      ' BLITZ & FUNKE SUPER: echter 5er-Fächer (-26°, -13°, 0°, +13°, +26° in DEG!)
       FOR k = -2 TO 2
-        CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 1, pDmgNow + IIF(aktivBrawler = 3, 10, 4), k * 0.21)
+        CALL FeuerRichtung(1, pX, pY, aimX, aimY, 1, pDmgNow + IIF(aktivBrawler = 3, 12, 6), k * 13, hasSplash)
       NEXT k
     END IF
     pSuper = 0 : pHealTick = 0
@@ -1902,6 +1944,7 @@ SUB UpdateBots()
       ELSE
         IF bHit(bi) > 0 THEN bHit(bi) = bHit(bi) - 1
         IF bCD(bi) > 0 THEN bCD(bi) = bCD(bi) - 1
+        IF bRev(bi) > 0 THEN bRev(bi) = bRev(bi) - 1
 
         ' 1) Nächstes Juwel / Power-Cube suchen
         foundGem = 0 : tx = pX : ty = pY : bestD = 999
@@ -1965,7 +2008,8 @@ SUB UpdateBots()
           DIM versteckt AS INTEGER
           versteckt = IIF(ImBusch(pX, pY) = 1 AND distP > 13, 1, 0)
           IF versteckt = 0 AND distP < 44 AND bCD(bi) = 0 THEN
-            CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 6, pY - bY(bi) + (RND - 0.5) * 6, 0, 15 + bPow(bi) * 3, 0)
+            CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 5, pY - bY(bi) + (RND - 0.5) * 5, 0, 15 + bPow(bi) * 3, 0, 0)
+            bRev(bi) = 25
             bCD(bi) = 40 + INT(RND * 22)
           END IF
         END IF
@@ -1974,109 +2018,157 @@ SUB UpdateBots()
   NEXT bi
 END SUB
 
-SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotAng)
+SUB FeuerRichtung(owner, sx, sy, dx, dy, istSuper, dmg, rotDeg, splash)
   DIM si AS INTEGER, rx AS DOUBLE, ry AS DOUBLE, d AS DOUBLE, spd AS DOUBLE
-  rx = dx * COS(rotAng) - dy * SIN(rotAng)
-  ry = dx * SIN(rotAng) + dy * COS(rotAng)
+  rx = dx * COS(rotDeg) - dy * SIN(rotDeg)
+  ry = dx * SIN(rotDeg) + dy * COS(rotDeg)
   d = SQR(rx * rx + ry * ry)
-  IF d < 0.01 THEN rx = 1 : ry = 0 : d = 1
+  IF d < 0.01 THEN
+    rx = 1
+    ry = 0
+    d = 1
+  END IF
   spd = IIF(istSuper = 1, KUGEL_TEMPO * 1.15, KUGEL_TEMPO)
-  IF owner = 2 THEN spd = KUGEL_TEMPO * 0.62
+  IF owner = 2 THEN spd = KUGEL_TEMPO * 0.65
   FOR si = 1 TO MAX_SCHUSS
     IF sOn(si) = 0 THEN
       sOn(si) = 1 : sOwn(si) = owner
-      sX(si) = sx + (rx / d) * 3.4 : sY(si) = sy + (ry / d) * 3.4
+      sX(si) = sx + (rx / d) * 2.6 : sY(si) = sy + (ry / d) * 2.6
       sVX(si) = (rx / d) * spd : sVY(si) = (ry / d) * spd
-      sSup(si) = istSuper : sDmg(si) = dmg
-      sLife(si) = IIF(istSuper = 1, 30, 25)
+      sSup(si) = istSuper : sDmg(si) = dmg : sSplash(si) = splash
+      sLife(si) = IIF(istSuper = 1, 32, 26)
       EXIT SUB
     END IF
   NEXT si
 END SUB
 
-SUB UpdateSchuesse()
-  DIM si AS INTEGER, bi AS INTEGER, d AS DOUBLE, t AS STRING, col AS INTEGER, row AS INTEGER, idx AS INTEGER
-  FOR si = 1 TO MAX_SCHUSS
-    IF sOn(si) = 1 THEN
-      sX(si) = sX(si) + sVX(si)
-      sY(si) = sY(si) + sVY(si)
-      sLife(si) = sLife(si) - 1
-
-      col = INT(sX(si) / TILE) + 1
-      row = MAP_H - INT(sY(si) / TILE)
-      t = GetTile(col, row)
-
-      ' Kugeln stoppen an Mauern/Kisten, fliegen aber über Wasser (~) & Büsche (B)!
-      IF t = "W" OR sX(si) < 1 OR sX(si) > 99 OR sY(si) < 1 OR sY(si) > 59 OR sLife(si) <= 0 THEN
-        CALL AddFx(sX(si), sY(si), "#ffd166")
-        sOn(si) = 0
-      ELSEIF t = "K" THEN
-        idx = (row - 1) * MAP_W + col
-        IF spielModus = 2 THEN
-          crateHP(idx) = crateHP(idx) - sDmg(si)
-          CALL AddDmg(sX(si), sY(si) + 2, "-" & sDmg(si), "#fde047")
-          IF crateHP(idx) <= 0 THEN
-            mapT(idx) = "."
-            CALL SpawnPickup((col - 0.5) * TILE, (MAP_H - row + 0.5) * TILE, 2)
-            SFX "explosion"
-          END IF
-        END IF
-        CALL AddFx(sX(si), sY(si), "#ffd166")
-        sOn(si) = 0
-      ELSEIF sOwn(si) = 1 THEN
-        FOR bi = 1 TO MAX_BOTS
-          IF bAlive(bi) = 1 AND bResp(bi) = 0 AND sOn(si) = 1 THEN
-            d = SQR((sX(si) - bX(bi)) ^ 2 + (sY(si) - bY(bi)) ^ 2)
-            IF d < 4.8 THEN
-              bHP(bi) = bHP(bi) - sDmg(si)
-              bHit(bi) = 5
-              IF sSup(si) = 0 THEN pSuper = MIN(100, pSuper + 26)
-              CALL AddFx(bX(bi), bY(bi), "#ff8a3d")
-              CALL AddDmg(bX(bi), bY(bi) + 3.5, "-" & sDmg(si), "#fef08a")
-              SFX "hit"
-              sOn(si) = 0
-              IF bHP(bi) <= 0 THEN
-                CALL AddFx(bX(bi), bY(bi), "#e879f9")
-                SFX "explosion"
-                IF spielModus = 1 THEN
-                  CALL DropPickups(bX(bi), bY(bi), bG(bi), 1)
-                  bG(bi) = 0 : bResp(bi) = 95
-                ELSE
-                  CALL DropPickups(bX(bi), bY(bi), 1, 2)
-                  bAlive(bi) = 0
-                END IF
-              END IF
-            END IF
-          END IF
-        NEXT bi
-      ELSE
-        IF pResp = 0 THEN
-          d = SQR((sX(si) - pX) ^ 2 + (sY(si) - pY) ^ 2)
-          IF d < 4.6 THEN
-            pHP = pHP - sDmg(si)
-            pHit = 5 : pHealTick = 0
-            CALL AddFx(pX, pY, "#60a5fa")
-            CALL AddDmg(pX, pY + 3.5, "-" & sDmg(si), "#f87171")
-            SFX "hit"
-            sOn(si) = 0
-            IF pHP <= 0 THEN
-              CALL AddFx(pX, pY, "#ef4444")
-              IF spielModus = 1 THEN
-                CALL DropPickups(pX, pY, pGems, 1)
-                pGems = 0 : pResp = 85 : SFX "error"
-              ELSE
-                DIM aliveBots AS INTEGER
-                aliveBots = bAlive(1) + bAlive(2)
-                IF aliveBots = 1 THEN
-                  CALL BeendeMatch(1, "🥈 PLATZ 2!", "Starke Runde im Showdown!", 4, 18)
-                ELSE
-                  CALL BeendeMatch(0, "💥 PLATZ 3", "Weiter üben & im Shop upgraden!", -2, 10)
-                END IF
-              END IF
-            END IF
-          END IF
+SUB SplashExplosion(ex, ey, dmg)
+  DIM bi AS INTEGER, d AS DOUBLE, spDmg AS INTEGER
+  spDmg = MAX(6, INT(dmg * 0.5))
+  CALL AddFx(ex, ey, "#f97316")
+  FOR bi = 1 TO MAX_BOTS
+    IF bAlive(bi) = 1 AND bResp(bi) = 0 THEN
+      d = SQR((ex - bX(bi)) ^ 2 + (ey - (bY(bi) + 0.5)) ^ 2)
+      IF d < 9.5 THEN
+        bHP(bi) = bHP(bi) - spDmg : bHit(bi) = 6 : bRev(bi) = 30
+        CALL AddDmg(bX(bi), bY(bi) + 4.5, "-" & spDmg, "#fb923c")
+        IF bHP(bi) <= 0 THEN
+          CALL BotBesiegt(bi)
         END IF
       END IF
+    END IF
+  NEXT bi
+END SUB
+
+SUB BotBesiegt(bi)
+  CALL AddFx(bX(bi), bY(bi), "#e879f9")
+  SFX "explosion"
+  killMsg = "💥 " & brName(aktivBrawler) & " hat BOT " & bi & " besiegt!"
+  killTick = 80
+  IF spielModus = 1 THEN
+    CALL DropPickups(bX(bi), bY(bi), bG(bi), 1)
+    bG(bi) = 0 : bResp(bi) = 95
+  ELSE
+    CALL DropPickups(bX(bi), bY(bi), 1, 2)
+    bAlive(bi) = 0
+  END IF
+END SUB
+
+SUB UpdateSchuesse()
+  DIM si AS INTEGER, subStep AS INTEGER, bi AS INTEGER, d AS DOUBLE, t AS STRING, col AS INTEGER, row AS INTEGER, idx AS INTEGER
+  DIM kbX AS DOUBLE, kbY AS DOUBLE, vLen AS DOUBLE
+  FOR si = 1 TO MAX_SCHUSS
+    IF sOn(si) = 1 THEN
+      sLife(si) = sLife(si) - 1
+      ' 2x Sub-Stepping pro Frame: kein Durchfliegen durch Gegner, Kisten oder Ecken!
+      FOR subStep = 1 TO 2
+        IF sOn(si) = 1 THEN
+          sX(si) = sX(si) + sVX(si) * 0.5
+          sY(si) = sY(si) + sVY(si) * 0.5
+
+          col = INT(sX(si) / TILE) + 1
+          row = MAP_H - INT(sY(si) / TILE)
+          t = GetTile(col, row)
+
+          IF t = "W" OR sX(si) < 1 OR sX(si) > 99 OR sY(si) < 1 OR sY(si) > 59 OR sLife(si) <= 0 THEN
+            IF sSplash(si) = 1 AND sOwn(si) = 1 THEN CALL SplashExplosion(sX(si), sY(si), sDmg(si))
+            CALL AddFx(sX(si), sY(si), "#ffd166")
+            sOn(si) = 0
+          ELSEIF t = "K" THEN
+            idx = (row - 1) * MAP_W + col
+            IF spielModus = 2 THEN
+              crateHP(idx) = crateHP(idx) - sDmg(si)
+              CALL AddDmg(sX(si), sY(si) + 2, "-" & sDmg(si), "#fde047")
+              IF crateHP(idx) <= 0 THEN
+                mapT(idx) = "."
+                CALL SpawnPickup((col - 0.5) * TILE, (MAP_H - row + 0.5) * TILE, 2)
+                SFX "explosion"
+              END IF
+            END IF
+            IF sSplash(si) = 1 AND sOwn(si) = 1 THEN CALL SplashExplosion(sX(si), sY(si), sDmg(si))
+            CALL AddFx(sX(si), sY(si), "#ffd166")
+            sOn(si) = 0
+          ELSEIF sOwn(si) = 1 THEN
+            FOR bi = 1 TO MAX_BOTS
+              IF bAlive(bi) = 1 AND bResp(bi) = 0 AND sOn(si) = 1 THEN
+                d = SQR((sX(si) - bX(bi)) ^ 2 + (sY(si) - (bY(bi) + 0.5)) ^ 2)
+                IF d < 5.4 THEN
+                  bHP(bi) = bHP(bi) - sDmg(si)
+                  bHit(bi) = 6 : bRev(bi) = 35
+                  IF sSup(si) = 0 THEN pSuper = MIN(100, pSuper + 26)
+                  ' Knockback-Rückstoß in Schussrichtung!
+                  vLen = MAX(0.1, SQR(sVX(si) ^ 2 + sVY(si) ^ 2))
+                  kbX = MAX(3.5, MIN(96.5, bX(bi) + (sVX(si) / vLen) * 1.5))
+                  kbY = MAX(3.5, MIN(55.5, bY(bi) + (sVY(si) / vLen) * 1.5))
+                  IF BlockiertGehen(kbX, bY(bi)) = 0 THEN bX(bi) = kbX
+                  IF BlockiertGehen(bX(bi), kbY) = 0 THEN bY(bi) = kbY
+                  CALL AddFx(bX(bi), bY(bi), "#ff8a3d")
+                  CALL AddDmg(bX(bi), bY(bi) + 3.8, "-" & sDmg(si), "#fef08a")
+                  SFX "hit"
+                  sOn(si) = 0
+                  IF bHP(bi) <= 0 THEN
+                    CALL BotBesiegt(bi)
+                  ELSEIF sSplash(si) = 1 THEN
+                    CALL SplashExplosion(sX(si), sY(si), sDmg(si))
+                  END IF
+                END IF
+              END IF
+            NEXT bi
+          ELSE
+            IF pResp = 0 THEN
+              d = SQR((sX(si) - pX) ^ 2 + (sY(si) - (pY + 0.5)) ^ 2)
+              IF d < 4.9 THEN
+                pHP = pHP - sDmg(si)
+                pHit = 6 : pHealTick = 0
+                vLen = MAX(0.1, SQR(sVX(si) ^ 2 + sVY(si) ^ 2))
+                kbX = MAX(3.0, MIN(97.0, pX + (sVX(si) / vLen) * 1.2))
+                kbY = MAX(3.0, MIN(56.0, pY + (sVY(si) / vLen) * 1.2))
+                IF BlockiertGehen(kbX, pY) = 0 THEN pX = kbX
+                IF BlockiertGehen(pX, kbY) = 0 THEN pY = kbY
+                CALL AddFx(pX, pY, "#60a5fa")
+                CALL AddDmg(pX, pY + 3.8, "-" & sDmg(si), "#f87171")
+                SFX "hit"
+                sOn(si) = 0
+                IF pHP <= 0 THEN
+                  CALL AddFx(pX, pY, "#ef4444")
+                  IF spielModus = 1 THEN
+                    CALL DropPickups(pX, pY, pGems, 1)
+                    pGems = 0 : pResp = 85 : SFX "error"
+                  ELSE
+                    DIM aliveBots AS INTEGER
+                    aliveBots = bAlive(1) + bAlive(2)
+                    IF aliveBots = 1 THEN
+                      CALL BeendeMatch(1, "🥈 PLATZ 2!", "Starke Runde im Showdown!", 4, 18)
+                    ELSE
+                      CALL BeendeMatch(0, "💥 PLATZ 3", "Weiter üben & im Shop upgraden!", -2, 10)
+                    END IF
+                  END IF
+                END IF
+              END IF
+            END IF
+          END IF
+        END IF
+      NEXT subStep
     END IF
   NEXT si
 END SUB
@@ -2229,6 +2321,7 @@ SUB AddFx(fx, fy, col)
 END SUB
 
 SUB UpdateEffekte()
+  IF killTick > 0 THEN killTick = killTick - 1
   DIM fi AS INTEGER
   FOR fi = 1 TO 10
     IF fOn(fi) = 1 THEN
@@ -2367,18 +2460,23 @@ SUB MaleSzene()
     END IF
   NEXT i
 
-  ' Gegner-Bots mit rotem Boden-Ring
+  ' Gegner-Bots mit rotem Boden-Ring (im Busch unsichtbar bis nah dran oder Schuss!)
+  DIM bDistP AS DOUBLE, bSichtbar AS INTEGER
   FOR i = 1 TO MAX_BOTS
     IF bAlive(i) = 1 AND bResp(i) = 0 THEN
-      COLOR "#ef4444" : ELLIPSE bX(i), bY(i) - 2.6, 3.8, 1.5
-      COLOR "#1c1917" : ELLIPSE bX(i), bY(i) - 2.6, 2.9, 1.1
-      DRAWIMAGE "/images/brawl-enemy.png", bX(i), bY(i) + 0.5, 9.8 * bDir(i), 0, IIF(bHit(i) > 0, 0.55, 1)
-      COLOR "#1f2937" : RECT bX(i) - 4.4, bY(i) + 5.6, 8.8, 1.6
-      COLOR "#ef4444" : RECT bX(i) - 4.1, bY(i) + 5.85, 8.2 * MAX(0, bHP(i) / bMaxHP(i)), 1.1
-      IF spielModus = 1 AND bG(i) > 0 THEN
-        COLOR "#f0abfc" : TEXT "💎" & bG(i), bX(i) - 2.2, bY(i) + 8.9
-      ELSEIF spielModus = 2 AND bPow(i) > 0 THEN
-        COLOR "#4ade80" : TEXT "⚡" & bPow(i), bX(i) - 2.2, bY(i) + 8.9
+      bDistP = SQR((bX(i) - pX) ^ 2 + (bY(i) - pY) ^ 2)
+      bSichtbar = IIF(ImBusch(bX(i), bY(i)) = 0 OR bDistP < 14 OR bRev(i) > 0, 1, 0)
+      IF bSichtbar = 1 THEN
+        COLOR "#ef4444" : ELLIPSE bX(i), bY(i) - 2.6, 3.8, 1.5
+        COLOR "#1c1917" : ELLIPSE bX(i), bY(i) - 2.6, 2.9, 1.1
+        DRAWIMAGE "/images/brawl-enemy.png", bX(i), bY(i) + 0.5, 9.8 * bDir(i), 0, IIF(bHit(i) > 0, 0.55, IIF(ImBusch(bX(i), bY(i)) = 1, 0.72, 1))
+        COLOR "#1f2937" : RECT bX(i) - 4.4, bY(i) + 5.6, 8.8, 1.6
+        COLOR "#ef4444" : RECT bX(i) - 4.1, bY(i) + 5.85, 8.2 * MAX(0, bHP(i) / bMaxHP(i)), 1.1
+        IF spielModus = 1 AND bG(i) > 0 THEN
+          COLOR "#f0abfc" : TEXT "💎" & bG(i), bX(i) - 2.2, bY(i) + 8.9
+        ELSEIF spielModus = 2 AND bPow(i) > 0 THEN
+          COLOR "#4ade80" : TEXT "⚡" & bPow(i), bX(i) - 2.2, bY(i) + 8.9
+        END IF
       END IF
     END IF
   NEXT i
@@ -2443,7 +2541,19 @@ SUB MaleSzene()
     END IF
   NEXT i
 
-  ' Fadenkreuz an der Mausposition (zeigt exakt die Schussrichtung!)
+  ' Ziel-Linie (Brawl-Stars Aim-Indicator!) + Fadenkreuz an der Mausposition
+  IF pResp = 0 THEN
+    DIM aLen AS DOUBLE
+    aLen = SQR(aimX * aimX + aimY * aimY)
+    IF aLen > 0.2 THEN
+      NOFILL
+      DASHED
+      PENWIDTH 2
+      COLOR IIF(pSuper >= 100, "#fde047", "#38bdf8")
+      LINE pX, pY + 0.5, pX + (aimX / aLen) * 16, pY + 0.5 + (aimY / aLen) * 16
+      SOLID
+    END IF
+  END IF
   NOFILL
   PENWIDTH 2
   COLOR "#fde047"
@@ -2451,6 +2561,12 @@ SUB MaleSzene()
   LINE MOUSEX - 3.0, MOUSEY, MOUSEX + 3.0, MOUSEY
   LINE MOUSEX, MOUSEY - 3.0, MOUSEX, MOUSEY + 3.0
   FILL
+
+  ' Kill-Feed-Meldung oben (wie im Original!)
+  IF killTick > 0 THEN
+    COLOR "#0f172a" : RECT 29, 51.8, 42, 4.0
+    COLOR "#fde047" : TEXT killMsg, 31.5, 53.8
+  END IF
 
   ' Brawl-Stars-Team-HUD oben links/rechts
   COLOR "#0f172a"
