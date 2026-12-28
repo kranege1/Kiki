@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=116" />
-<link rel="stylesheet" href="/musik-studio.css?v=116" />
+<link rel="stylesheet" href="/styles.css?v=117" />
+<link rel="stylesheet" href="/musik-studio.css?v=117" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v116</span>
+      <span class="ide-version-badge" id="musikVersion">v117</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -36,7 +36,8 @@
       <button type="button" class="btn small" id="mkPlay" title="Abspielen / Pause (Leertaste)">▶ Play</button>
       <button type="button" class="btn small ghost" id="mkStop" title="Stopp">⏹</button>
       <button type="button" class="btn small ghost mk-toggle" id="mkLoop" aria-pressed="true" title="Schleife an/aus">🔁</button>
-      <button type="button" class="btn small ghost mk-toggle mk-rec" id="mkRec" aria-pressed="false" title="Live über Klaviatur aufnehmen">● Rec</button>
+      <button type="button" class="btn small ghost mk-toggle mk-rec" id="mkRec" aria-pressed="false" title="Aufnehmen: ohne Play frei aufnehmen, mit Play ins Muster">● Rec</button>
+      <button type="button" class="btn small ghost mk-toggle" id="mkMidiConnect" aria-pressed="false" title="USB/Bluetooth MIDI-Keyboard verbinden (Chrome/Edge)">🎹 MIDI</button>
     </div>
 
     <div class="mk-tr-group mk-mode-switch" role="group" aria-label="Abspielmodus">
@@ -334,6 +335,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=116"></script>
+<script type="module" src="/musik-studio.js?v=117"></script>
 </body>
 </html>

@@ -19,9 +19,10 @@ import {
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=116';
+} from '/musik-falling.js?v=117';
+import { createWebMidiInput } from '/musik-midi.js?v=117';
 
-const APP_VERSION = 'v116';
+const APP_VERSION = 'v117';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -403,6 +404,7 @@ const playBtn = $('mkPlay');
 const stopBtn = $('mkStop');
 const loopBtn = $('mkLoop');
 const recBtn = $('mkRec');
+const midiConnectBtn = $('mkMidiConnect');
 const modePatternBtn = $('mkModePattern');
 const modeSongBtn = $('mkModeSong');
 const modeOriginalBtn = $('mkModeOriginal');
@@ -1215,23 +1217,38 @@ function escapeHtml(s) {
 
 /* ----------------------------- Live Playing ------------------------------ */
 
-const heldLiveKeys = new Map(); // keyId -> { release, keyEl, midi, recordNote, startAudioTime, patSteps }
+const heldLiveKeys = new Map(); // keyId -> { release, keyEl, midi, recordNote, freeRecEntry, startAudioTime, patSteps }
+const sustainPedalHeld = new Set(); // keyIds kept ringing by MIDI sustain pedal (CC 64)
+let sustainPedalDown = false;
+let freeRecActive = false;
+let freeRecStartTime = null; // anchored to first played note (zero dead silence!)
+let freeRecNotes = [];       // [{ midi, startSec, durSec, vel }]
 
-function pressLiveKey(keyId, midi, keyEl = null) {
-  if (heldLiveKeys.has(keyId)) return;
+function pressLiveKey(keyId, midi, keyEl = null, vel = 0.85) {
+  if (heldLiveKeys.has(keyId)) {
+    // Re-strike if same key was only being held by the sustain pedal
+    if (sustainPedalHeld.has(keyId)) {
+      sustainPedalHeld.delete(keyId);
+      releaseLiveKey(keyId, true);
+    } else {
+      return;
+    }
+  }
   const tr = getActiveTrack();
   const isDrum = Boolean(tr?.isDrum);
   const voice = tr?.voice || 'piano';
   const wave = VOICE_MAP[voice] || 'triangle';
-  const release = audio.startLiveNote(midi, { wave, voice, vel: 0.85, isDrum });
+  const safeVel = Math.max(0.12, Math.min(1, Number(vel) || 0.85));
+  const release = audio.startLiveNote(midi, { wave, voice, vel: safeVel, isDrum });
 
   if (keyEl) keyEl.classList.add('active');
 
   let recordNote = null;
+  let freeRecEntry = null;
   let patSteps = 16;
   const startAudioTime = audio.getAudioTime();
 
-  // Live recording when playing + Rec active
+  // Mode A: Pattern-grid recording when playing + Rec active
   if (isRecording && isPlaying && tr) {
     const pat = getActivePattern();
     if (pat) {
@@ -1241,27 +1258,44 @@ function pressLiveKey(keyId, midi, keyEl = null) {
       const exists = tr.notes.some((n) => n.midi === midi && n.step === localStep);
       if (!exists) {
         pushUndo();
-        recordNote = { midi, step: localStep, len: isDrum ? 1 : 2, vel: 0.85 };
+        recordNote = { midi, step: localStep, len: isDrum ? 1 : 2, vel: safeVel };
         tr.notes.push(recordNote);
         renderTracks();
         renderGrid();
         setStatus(`Aufgenommen: ${isDrum ? 'Drum' : formatMidiNote(midi)} auf Schritt ${localStep + 1}`);
       }
     }
+  } else if (freeRecActive) {
+    // Mode B: Free-play unquantized MIDI recording (no Play needed!)
+    if (freeRecStartTime === null) freeRecStartTime = startAudioTime;
+    freeRecEntry = { midi, startSec: Math.max(0, startAudioTime - freeRecStartTime), durSec: 0.25, vel: safeVel, _t0: startAudioTime };
+    freeRecNotes.push(freeRecEntry);
+    setStatus(`● Aufnahme läuft… ${freeRecNotes.length} Note${freeRecNotes.length === 1 ? '' : 'n'} gespielt (Rec beendet)`);
   }
 
-  heldLiveKeys.set(keyId, { release, keyEl, midi, recordNote, startAudioTime, patSteps, isDrum });
+  heldLiveKeys.set(keyId, { release, keyEl, midi, recordNote, freeRecEntry, startAudioTime, patSteps, isDrum });
 }
 
-function releaseLiveKey(keyId) {
+function releaseLiveKey(keyId, ignorePedal = false) {
   const entry = heldLiveKeys.get(keyId);
   if (!entry) return;
+  if (!ignorePedal && sustainPedalDown && !entry.isDrum) {
+    sustainPedalHeld.add(keyId);
+    if (entry.keyEl) entry.keyEl.classList.remove('active');
+    return;
+  }
+  sustainPedalHeld.delete(keyId);
   heldLiveKeys.delete(keyId);
   try { entry.release?.(); } catch {}
   if (entry.keyEl) entry.keyEl.classList.remove('active');
-  // Stretch recorded note length to match how long the key was actually held!
+
+  const heldSec = Math.max(0.05, audio.getAudioTime() - entry.startAudioTime);
+  if (entry.freeRecEntry) {
+    entry.freeRecEntry.durSec = Math.min(8, heldSec);
+    delete entry.freeRecEntry._t0;
+  }
+  // Stretch recorded pattern note length to match how long the key was actually held!
   if (entry.recordNote && !entry.isDrum) {
-    const heldSec = Math.max(0, audio.getAudioTime() - entry.startAudioTime);
     const heldSteps = Math.max(1, Math.round(heldSec / stepDurationSec()));
     const maxLen = Math.max(1, entry.patSteps - entry.recordNote.step);
     const newLen = Math.min(maxLen, heldSteps);
@@ -1273,8 +1307,87 @@ function releaseLiveKey(keyId) {
 }
 
 function releaseAllLiveKeys() {
-  for (const keyId of [...heldLiveKeys.keys()]) releaseLiveKey(keyId);
+  sustainPedalDown = false;
+  sustainPedalHeld.clear();
+  for (const keyId of [...heldLiveKeys.keys()]) releaseLiveKey(keyId, true);
 }
+
+function finalizeFreeMidiRecording() {
+  freeRecActive = false;
+  if (!freeRecNotes.length) {
+    setStatus('Aufnahme beendet (keine Noten gespielt).');
+    return;
+  }
+  // Close any still-held notes
+  const now = audio.getAudioTime();
+  for (const n of freeRecNotes) {
+    if (n._t0 !== undefined) {
+      n.durSec = Math.max(0.08, Math.min(8, now - n._t0));
+      delete n._t0;
+    }
+  }
+  const tr = getActiveTrack();
+  const voice = tr?.isDrum ? 'drums' : (tr?.voice || 'piano');
+  const bpm = Math.max(5, Math.min(240, song.bpm || 120));
+  const beatSec = 60 / bpm;
+  const bytes = encodeMidi({
+    bpm,
+    timeSigNum: song.timeSig || 4,
+    timeSigDen: 4,
+    tracks: [{
+      name: tr?.name || 'Klavier',
+      voice,
+      isDrum: Boolean(tr?.isDrum),
+      volume: 0.9,
+      notes: freeRecNotes.map((n) => ({
+        midi: n.midi,
+        startBeat: n.startSec / beatSec,
+        durBeat: Math.max(0.1, n.durSec / beatSec),
+        vel: n.vel,
+      })),
+    }],
+  });
+  const count = freeRecNotes.length;
+  freeRecNotes = [];
+  freeRecStartTime = null;
+  const d = new Date();
+  const stamp = `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  const fname = `Aufnahme_${stamp}.mid`;
+  try {
+    importMidiBytes(bytes, fname);
+    setStatus(`✓ Aufnahme gespeichert (${count} Noten)! Drücke Play, oder Speichern / ⬇ .mid.`);
+  } catch (err) {
+    setStatus('Aufnahme konnte nicht verarbeitet werden: ' + err.message, true);
+  }
+}
+
+const webMidi = createWebMidiInput({
+  onNoteOn: (midi, vel) => {
+    // Auto-shift octave visually only if needed? No, just highlight when in range!
+    const el = pianoKeyEls.get(midi) || null;
+    pressLiveKey(`midi:${midi}`, midi, el, vel);
+  },
+  onNoteOff: (midi) => {
+    releaseLiveKey(`midi:${midi}`);
+  },
+  onSustain: (down) => {
+    sustainPedalDown = Boolean(down);
+    if (!sustainPedalDown) {
+      for (const keyId of [...sustainPedalHeld]) releaseLiveKey(keyId, true);
+    }
+  },
+  onStateChange: (names) => {
+    if (!midiConnectBtn) return;
+    const hasDev = names.length > 0;
+    midiConnectBtn.setAttribute('aria-pressed', String(webMidi.isConnected() && hasDev));
+    midiConnectBtn.classList.toggle('midi-connected', hasDev);
+    midiConnectBtn.textContent = hasDev ? `🎹 MIDI ✓` : '🎹 MIDI';
+    midiConnectBtn.title = hasDev
+      ? `Verbunden: ${names.join(', ')} (Klick zum Trennen)`
+      : 'USB/Bluetooth MIDI-Keyboard verbinden (Chrome/Edge)';
+    if (hasDev) setStatus(`🎹 MIDI-Keyboard verbunden: ${names.join(', ')} – einfach losspielen!`);
+  },
+});
 
 /* -------------------------- Lookahead Scheduler -------------------------- */
 
@@ -2070,7 +2183,34 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
 });
 
 playBtn.addEventListener('click', () => (isPlaying ? pausePlayback() : startPlayback({ keepPos: true })));
-stopBtn.addEventListener('click', () => { stopPlayback(true); setStatus('Gestoppt.'); });
+stopBtn.addEventListener('click', () => {
+  if (freeRecActive) {
+    isRecording = false;
+    finalizeFreeMidiRecording();
+    renderHeaderAndTransport();
+    return;
+  }
+  stopPlayback(true);
+  setStatus('Gestoppt.');
+});
+midiConnectBtn?.addEventListener('click', async () => {
+  if (webMidi.isConnected() && webMidi.getDeviceNames().length > 0) {
+    webMidi.disconnect();
+    setStatus('MIDI-Keyboard getrennt.');
+    return;
+  }
+  const res = await webMidi.connect();
+  if (!res.ok) {
+    setStatus(
+      res.reason === 'unsupported'
+        ? 'Dieser Browser unterstützt Web MIDI leider nicht – nutze Chrome oder Edge auf Mac/PC.'
+        : 'MIDI-Zugriff wurde blockiert – bitte in den Browser-Berechtigungen erlauben.',
+      true
+    );
+  } else if (!res.names.length) {
+    setStatus('MIDI bereit – schließe jetzt dein USB- oder Bluetooth-Keyboard an!');
+  }
+});
 sidebarToggleBtn?.addEventListener('click', () => {
   sidebarHidden = !sidebarHidden;
   musikMainEl?.classList.toggle('sidebar-hidden', sidebarHidden);
@@ -2109,8 +2249,22 @@ origSeekEl?.addEventListener('change', () => {
 loopBtn.addEventListener('click', () => { loopEnabled = !loopEnabled; renderHeaderAndTransport(); });
 recBtn.addEventListener('click', () => {
   isRecording = !isRecording;
+  if (isRecording) {
+    if (!isPlaying) {
+      freeRecActive = true;
+      freeRecStartTime = null;
+      freeRecNotes = [];
+      setStatus('● Freie Aufnahme aktiv – spiel einfach auf deinem MIDI-Keyboard oder der Klaviatur! (Nochmal Rec beendet)');
+    } else {
+      freeRecActive = false;
+      setStatus('● Aufnahme ins Muster läuft – spiele jetzt im Takt!');
+    }
+  } else if (freeRecActive) {
+    finalizeFreeMidiRecording();
+  } else {
+    setStatus('Aufnahme beendet.');
+  }
   renderHeaderAndTransport();
-  setStatus(isRecording ? '● Aufnahme scharf: Drücke Play und spiele auf der Klaviatur!' : 'Aufnahme beendet.');
 });
 modePatternBtn.addEventListener('click', () => {
   if (playMode === 'pattern') return;

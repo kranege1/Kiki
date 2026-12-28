@@ -79,6 +79,11 @@
   color: #fff;
   animation: mkRecPulse 1s ease-in-out infinite;
 }
+.midi-connected {
+  background: #dcfce7 !important;
+  border-color: #16a34a !important;
+  color: #14532d !important;
+}
 @keyframes mkRecPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.65; }
