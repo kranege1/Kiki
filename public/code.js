@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v127';
+const APP_VERSION = 'v128';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -706,6 +706,7 @@ let viewZoomY = 1;
 let activePlots = [];
 let hoverX = null;
 let mouseState = { x: 0, y: 0, btn: 0 };
+let mouseClickLatchUntil = 0;
 let strokeScale = 1;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let bgColor = '#fffdf9';
@@ -1724,7 +1725,8 @@ const handlers = {
     }
   },
   getMouse() {
-    return mouseState;
+    const active = mouseState.btn || (typeof performance !== 'undefined' && performance.now() < mouseClickLatchUntil);
+    return { x: mouseState.x, y: mouseState.y, btn: active ? 1 : 0 };
   },
   getViewBounds() {
     if (renderer3D.isActive() && typeof renderer3D.getAxis === 'function') {
@@ -3399,6 +3401,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const mpt = clientToWorld(e.clientX, e.clientY);
   if (mpt) mouseState = { x: mpt.x, y: mpt.y, btn: 1 };
   else mouseState = { ...mouseState, btn: 1 };
+  // Latch brief taps so fast mouse/trackpad clicks are never missed between PAUSE frames
+  if (typeof performance !== 'undefined') mouseClickLatchUntil = performance.now() + 95;
 
   if (isInteractiveMouseMode() && !e.shiftKey) {
     e.preventDefault();

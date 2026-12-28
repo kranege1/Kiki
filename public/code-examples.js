@@ -1325,7 +1325,7 @@ SUB LadeMapPreset(nr)
     mapName = "Nacht-Arena"
     mapTheme = "night"
     CALL SetMapRow(1,  ".BB....~~..K...BB...")
-    CALL SetMapRow(2,  ".BB..K.~~..W...BB.K.")
+    CALL SetMapRow(2,  ".BB....~~..W...BB.K.")
     CALL SetMapRow(3,  "...WW.....WWW.......")
     CALL SetMapRow(4,  "...W..BB...K..BB..~~")
     CALL SetMapRow(5,  ".K....BB......BB..~~")
@@ -1817,7 +1817,7 @@ SUB UpdateSpieler()
 
   IF pHit > 0 THEN pHit = pHit - 1
   IF pCD > 0 THEN pCD = pCD - 1
-  IF pAmmo < 3 THEN pAmmo = MIN(3, pAmmo + 0.022)
+  IF pAmmo < 3 THEN pAmmo = MIN(3, pAmmo + 0.045)
 
   DIM tempo AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, vecLen AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE
   tempo = brSpd(aktivBrawler) + upSpd * 0.12
@@ -1853,7 +1853,12 @@ SUB UpdateSpieler()
   DIM pDmgNow AS INTEGER
   pDmgNow = brDmg(aktivBrawler) + upDmg * 5 + pPow * 5
 
-  IF MOUSEBTN = 1 AND pCD = 0 AND pAmmo >= 1 THEN
+  ' Schießen (Linksklick – oder Leertaste wenn SUPER noch lädt!)
+  DIM fireNow AS INTEGER
+  fireNow = 0
+  IF MOUSEBTN = 1 THEN fireNow = 1
+  IF KEYDOWN("space") AND pSuper < 100 THEN fireNow = 1
+  IF fireNow = 1 AND pCD = 0 AND pAmmo >= 1 THEN
     IF brShots(aktivBrawler) = 2 THEN
       CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, -0.14)
       CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0.14)
@@ -1861,12 +1866,12 @@ SUB UpdateSpieler()
       CALL FeuerRichtung(1, pX, pY, MOUSEX - pX, MOUSEY - pY, 0, pDmgNow, 0)
     END IF
     pAmmo = pAmmo - 1
-    pCD = IIF(aktivBrawler = 2, 13, 11)
+    pCD = IIF(aktivBrawler = 2, 7, 5)
     pHealTick = 0
     SFX "laser"
   END IF
 
-  IF (KEYDOWN("space") OR MOUSEBTN = 2) AND pSuper >= 100 THEN
+  IF KEYDOWN("space") AND pSuper >= 100 THEN
     DIM k AS INTEGER
     IF aktivBrawler = 2 THEN
       FOR k = 0 TO 7
@@ -1886,6 +1891,7 @@ END SUB
 SUB UpdateBots()
   DIM bi AS INTEGER, tx AS DOUBLE, ty AS DOUBLE, bestD AS DOUBLE, gi AS INTEGER
   DIM d AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE, distP AS DOUBLE
+  DIM foundGem AS INTEGER, dxB AS DOUBLE, dyB AS DOUBLE, altY AS DOUBLE, altX AS DOUBLE
   FOR bi = 1 TO MAX_BOTS
     IF bAlive(bi) = 1 THEN
       IF bResp(bi) > 0 THEN
@@ -1897,40 +1903,70 @@ SUB UpdateBots()
         IF bHit(bi) > 0 THEN bHit(bi) = bHit(bi) - 1
         IF bCD(bi) > 0 THEN bCD(bi) = bCD(bi) - 1
 
-        tx = wellX + (bi - 1.5) * 14 : ty = wellY : bestD = 999
+        ' 1) Nächstes Juwel / Power-Cube suchen
+        foundGem = 0 : tx = pX : ty = pY : bestD = 999
         FOR gi = 1 TO MAX_JUWELEN
           IF gOn(gi) = 1 THEN
             d = SQR((gX(gi) - bX(bi)) ^ 2 + (gY(gi) - bY(bi)) ^ 2)
             IF d < bestD THEN
-              bestD = d : tx = gX(gi) : ty = gY(gi)
+              bestD = d : tx = gX(gi) : ty = gY(gi) : foundGem = 1
             END IF
           END IF
         NEXT gi
-        IF spielModus = 1 AND bG(bi) >= 4 THEN
-          tx = IIF(bi = 1, 18, 82) : ty = 50
+
+        ' 2) Kein Juwel frei / Showdown: Spieler aktiv jagen + umkreisen (nie stillstehen!)
+        distP = SQR((pX - bX(bi)) ^ 2 + (pY - bY(bi)) ^ 2)
+        IF spielModus = 1 AND bG(bi) >= 5 THEN
+          tx = IIF(bi = 1, 18, 82) + SIN(tick * 0.06 + bi) * 8
+          ty = 48 + COS(tick * 0.05 + bi) * 5
+        ELSEIF foundGem = 0 OR (spielModus = 2 AND bestD > 28) THEN
+          tx = pX + SIN(tick * 0.055 + bi * 2.4) * 18
+          ty = pY + COS(tick * 0.045 + bi * 2.4) * 14
         END IF
 
-        d = SQR((tx - bX(bi)) ^ 2 + (ty - bY(bi)) ^ 2)
-        IF d > 2.2 THEN
-          nx = MAX(3.5 + sturm * 0.6, MIN(96.5 - sturm * 0.6, bX(bi) + ((tx - bX(bi)) / d) * BOT_TEMPO))
-          ny = MAX(3.5 + sturm * 0.4, MIN(55.5 - sturm * 0.4, bY(bi) + ((ty - bY(bi)) / d) * BOT_TEMPO))
+        tx = MAX(6 + sturm, MIN(94 - sturm, tx))
+        ty = MAX(6 + sturm * 0.55, MIN(54 - sturm * 0.55, ty))
+
+        dxB = tx - bX(bi) : dyB = ty - bY(bi)
+        d = SQR(dxB * dxB + dyB * dyB)
+        IF d > 1.5 THEN
+          nx = MAX(3.5 + sturm * 0.6, MIN(96.5 - sturm * 0.6, bX(bi) + (dxB / d) * BOT_TEMPO))
+          ny = MAX(3.5 + sturm * 0.4, MIN(55.5 - sturm * 0.4, bY(bi) + (dyB / d) * BOT_TEMPO))
+
           IF BlockiertGehen(nx, bY(bi)) = 0 THEN
             bX(bi) = nx
           ELSE
-            IF BlockiertGehen(bX(bi), bY(bi) + BOT_TEMPO) = 0 THEN bY(bi) = bY(bi) + BOT_TEMPO
+            ' Smart um Hindernis herum ausweichen (hoch ODER runter!)
+            altY = bY(bi) + IIF(dyB >= 0, BOT_TEMPO, -BOT_TEMPO)
+            IF BlockiertGehen(bX(bi), altY) = 0 THEN
+              bY(bi) = MAX(3.5, MIN(55.5, altY))
+            ELSEIF BlockiertGehen(bX(bi), bY(bi) - IIF(dyB >= 0, BOT_TEMPO, -BOT_TEMPO)) = 0 THEN
+              bY(bi) = MAX(3.5, MIN(55.5, bY(bi) - IIF(dyB >= 0, BOT_TEMPO, -BOT_TEMPO)))
+            END IF
           END IF
-          IF BlockiertGehen(bX(bi), ny) = 0 THEN bY(bi) = ny
+
+          IF BlockiertGehen(bX(bi), ny) = 0 THEN
+            bY(bi) = ny
+          ELSE
+            ' Smart seitlich um Hindernis herum (links ODER rechts!)
+            altX = bX(bi) + IIF(dxB >= 0, BOT_TEMPO, -BOT_TEMPO)
+            IF BlockiertGehen(altX, bY(bi)) = 0 THEN
+              bX(bi) = MAX(3.5, MIN(96.5, altX))
+            ELSEIF BlockiertGehen(bX(bi) - IIF(dxB >= 0, BOT_TEMPO, -BOT_TEMPO), bY(bi)) = 0 THEN
+              bX(bi) = MAX(3.5, MIN(96.5, bX(bi) - IIF(dxB >= 0, BOT_TEMPO, -BOT_TEMPO)))
+            END IF
+          END IF
+
           IF tx < bX(bi) - 0.5 THEN bDir(bi) = -1
           IF tx > bX(bi) + 0.5 THEN bDir(bi) = 1
         END IF
 
         IF pResp = 0 THEN
-          distP = SQR((pX - bX(bi)) ^ 2 + (pY - bY(bi)) ^ 2)
           DIM versteckt AS INTEGER
           versteckt = IIF(ImBusch(pX, pY) = 1 AND distP > 13, 1, 0)
-          IF versteckt = 0 AND distP < 42 AND bCD(bi) = 0 THEN
+          IF versteckt = 0 AND distP < 44 AND bCD(bi) = 0 THEN
             CALL FeuerRichtung(2, bX(bi), bY(bi), pX - bX(bi) + (RND - 0.5) * 6, pY - bY(bi) + (RND - 0.5) * 6, 0, 15 + bPow(bi) * 3, 0)
-            bCD(bi) = 42 + INT(RND * 24)
+            bCD(bi) = 40 + INT(RND * 22)
           END IF
         END IF
       END IF
@@ -2406,6 +2442,15 @@ SUB MaleSzene()
       COLOR dCol(i) : TEXT dTxt(i), dX(i) - 1.5, dY(i)
     END IF
   NEXT i
+
+  ' Fadenkreuz an der Mausposition (zeigt exakt die Schussrichtung!)
+  NOFILL
+  PENWIDTH 2
+  COLOR "#fde047"
+  ELLIPSE MOUSEX, MOUSEY, 2.0, 2.0
+  LINE MOUSEX - 3.0, MOUSEY, MOUSEX + 3.0, MOUSEY
+  LINE MOUSEX, MOUSEY - 3.0, MOUSEX, MOUSEY + 3.0
+  FILL
 
   ' Brawl-Stars-Team-HUD oben links/rechts
   COLOR "#0f172a"
