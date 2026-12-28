@@ -757,17 +757,18 @@ export function createAudioEngine({ onStatus } = {}) {
     src.playbackRate.value = Math.max(0.25, Math.min(4, playbackRate));
     const g = c.createGain();
     const peak = Math.max(0.06, Math.min(1.05, vel * 0.92));
-    const hold = Math.max(0.18, dur);
-    const release = Math.min(1.4, Math.max(0.28, dur * 0.65));
+    const hold = Math.max(0.04, dur);
+    const release = Math.min(0.45, Math.max(0.14, dur * 0.35));
+    // Hold at full natural sample decay for the entire written note length, then damp cleanly on noteOff
     g.gain.setValueAtTime(0.0001, start);
     g.gain.linearRampToValueAtTime(peak, start + 0.006);
-    g.gain.setValueAtTime(peak * 0.88, start + Math.min(hold, 0.12));
+    g.gain.setValueAtTime(peak, start + hold);
     g.gain.exponentialRampToValueAtTime(0.0001, start + hold + release);
     src.connect(g);
     g.connect(master);
     if (reverbSend) g.connect(reverbSend);
     src.start(start);
-    src.stop(start + hold + release + 0.05);
+    src.stop(start + hold + release + 0.04);
     activeNodes.push(src);
     src.onended = () => {
       const idx = activeNodes.indexOf(src);
@@ -788,9 +789,16 @@ export function createAudioEngine({ onStatus } = {}) {
 
     const env = c.createGain();
     const peak = Math.max(0.08, Math.min(1, vel * 0.62));
+    const attack = Math.min(0.008, hold * 0.25);
+    const sustainLvl = peak * 0.72;
     env.gain.setValueAtTime(0.0001, start);
-    env.gain.linearRampToValueAtTime(peak, start + 0.008);
-    env.gain.exponentialRampToValueAtTime(peak * 0.42, start + 0.18);
+    env.gain.linearRampToValueAtTime(peak, start + attack);
+    if (hold > 0.16) {
+      env.gain.exponentialRampToValueAtTime(sustainLvl, start + 0.14);
+      env.gain.setValueAtTime(sustainLvl, start + hold);
+    } else {
+      env.gain.setValueAtTime(peak * 0.85, start + hold);
+    }
     env.gain.exponentialRampToValueAtTime(0.0001, start + hold + release);
 
     const oscs = [
@@ -1124,12 +1132,21 @@ export function createAudioEngine({ onStatus } = {}) {
     osc.type = note.wave || 'triangle';
     osc.frequency.setValueAtTime(midiToFreq(note.midi), start);
     const peak = note.wave === 'sawtooth' || note.wave === 'square' ? vel * 0.3 : vel * 0.65;
+    const isBell = note.voice === 'spieluhr' || note.voice === 'bell';
+    const atk = Math.min(0.012, dur * 0.25);
+    const rel = isBell ? dur : Math.min(0.14, dur * 0.25);
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(peak, start + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    g.gain.linearRampToValueAtTime(peak, start + atk);
+    if (isBell) {
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.12);
+    } else {
+      g.gain.setValueAtTime(peak * 0.92, start + Math.max(atk, dur - rel));
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.02);
+    }
     osc.connect(g).connect(master);
+    if (reverbSend && (isBell || note.voice === 'strings')) g.connect(reverbSend);
     osc.start(start);
-    osc.stop(start + dur + 0.03);
+    osc.stop(start + dur + (isBell ? 0.16 : 0.05));
     activeNodes.push(osc);
   }
 
@@ -1240,12 +1257,21 @@ export function createAudioEngine({ onStatus } = {}) {
     osc.type = resolvedWave;
     osc.frequency.setValueAtTime(midiToFreq(midi), start);
     const peak = resolvedWave === 'sawtooth' || resolvedWave === 'square' ? safeVel * 0.34 : safeVel * 0.7;
+    const isBell = voice === 'spieluhr' || voice === 'bell';
+    const atk = Math.min(0.012, dur * 0.25);
+    const rel = isBell ? dur : Math.min(0.14, dur * 0.25);
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(peak, start + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    g.gain.linearRampToValueAtTime(peak, start + atk);
+    if (isBell) {
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.12);
+    } else {
+      g.gain.setValueAtTime(peak * 0.92, start + Math.max(atk, dur - rel));
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.02);
+    }
     osc.connect(g).connect(master);
+    if (reverbSend && (isBell || voice === 'strings')) g.connect(reverbSend);
     osc.start(start);
-    osc.stop(start + dur + 0.03);
+    osc.stop(start + dur + (isBell ? 0.16 : 0.05));
     activeNodes.push(osc);
     osc.onended = () => {
       const idx = activeNodes.indexOf(osc);

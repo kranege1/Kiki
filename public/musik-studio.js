@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=105';
+} from '/code-audio.js?v=106';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=105';
+} from '/musik-notation.js?v=106';
 
-const APP_VERSION = 'v105';
+const APP_VERSION = 'v106';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -1191,7 +1191,7 @@ function scheduleStepAt(globalStep, whenAudioTime) {
     const wave = VOICE_MAP[tr.voice] || 'triangle';
     for (const n of tr.notes) {
       if (n.step === localStep) {
-        audio.playStudioNote(n.midi, tr.isDrum ? 0.16 : Math.max(0.08, (n.len || 1) * stepSec * 0.94), {
+        audio.playStudioNote(n.midi, tr.isDrum ? 0.16 : Math.max(0.08, (n.len || 1) * stepSec * 0.96), {
           wave,
           voice: tr.voice,
           vel: (n.vel ?? 0.82) * (tr.volume ?? 0.8),
