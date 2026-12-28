@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v95';
+const APP_VERSION = 'v96';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -2823,8 +2823,8 @@ async function runProgram() {
     const session = res.debug;
     let winStart = performance.now();
     let busyMs = 0;
+    let snap = session.snapshot();
     while (myToken === asyncRunToken) {
-      let snap = session.snapshot();
       const burstStart = performance.now();
       while (!snap.done && !snap.error && !snap.pauseMs && !snap.waitingKey && performance.now() - burstStart < 12) {
         snap = session.step();
@@ -2849,6 +2849,7 @@ async function runProgram() {
         const pressed = await canvasUI.waitKey();
         if (myToken !== asyncRunToken || pressed === null) break;
         session.supplyKey?.(pressed);
+        snap = session.snapshot();
         if (!longLoopWarn) setStatus('Läuft…');
         continue;
       }
@@ -2861,6 +2862,8 @@ async function runProgram() {
       }
       if (!longLoopWarn) setStatus('Läuft…');
       await new Promise((r) => setTimeout(r, snap.pauseMs || 0));
+      if (myToken !== asyncRunToken) break;
+      snap = session.step();
     }
     if (myToken !== asyncRunToken) session.stop();
   } catch (err) {
