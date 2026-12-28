@@ -535,7 +535,46 @@ function addShape(shape, opts = {}) {
   return mesh;
 }
 
+async function addBuiltinMecha(offsetX = 0, offsetZ = 0) {
+  setStatus('Lade Mecha-Ritter (mit 26 Animationen)…');
+  try {
+    const modelId = 'builtin_mecha';
+    let buf = await dbGetModel(modelId).catch(() => null);
+    if (!buf) {
+      const res = await fetch('/models/mecha.glb');
+      if (!res.ok) throw new Error('mecha.glb konnte nicht geladen werden.');
+      buf = await res.arrayBuffer();
+      try { await dbPutModel(modelId, buf); } catch {}
+    }
+    pushUndo();
+    const group = await loadGlbBuffer(buf, 'Mecha-Ritter', {
+      modelId,
+      pos: [offsetX, 0, offsetZ],
+      color: '#9e262e',
+      colorTouched: true,
+      metalness: 0.72,
+      roughness: 0.16,
+      opacity: 0.88,
+    });
+    applyMaterialProps(group, true);
+    // Start with Idle_1 if available so the figure breathes right away
+    const info = glbAnimMap.get(group);
+    if (info?.clips?.length) {
+      const idleIdx = info.clips.findIndex((c) => /^idle/i.test(c.name || ''));
+      if (idleIdx >= 0) playGlbClip(group, idleIdx);
+    }
+    selectObject(group);
+    setStatus(`Mecha-Ritter bereit (${info?.clips?.length || 0} Animationen rechts im Inspector!).`);
+  } catch (err) {
+    setStatus(`Mecha konnte nicht geladen werden: ${err?.message || err}`);
+  }
+}
+
 function addPreset(preset, offsetX = 0, offsetZ = 0) {
+  if (preset === 'mecha') {
+    addBuiltinMecha(offsetX, offsetZ);
+    return;
+  }
   pushUndo();
   let last = null;
   if (preset === 'robot') {
@@ -628,8 +667,20 @@ async function deserializeScene(data, embeddedTextures = null) {
       customTexData = embeddedTextures?.[obj.customTexId] || (await dbGetTexture(obj.customTexId).catch(() => null));
     }
     if (obj.shape === 'glb' && obj.modelId) {
-      const buf = await dbGetModel(obj.modelId).catch(() => null);
-      if (buf) await loadGlbBuffer(buf, obj.name || 'GLB-Modell', { ...obj, customTexData });
+      let buf = await dbGetModel(obj.modelId).catch(() => null);
+      if (!buf && obj.modelId === 'builtin_mecha') {
+        const res = await fetch('/models/mecha.glb').catch(() => null);
+        if (res?.ok) {
+          buf = await res.arrayBuffer();
+          try { await dbPutModel(obj.modelId, buf); } catch {}
+        }
+      }
+      if (buf) {
+        const grp = await loadGlbBuffer(buf, obj.name || 'GLB-Modell', { ...obj, customTexData });
+        if (obj.colorTouched || obj.customTexData || (obj.texture && obj.texture !== 'none')) {
+          applyMaterialProps(grp, true);
+        }
+      }
       continue;
     }
     addShape(obj.shape || 'box', { ...obj, customTexData });
