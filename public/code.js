@@ -20,7 +20,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v113';
+const APP_VERSION = 'v114';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 

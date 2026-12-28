@@ -622,6 +622,7 @@ export function createAudioEngine({ onStatus } = {}) {
   let sfxVolume = 0.85;
   let activeNodes = [];
   let loopTimer = null;
+  let streamTimer = null;
   let schedToken = 0;
   let noiseBuf = null;
   let sfxManifestPromise = null;
@@ -871,6 +872,7 @@ export function createAudioEngine({ onStatus } = {}) {
   function stop() {
     schedToken += 1;
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+    if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
     const nodes = activeNodes;
     activeNodes = [];
     for (const n of nodes) {
@@ -1148,34 +1150,58 @@ export function createAudioEngine({ onStatus } = {}) {
     osc.start(start);
     osc.stop(start + dur + (isBell ? 0.16 : 0.05));
     activeNodes.push(osc);
+    osc.onended = () => {
+      const idx = activeNodes.indexOf(osc);
+      if (idx !== -1) activeNodes.splice(idx, 1);
+    };
   }
 
+  /**
+   * Lookahead streamer: schedules only the next ~0.45 s of notes at a time,
+   * eliminating the old 3,000-note cap and keeping RAM tiny even on iOS Safari.
+   */
   function scheduleSequence(seq, loop = false, token = schedToken, offsetSec = 0) {
     const c = ensureContext();
     if (!c || !seq?.notes?.length) return;
-    const safeOff = Math.max(0, Number(offsetSec) || 0);
-    const base = c.currentTime + 0.03;
-    // Cap polyphonic note scheduling per pass for huge MIDI files
-    let count = 0;
-    for (const note of seq.notes) {
-      if (token !== schedToken) return;
-      if (note.startSec < safeOff - 0.01) continue;
-      playNote({ ...note, startSec: note.startSec - safeOff }, base);
-      if (++count >= 3000) break;
-    }
-    const remSec = Math.max(0.08, (seq.totalSec || 0.1) - safeOff);
-    const waitMs = Math.max(80, Math.round(remSec * 1000) + 40);
-    if (loop) {
-      loopTimer = setTimeout(() => {
-        if (token !== schedToken) return;
-        activeNodes = [];
-        scheduleSequence(seq, true, token, 0);
-      }, waitMs);
-    } else {
-      loopTimer = setTimeout(() => {
-        if (token === schedToken) activeNodes = [];
-      }, waitMs);
-    }
+    if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+    if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+
+    const notes = seq.notes;
+    const totalSec = Math.max(0.08, Number(seq.totalSec) || 0.1);
+    const safeOff = Math.max(0, Math.min(totalSec, Number(offsetSec) || 0));
+    const lookAheadSec = 0.45;
+    let base = c.currentTime + 0.03 - safeOff;
+    let idx = 0;
+    while (idx < notes.length && notes[idx].startSec < safeOff - 0.01) idx++;
+
+    const pump = () => {
+      if (token !== schedToken) {
+        if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+        return;
+      }
+      const now = c.currentTime;
+      const horizon = now + lookAheadSec;
+      while (idx < notes.length) {
+        const note = notes[idx];
+        const when = base + note.startSec;
+        if (when > horizon) break;
+        if (when >= now - 0.05) {
+          playNote(note, base);
+        }
+        idx++;
+      }
+      if (idx >= notes.length && now >= base + totalSec + 0.04) {
+        if (loop) {
+          base = now + 0.03;
+          idx = 0;
+        } else {
+          if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+        }
+      }
+    };
+
+    pump();
+    streamTimer = setInterval(pump, 45);
   }
 
   function tone(freq, ms = 180) {
@@ -1457,6 +1483,6 @@ export function createAudioEngine({ onStatus } = {}) {
     setSfxVolume,
     getVolume: () => Math.round(volume * 100),
     getSfxVolume: () => Math.round(sfxVolume * 100),
-    isPlaying: () => activeNodes.length > 0 || loopTimer !== null,
+    isPlaying: () => activeNodes.length > 0 || loopTimer !== null || streamTimer !== null,
   };
 }

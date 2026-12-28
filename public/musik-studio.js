@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=113';
+} from '/code-audio.js?v=114';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=113';
+} from '/musik-notation.js?v=114';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=113';
+} from '/musik-falling.js?v=114';
 
-const APP_VERSION = 'v113';
+const APP_VERSION = 'v114';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
