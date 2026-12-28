@@ -1368,12 +1368,28 @@ async function buildReliefStandee(dataUrl, opts = {}) {
     rawZ = new Float32Array(tmpZ);
   }
 
+  // Ensure the outermost silhouette ring is welded at z = 0 so front & back shells close watertight with zero gap!
+  const isBorder = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const idx = r * cols + col;
+      if (!inside[idx]) continue;
+      if (
+        r === 0 || r === rows - 1 || col === 0 || col === cols - 1 ||
+        !inside[idx - cols] || !inside[idx + cols] || !inside[idx - 1] || !inside[idx + 1]
+      ) {
+        isBorder[idx] = 1;
+      }
+    }
+  }
+
   for (let i = 0; i < fPos.count; i++) {
-    const z = rawZ[i];
+    const z = isBorder[i] ? 0 : rawZ[i];
     fPos.setZ(i, z);
     const row = Math.floor(i / cols);
     const col = i % cols;
-    const mirrorZ = rawZ[row * cols + (segX - col)];
+    const mirrorIdx = row * cols + (segX - col);
+    const mirrorZ = isBorder[mirrorIdx] ? 0 : rawZ[mirrorIdx];
     bPos.setZ(i, mirrorZ * 0.72);
   }
   frontGeom.computeVertexNormals();
@@ -1395,16 +1411,16 @@ async function buildReliefStandee(dataUrl, opts = {}) {
     alphaTest: 0.45,
     roughness: Number(opts.roughness ?? 0.34),
     metalness: Number(opts.metalness ?? 0.06),
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     envMapIntensity: lightState.env,
   });
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
-    color: new THREE.Color('#c8bfb4'),
+    color: new THREE.Color('#7a7066'),
     alphaTest: 0.45,
-    roughness: 0.62,
-    metalness: 0.1,
-    side: THREE.FrontSide,
+    roughness: 0.58,
+    metalness: 0.12,
+    side: THREE.DoubleSide,
     envMapIntensity: lightState.env,
   });
 
