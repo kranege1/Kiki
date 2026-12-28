@@ -1,0 +1,7 @@
+Instrument MP3 samples (guitar, strings, organ, flute, trumpet)
+SoundFont: FluidR3_GM by Frank Wen (MIT License)
+Pre-rendered MP3 mirror: https://github.com/gleitz/midi-js-soundfonts
+
+Piano MP3 samples (public/sounds/piano/)
+Salamander Grand Piano V3 by Alexander Holm (CC-BY 3.0)
+Mirror: https://tonejs.github.io/audio/salamander/

@@ -8,6 +8,9 @@ const NOTE_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 };
 
 export const VOICE_MAP = {
   piano: 'triangle',
+  guitar: 'triangle',
+  flute: 'sine',
+  trumpet: 'sawtooth',
   bell: 'sine',
   spieluhr: 'sine',
   synth: 'sawtooth',
@@ -23,8 +26,11 @@ export const VOICE_TO_PROGRAM = {
   bell: 10,
   spieluhr: 10,
   organ: 19,
+  guitar: 24,
   bass: 33,
   strings: 48,
+  trumpet: 56,
+  flute: 73,
   synth: 81,
   retro: 80,
   chiptune: 80,
@@ -43,22 +49,65 @@ export const PIANO_SAMPLES = [
   { midi: 90, file: 'Fs6.mp3' }, { midi: 93, file: 'A6.mp3' },
 ];
 
-export function findNearestPianoSample(midi) {
+export const INSTRUMENT_SAMPLES = {
+  piano: PIANO_SAMPLES,
+  guitar: [
+    { midi: 36, file: 'C2.mp3' }, { midi: 40, file: 'E2.mp3' }, { midi: 44, file: 'Ab2.mp3' },
+    { midi: 48, file: 'C3.mp3' }, { midi: 52, file: 'E3.mp3' }, { midi: 56, file: 'Ab3.mp3' },
+    { midi: 60, file: 'C4.mp3' }, { midi: 64, file: 'E4.mp3' }, { midi: 68, file: 'Ab4.mp3' },
+    { midi: 72, file: 'C5.mp3' }, { midi: 76, file: 'E5.mp3' }, { midi: 80, file: 'Ab5.mp3' },
+  ],
+  strings: [
+    { midi: 48, file: 'C3.mp3' }, { midi: 52, file: 'E3.mp3' }, { midi: 56, file: 'Ab3.mp3' },
+    { midi: 60, file: 'C4.mp3' }, { midi: 64, file: 'E4.mp3' }, { midi: 68, file: 'Ab4.mp3' },
+    { midi: 72, file: 'C5.mp3' }, { midi: 76, file: 'E5.mp3' }, { midi: 80, file: 'Ab5.mp3' },
+    { midi: 84, file: 'C6.mp3' },
+  ],
+  organ: [
+    { midi: 36, file: 'C2.mp3' }, { midi: 40, file: 'E2.mp3' }, { midi: 44, file: 'Ab2.mp3' },
+    { midi: 48, file: 'C3.mp3' }, { midi: 52, file: 'E3.mp3' }, { midi: 56, file: 'Ab3.mp3' },
+    { midi: 60, file: 'C4.mp3' }, { midi: 64, file: 'E4.mp3' }, { midi: 68, file: 'Ab4.mp3' },
+    { midi: 72, file: 'C5.mp3' }, { midi: 76, file: 'E5.mp3' }, { midi: 80, file: 'Ab5.mp3' },
+    { midi: 84, file: 'C6.mp3' },
+  ],
+  flute: [
+    { midi: 60, file: 'C4.mp3' }, { midi: 64, file: 'E4.mp3' }, { midi: 68, file: 'Ab4.mp3' },
+    { midi: 72, file: 'C5.mp3' }, { midi: 76, file: 'E5.mp3' }, { midi: 80, file: 'Ab5.mp3' },
+    { midi: 84, file: 'C6.mp3' }, { midi: 88, file: 'E6.mp3' }, { midi: 92, file: 'Ab6.mp3' },
+    { midi: 96, file: 'C7.mp3' },
+  ],
+  trumpet: [
+    { midi: 52, file: 'E3.mp3' }, { midi: 56, file: 'Ab3.mp3' },
+    { midi: 60, file: 'C4.mp3' }, { midi: 64, file: 'E4.mp3' }, { midi: 68, file: 'Ab4.mp3' },
+    { midi: 72, file: 'C5.mp3' }, { midi: 76, file: 'E5.mp3' }, { midi: 80, file: 'Ab5.mp3' },
+    { midi: 84, file: 'C6.mp3' },
+  ],
+};
+
+export function findNearestSample(voice, midi) {
+  const list = INSTRUMENT_SAMPLES[voice] || PIANO_SAMPLES;
   const m = Math.max(12, Math.min(108, Number(midi) || 60));
-  let best = PIANO_SAMPLES[0];
+  let best = list[0];
   let bestDist = Infinity;
-  for (const s of PIANO_SAMPLES) {
+  for (const s of list) {
     const d = Math.abs(m - s.midi);
     if (d < bestDist) { bestDist = d; best = s; }
   }
   return { sample: best, playbackRate: Math.pow(2, (m - best.midi) / 12) };
 }
 
+export function findNearestPianoSample(midi) {
+  return findNearestSample('piano', midi);
+}
+
 export function programToVoice(program) {
   if (program >= 8 && program <= 15) return 'spieluhr';
   if (program >= 16 && program <= 23) return 'organ';
+  if (program >= 24 && program <= 31) return 'guitar';
   if (program >= 32 && program <= 39) return 'bass';
   if (program >= 40 && program <= 55) return 'strings';
+  if (program >= 56 && program <= 63) return 'trumpet';
+  if (program >= 64 && program <= 79) return 'flute';
   if (program >= 80 && program <= 87) return 'retro';
   return 'piano';
 }
@@ -626,11 +675,10 @@ export function createAudioEngine({ onStatus } = {}) {
   let schedToken = 0;
   let noiseBuf = null;
   let sfxManifestPromise = null;
-  let pianoLoadPromise = null;
-  let pianoLoadedCount = 0;
-  const pianoBuffers = new Map(); // midi -> AudioBuffer
-  const sfxManifest = new Map();  // lower basename/filename -> '/sfx/filename'
-  const sfxBuffers = new Map();   // url -> AudioBuffer
+  const instBuffers = new Map();     // voice -> Map(midi -> AudioBuffer)
+  const instPromises = new Map();    // voice -> Promise<boolean>
+  const sfxManifest = new Map();     // lower basename/filename -> '/sfx/filename'
+  const sfxBuffers = new Map();      // url -> AudioBuffer
 
   function createRoomImpulse(c, seconds = 1.25, decay = 2.6) {
     const len = Math.floor(c.sampleRate * seconds);
@@ -682,17 +730,24 @@ export function createAudioEngine({ onStatus } = {}) {
     return ctx;
   }
 
-  function preloadPiano() {
-    if (pianoLoadPromise) return pianoLoadPromise;
+  function preloadInstrument(voice = 'piano') {
+    const key = INSTRUMENT_SAMPLES[voice] ? voice : null;
+    if (!key) return Promise.resolve(false);
+    if (instPromises.has(key)) return instPromises.get(key);
     const c = ensureContext();
     if (!c || typeof fetch !== 'function') return Promise.resolve(false);
-    pianoLoadPromise = (async () => {
+    const list = INSTRUMENT_SAMPLES[key];
+    const cacheName = key === 'piano' ? 'kiki-piano-v1' : 'kiki-instruments-v1';
+    const promise = (async () => {
       let cache = null;
       try {
-        if (typeof caches !== 'undefined') cache = await caches.open('kiki-piano-v1');
+        if (typeof caches !== 'undefined') cache = await caches.open(cacheName);
       } catch {}
+      const bufMap = new Map();
+      instBuffers.set(key, bufMap);
+      let loaded = 0;
       const loadOne = async (s) => {
-        const url = `/sounds/piano/${s.file}`;
+        const url = `/sounds/${key}/${s.file}`;
         try {
           let res = cache ? await cache.match(url) : null;
           if (!res) {
@@ -702,72 +757,60 @@ export function createAudioEngine({ onStatus } = {}) {
           }
           const ab = await res.arrayBuffer();
           const buf = await c.decodeAudioData(ab);
-          pianoBuffers.set(s.midi, buf);
-          pianoLoadedCount++;
+          bufMap.set(s.midi, buf);
+          loaded++;
         } catch {}
       };
-      // Load in small parallel batches so playback stays snappy
-      for (let i = 0; i < PIANO_SAMPLES.length; i += 5) {
-        await Promise.all(PIANO_SAMPLES.slice(i, i + 5).map(loadOne));
+      for (let i = 0; i < list.length; i += 5) {
+        await Promise.all(list.slice(i, i + 5).map(loadOne));
       }
-      if (pianoLoadedCount === 0) {
-        pianoLoadPromise = null;
+      if (loaded === 0) {
+        instPromises.delete(key);
         return false;
       }
       return true;
     })();
-    return pianoLoadPromise;
+    instPromises.set(key, promise);
+    return promise;
   }
 
-  function playRealPianoOrSynth(midi, start, dur, vel) {
-    const c = ctx;
-    if (!c || !master) return;
-    if (pianoBuffers.size > 0) {
-      const { sample, playbackRate } = findNearestPianoSample(midi);
-      let buf = pianoBuffers.get(sample.midi);
-      if (!buf) {
-        // Pick closest already-loaded sample while remaining MP3s finish loading
-        let bestDist = Infinity;
-        for (const [m, b] of pianoBuffers.entries()) {
-          const d = Math.abs(midi - m);
-          if (d < bestDist) { bestDist = d; buf = b; }
-        }
-        if (buf) {
-          let loadedMidi = sample.midi;
-          for (const [m, b] of pianoBuffers.entries()) { if (b === buf) { loadedMidi = m; break; } }
-          const rate = Math.pow(2, (midi - loadedMidi) / 12);
-          playPianoBuffer(buf, start, dur, vel, rate);
-          return;
-        }
-      }
-      if (buf) {
-        playPianoBuffer(buf, start, dur, vel, playbackRate);
-        return;
-      }
-    } else {
-      // Trigger lazy sample download in background; play upgraded synth immediately
-      preloadPiano();
+  function preloadPiano() {
+    return preloadInstrument('piano');
+  }
+
+  function getLoadedBuffer(voice, midi) {
+    const bufMap = instBuffers.get(voice);
+    if (!bufMap || bufMap.size === 0) return null;
+    const { sample, playbackRate } = findNearestSample(voice, midi);
+    if (bufMap.has(sample.midi)) return { buf: bufMap.get(sample.midi), playbackRate };
+    let bestMidi = null;
+    let bestDist = Infinity;
+    for (const m of bufMap.keys()) {
+      const d = Math.abs(midi - m);
+      if (d < bestDist) { bestDist = d; bestMidi = m; }
     }
-    playSynthPiano(midi, start, dur, vel);
+    if (bestMidi === null) return null;
+    return { buf: bufMap.get(bestMidi), playbackRate: Math.pow(2, (midi - bestMidi) / 12) };
   }
 
-  function playPianoBuffer(buf, start, dur, vel, playbackRate) {
+  function playSampleBuffer(buf, start, dur, vel, playbackRate, voice = 'piano') {
     const c = ctx;
     const src = c.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = Math.max(0.25, Math.min(4, playbackRate));
     const g = c.createGain();
-    const peak = Math.max(0.06, Math.min(1.05, vel * 0.92));
+    const gainMult = voice === 'strings' ? 0.72 : voice === 'organ' ? 0.76 : voice === 'trumpet' ? 0.72 : voice === 'flute' ? 0.85 : voice === 'guitar' ? 0.95 : 0.92;
+    const peak = Math.max(0.05, Math.min(1.05, vel * gainMult));
+    const atk = voice === 'strings' ? 0.055 : voice === 'flute' ? 0.035 : voice === 'organ' ? 0.015 : 0.006;
     const hold = Math.max(0.04, dur);
-    const release = Math.min(0.45, Math.max(0.14, dur * 0.35));
-    // Hold at full natural sample decay for the entire written note length, then damp cleanly on noteOff
+    const release = voice === 'guitar' ? Math.min(0.6, Math.max(0.18, dur * 0.45)) : Math.min(0.45, Math.max(0.14, dur * 0.35));
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(peak, start + 0.006);
-    g.gain.setValueAtTime(peak, start + hold);
+    g.gain.linearRampToValueAtTime(peak, start + atk);
+    g.gain.setValueAtTime(peak, start + Math.max(atk, hold));
     g.gain.exponentialRampToValueAtTime(0.0001, start + hold + release);
     src.connect(g);
     g.connect(master);
-    if (reverbSend) g.connect(reverbSend);
+    if (reverbSend && voice !== 'trumpet') g.connect(reverbSend);
     src.start(start);
     src.stop(start + hold + release + 0.04);
     activeNodes.push(src);
@@ -775,6 +818,16 @@ export function createAudioEngine({ onStatus } = {}) {
       const idx = activeNodes.indexOf(src);
       if (idx !== -1) activeNodes.splice(idx, 1);
     };
+  }
+
+  function playRealPianoOrSynth(midi, start, dur, vel) {
+    const hit = getLoadedBuffer('piano', midi);
+    if (hit) {
+      playSampleBuffer(hit.buf, start, dur, vel, hit.playbackRate, 'piano');
+      return;
+    }
+    preloadInstrument('piano');
+    playSynthPiano(midi, start, dur, vel);
   }
 
   function playSynthPiano(midi, start, dur, vel) {
@@ -1124,7 +1177,15 @@ export function createAudioEngine({ onStatus } = {}) {
       return;
     }
 
-    if (note.voice === 'piano' || (!note.voice && (note.wave || 'triangle') === 'triangle' && (note.program ?? 0) <= 7)) {
+    if (note.voice && INSTRUMENT_SAMPLES[note.voice]) {
+      const hit = getLoadedBuffer(note.voice, note.midi);
+      if (hit) {
+        playSampleBuffer(hit.buf, start, dur, vel, hit.playbackRate, note.voice);
+        return;
+      }
+      preloadInstrument(note.voice);
+      if (note.voice === 'piano') { playSynthPiano(note.midi, start, dur, vel); return; }
+    } else if (!note.voice && (note.wave || 'triangle') === 'triangle' && (note.program ?? 0) <= 7) {
       playRealPianoOrSynth(note.midi, start, dur, vel);
       return;
     }
@@ -1244,8 +1305,8 @@ export function createAudioEngine({ onStatus } = {}) {
       }
       if (token !== schedToken) return;
       const seq = parseMidi(bytes);
-      const hasPiano = seq.notes.some((n) => n.voice === 'piano');
-      if (hasPiano && pianoBuffers.size === 0) await preloadPiano();
+      const neededVoices = [...new Set(seq.notes.map((n) => n.voice).filter((v) => INSTRUMENT_SAMPLES[v]))];
+      await Promise.all(neededVoices.map((v) => preloadInstrument(v)));
       if (token !== schedToken) return;
       scheduleSequence(seq, Boolean(loop), token);
       onStatus?.(`♪ Spiele „${raw}“ (${seq.notes.length} Noten)…`);
@@ -1278,9 +1339,14 @@ export function createAudioEngine({ onStatus } = {}) {
       return;
     }
     const dur = Math.max(0.04, Math.min(6, Number(durSec) || 0.25));
-    if (voice === 'piano') {
-      playRealPianoOrSynth(midi, start, dur, safeVel);
-      return;
+    if (voice && INSTRUMENT_SAMPLES[voice]) {
+      const hit = getLoadedBuffer(voice, midi);
+      if (hit) {
+        playSampleBuffer(hit.buf, start, dur, safeVel, hit.playbackRate, voice);
+        return;
+      }
+      preloadInstrument(voice);
+      if (voice === 'piano') { playSynthPiano(midi, start, dur, safeVel); return; }
     }
     const osc = c.createOscillator();
     const g = c.createGain();
@@ -1331,30 +1397,24 @@ export function createAudioEngine({ onStatus } = {}) {
       if (idx !== -1) activeNodes.splice(idx, 1);
     };
 
-    // Real Salamander Grand Piano sustain (natural string decay until key release)
-    if (voice === 'piano' && pianoBuffers.size > 0) {
-      const { sample, playbackRate } = findNearestPianoSample(midi);
-      let buf = pianoBuffers.get(sample.midi);
-      let usedMidi = sample.midi;
-      if (!buf) {
-        let bestDist = Infinity;
-        for (const [m, b] of pianoBuffers.entries()) {
-          const d = Math.abs(midi - m);
-          if (d < bestDist) { bestDist = d; buf = b; usedMidi = m; }
-        }
-      }
-      if (buf) {
-        const rate = Math.max(0.25, Math.min(4, Math.pow(2, (midi - usedMidi) / 12)));
+    // Real sampled instrument sustain (piano, guitar, strings, organ, flute, trumpet)
+    if (voice && INSTRUMENT_SAMPLES[voice]) {
+      const hit = getLoadedBuffer(voice, midi);
+      if (hit) {
+        const rate = Math.max(0.25, Math.min(4, hit.playbackRate));
         const src = c.createBufferSource();
-        src.buffer = buf;
+        src.buffer = hit.buf;
         src.playbackRate.value = rate;
         const g = c.createGain();
-        const peak = Math.max(0.06, Math.min(1.05, safeVel * 0.92));
+        const gainMult = voice === 'strings' ? 0.72 : voice === 'organ' ? 0.76 : voice === 'trumpet' ? 0.72 : voice === 'flute' ? 0.85 : voice === 'guitar' ? 0.95 : 0.92;
+        const peak = Math.max(0.05, Math.min(1.05, safeVel * gainMult));
+        const atk = voice === 'strings' ? 0.05 : voice === 'flute' ? 0.03 : 0.008;
+        const rel = voice === 'guitar' ? 0.35 : 0.28;
         g.gain.setValueAtTime(0.0001, start);
-        g.gain.linearRampToValueAtTime(peak, start + 0.006);
+        g.gain.linearRampToValueAtTime(peak, start + atk);
         src.connect(g);
         g.connect(master);
-        if (reverbSend) g.connect(reverbSend);
+        if (reverbSend && voice !== 'trumpet') g.connect(reverbSend);
         src.start(start);
         activeNodes.push(src);
         src.onended = () => removeNode(src);
@@ -1365,13 +1425,12 @@ export function createAudioEngine({ onStatus } = {}) {
           try {
             g.gain.cancelScheduledValues(now);
             g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
-            src.stop(now + 0.34);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + rel);
+            src.stop(now + rel + 0.04);
           } catch {}
         };
       }
-    } else if (voice === 'piano') {
-      preloadPiano();
+      preloadInstrument(voice);
     }
 
     // Synth Piano fallback: warm multi-harmonic sustain + hammer click until release
@@ -1457,8 +1516,8 @@ export function createAudioEngine({ onStatus } = {}) {
     stop();
     const token = schedToken;
     if (!seq?.notes?.length) return false;
-    const hasPiano = seq.notes.some((n) => n.voice === 'piano');
-    if (hasPiano && pianoBuffers.size === 0) await preloadPiano();
+    const neededVoices = [...new Set(seq.notes.map((n) => n.voice).filter((v) => INSTRUMENT_SAMPLES[v]))];
+    await Promise.all(neededVoices.map((v) => preloadInstrument(v)));
     if (token !== schedToken) return false;
     scheduleSequence(seq, Boolean(loop), token, offsetSec);
     return true;
@@ -1474,7 +1533,8 @@ export function createAudioEngine({ onStatus } = {}) {
     playStudioNote,
     startLiveNote,
     preloadPiano,
-    isPianoSampled: () => pianoBuffers.size > 0,
+    preloadInstrument,
+    isPianoSampled: () => (instBuffers.get('piano')?.size || 0) > 0,
     getAudioTime: () => { const c = ensureContext(); return c ? c.currentTime : 0; },
     duckMusic,
     setMusicDucked,

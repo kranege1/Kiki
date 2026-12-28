@@ -7,18 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=114';
+} from '/code-audio.js?v=115';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=114';
+} from '/musik-notation.js?v=115';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=114';
+} from '/musik-falling.js?v=115';
 
-const APP_VERSION = 'v114';
+const APP_VERSION = 'v115';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -29,10 +29,13 @@ const STEPS_PER_BEAT = 4; // 16th-note grid
 
 const VOICE_PRESETS = [
   { voice: 'piano', label: 'Piano', icon: '🎹', color: '#e8723f', isDrum: false, minMidi: 48, maxMidi: 84 },
-  { voice: 'spieluhr', label: 'Spieluhr', icon: '🔔', color: '#eab308', isDrum: false, minMidi: 60, maxMidi: 96 },
-  { voice: 'bass', label: 'Bass', icon: '🎸', color: '#3b82f6', isDrum: false, minMidi: 36, maxMidi: 60 },
-  { voice: 'strings', label: 'Strings', icon: '🎻', color: '#a855f7', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'guitar', label: 'Gitarre', icon: '🎸', color: '#d97706', isDrum: false, minMidi: 40, maxMidi: 76 },
+  { voice: 'strings', label: 'Streicher', icon: '🎻', color: '#a855f7', isDrum: false, minMidi: 48, maxMidi: 84 },
   { voice: 'organ', label: 'Orgel', icon: '🎶', color: '#14b8a6', isDrum: false, minMidi: 48, maxMidi: 84 },
+  { voice: 'flute', label: 'Flöte', icon: '🪈', color: '#06b6d4', isDrum: false, minMidi: 60, maxMidi: 96 },
+  { voice: 'trumpet', label: 'Trompete', icon: '🎺', color: '#eab308', isDrum: false, minMidi: 52, maxMidi: 84 },
+  { voice: 'spieluhr', label: 'Spieluhr', icon: '🔔', color: '#f59e0b', isDrum: false, minMidi: 60, maxMidi: 96 },
+  { voice: 'bass', label: 'Bass', icon: '🎸', color: '#3b82f6', isDrum: false, minMidi: 36, maxMidi: 60 },
   { voice: 'retro', label: 'Retro 8-Bit', icon: '🕹', color: '#ec4899', isDrum: false, minMidi: 55, maxMidi: 91 },
   { voice: 'synth', label: 'Synth', icon: '🎛', color: '#f97316', isDrum: false, minMidi: 48, maxMidi: 84 },
   { voice: 'drums', label: 'Drums', icon: '🥁', color: '#475569', isDrum: true, minMidi: 36, maxMidi: 42 },
