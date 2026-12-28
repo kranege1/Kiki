@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=121" />
-<link rel="stylesheet" href="/musik-studio.css?v=121" />
+<link rel="stylesheet" href="/styles.css?v=122" />
+<link rel="stylesheet" href="/musik-studio.css?v=122" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v121</span>
+      <span class="ide-version-badge" id="musikVersion">v122</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -41,10 +41,10 @@
       <button type="button" class="btn small ghost mk-toggle" id="mkSf2Btn" aria-pressed="false" title="SoundFont (.sf2/.sf3) für alle 128 echten MIDI-Instrumente laden">🔊 SF2</button>
     </div>
 
-    <div class="mk-tr-group mk-mode-switch" role="group" aria-label="Abspielmodus">
-      <button type="button" class="mk-seg" id="mkModePattern" aria-pressed="true" title="Nur das aktive Muster abspielen">Muster</button>
-      <button type="button" class="mk-seg" id="mkModeSong" aria-pressed="false" title="Alle Bausteine im Song-Ablauf abspielen">Song</button>
-      <button type="button" class="mk-seg" id="mkModeOriginal" aria-pressed="false" hidden title="Importiertes Original-MIDI ungerastert abspielen (inkl. Triolen &amp; echtem Tempo)">Original</button>
+    <div class="mk-tr-group mk-mode-switch" id="mkModeSwitch" role="group" aria-label="Abspielmodus" hidden>
+      <button type="button" class="mk-seg" id="mkModePattern" aria-pressed="true" title="Spuren-Editor abspielen">Spuren</button>
+      <button type="button" class="mk-seg" id="mkModeSong" aria-pressed="false" hidden>Song</button>
+      <button type="button" class="mk-seg" id="mkModeOriginal" aria-pressed="false" title="Importiertes Original-MIDI ungerastert abspielen (inkl. Triolen &amp; echtem Tempo)">Original</button>
     </div>
 
     <label class="mk-ctrl" title="Tempo in Schlägen pro Minute">
@@ -86,8 +86,8 @@
   </section>
 
   <div class="musik-main">
-    <aside class="musik-sidebar" aria-label="Muster und Spuren">
-      <section class="mk-panel">
+    <aside class="musik-sidebar" aria-label="Spuren">
+      <section class="mk-panel" id="mkPatPanel" hidden>
         <div class="mk-panel-head">
           <h2>🧩 Muster</h2>
           <div class="mk-mini-btns">
@@ -102,41 +102,47 @@
             <span>Name</span>
             <input type="text" id="mkPatName" maxlength="24" />
           </label>
-          <label>
-            <span>Takte</span>
-            <select id="mkPatBars">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="4">4</option>
-              <option value="8">8</option>
-            </select>
-          </label>
         </div>
       </section>
 
       <section class="mk-panel mk-tracks-panel">
         <div class="mk-panel-head">
           <h2>🎛 Spuren</h2>
-          <button type="button" class="mk-icon-btn" id="mkTrackAdd" title="Neue Spur hinzufügen">＋</button>
+          <div class="mk-mini-btns">
+            <label class="mk-bars-inline" title="Länge des Stücks in Takten">
+              <span>Takte</span>
+              <select id="mkPatBars">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="4">4</option>
+                <option value="8">8</option>
+                <option value="12">12</option>
+                <option value="16">16</option>
+                <option value="24">24</option>
+                <option value="32">32</option>
+              </select>
+            </label>
+            <button type="button" class="mk-icon-btn" id="mkTrackAdd" title="Neue Spur hinzufügen">＋</button>
+          </div>
         </div>
         <div class="mk-track-list" id="mkTrackList"></div>
       </section>
     </aside>
 
     <section class="musik-workspace">
-      <div class="mk-arranger" id="mkArranger">
+      <div class="mk-arranger mk-seek-bar-only" id="mkArranger" hidden>
         <div class="mk-arr-head">
-          <button type="button" class="mk-arr-toggle" id="mkArrToggle" aria-expanded="true" title="Song-Ablauf ein-/ausklappen">▾ Song-Ablauf</button>
-          <span class="muted mk-arr-count" id="mkArrCount"></span>
+          <button type="button" class="mk-arr-toggle" id="mkArrToggle" aria-expanded="false" hidden>▾ Song-Ablauf</button>
+          <span class="muted mk-arr-count" id="mkArrCount" hidden></span>
           <div class="mk-seek-wrap" id="mkOrigSeekWrap" hidden>
             <span class="mk-seek-time" id="mkOrigSeekTime">0:00 / 0:00</span>
             <input type="range" id="mkOrigSeek" min="0" max="100" step="0.1" value="0" aria-label="Position im Stück" />
           </div>
-          <select class="mk-arr-select" id="mkArrAddSelect" aria-label="Baustein hinzufügen">
+          <select class="mk-arr-select" id="mkArrAddSelect" aria-label="Baustein hinzufügen" hidden>
             <option value="">＋ Baustein…</option>
           </select>
         </div>
-        <div class="mk-arr-lane" id="mkArrLane"></div>
+        <div class="mk-arr-lane" id="mkArrLane" hidden></div>
       </div>
 
       <div class="mk-editor-wrap">
@@ -366,6 +372,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=121"></script>
+<script type="module" src="/musik-studio.js?v=122"></script>
 </body>
 </html>

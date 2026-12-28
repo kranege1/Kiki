@@ -10,25 +10,25 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=121';
+} from '/code-audio.js?v=122';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=121';
+} from '/musik-notation.js?v=122';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=121';
-import { createWebMidiInput } from '/musik-midi.js?v=121';
+} from '/musik-falling.js?v=122';
+import { createWebMidiInput } from '/musik-midi.js?v=122';
 import {
   clearSoundFontFromDb,
   createSoundFontEngine,
   loadSoundFontFromDb,
   saveSoundFontToDb,
-} from '/musik-soundfont.js?v=121';
+} from '/musik-soundfont.js?v=122';
 
-const APP_VERSION = 'v121';
+const APP_VERSION = 'v122';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -521,7 +521,44 @@ async function tryRestoreSavedSoundFont() {
 
 /* -------------------------------- State ---------------------------------- */
 
-let song = TEMPLATES[0].create();
+function flattenSongToSinglePiece(s) {
+  if (!s || !Array.isArray(s.patterns) || !s.patterns.length) return s;
+  const order = (Array.isArray(s.arrangement) && s.arrangement.length)
+    ? s.arrangement
+    : s.patterns.map((p) => p.id);
+  if (s.patterns.length === 1 && order.length === 1) return s;
+  const spb = s.timeSig === 3 ? 12 : 16;
+  const mergedTracks = new Map();
+  let stepCursor = 0;
+  for (const patId of order) {
+    const pat = s.patterns.find((p) => p.id === patId);
+    if (!pat) continue;
+    for (const tr of (pat.tracks || [])) {
+      const key = tr.groupKey || `${tr.isDrum ? 'drum' : tr.voice}:${tr.name}`;
+      if (!mergedTracks.has(key)) {
+        mergedTracks.set(key, { ...deepClone(tr), id: uid('tr'), groupKey: key, notes: [] });
+      }
+      const bucket = mergedTracks.get(key);
+      for (const n of (tr.notes || [])) {
+        bucket.notes.push({ ...n, step: n.step + stepCursor });
+      }
+    }
+    stepCursor += Math.max(1, pat.bars || 1) * spb;
+  }
+  const tracks = [...mergedTracks.values()];
+  if (!tracks.length) return s;
+  const totalBars = Math.max(1, Math.min(64, Math.ceil(stepCursor / spb)));
+  const single = { id: s.patterns[0].id || uid('pat'), name: s.name || 'Stück', bars: totalBars, tracks };
+  return {
+    ...s,
+    patterns: [single],
+    arrangement: [single.id],
+    activePatternId: single.id,
+    activeTrackId: tracks[0].id,
+  };
+}
+
+let song = flattenSongToSinglePiece(TEMPLATES[0].create());
 let undoStack = [];
 let redoStack = [];
 let loopEnabled = true;
@@ -663,6 +700,8 @@ function renderHeaderAndTransport() {
   scaleSel.value = song.scale || 'all';
   loopBtn.setAttribute('aria-pressed', String(loopEnabled));
   recBtn.setAttribute('aria-pressed', String(isRecording));
+  const modeSwitchEl = $('mkModeSwitch');
+  if (modeSwitchEl) modeSwitchEl.hidden = !rawMidi;
   modePatternBtn.setAttribute('aria-pressed', String(playMode === 'pattern'));
   modeSongBtn.setAttribute('aria-pressed', String(playMode === 'song'));
   if (modeOriginalBtn) {
@@ -692,6 +731,12 @@ function renderPatterns() {
   }
   if (active) {
     patNameInput.value = active.name;
+    if (![...patBarsSel.options].some((o) => o.value === String(active.bars))) {
+      const opt = document.createElement('option');
+      opt.value = String(active.bars);
+      opt.textContent = String(active.bars);
+      patBarsSel.append(opt);
+    }
     patBarsSel.value = String(active.bars);
   }
 }
@@ -758,11 +803,14 @@ function renderTracks() {
       renderPiano();
     });
 
+    const totalNoteCount = (playMode === 'original' && rawMidi && tr.groupKey)
+      ? rawMidi.parsed.notes.filter((n) => n.groupKey === tr.groupKey).length
+      : tr.notes.length;
     const top = document.createElement('div');
     top.className = 'mk-track-top';
     top.innerHTML = `<span class="mk-track-dot" style="background:${tr.color || meta.color}"></span>`
       + `<span class="mk-track-name">${meta.icon} ${escapeHtml(tr.name)}</span>`
-      + `<span class="mk-track-cnt">${tr.notes.length}</span>`;
+      + `<span class="mk-track-cnt" title="${totalNoteCount} Noten in dieser Spur">${totalNoteCount}</span>`;
 
     const ctrls = document.createElement('div');
     ctrls.className = 'mk-track-ctrls';
@@ -827,8 +875,9 @@ function formatTimeSec(sec) {
 }
 
 function updateOrigSeekUI(nowSec) {
-  if (!origSeekWrapEl) return;
   const show = Boolean(playMode === 'original' && rawMidi);
+  if (arrangerEl) arrangerEl.hidden = !show;
+  if (!origSeekWrapEl) return;
   origSeekWrapEl.hidden = !show;
   if (!show) return;
   const total = Math.max(0.5, rawMidi.parsed.totalSec || 1);
@@ -1980,16 +2029,12 @@ function importMidiBytes(bytes, filename) {
   const beatSec = 60 / bpm;
   const stepSec = beatSec / STEPS_PER_BEAT;
   const spb = 16; // 4/4
-  const patBars = 4;
-  const patSteps = spb * patBars;
-  const maxPatterns = 16;
+  const maxVisualBars = 32; // keep Piano-Roll/Noten snappy; Original playback plays 100% of MIDI!
 
   // Detect voices; if solo piano spans both bass & treble registers, auto-split into right/left hands!
   const rawVoices = new Set();
   let pianoLow = 0, pianoHigh = 0;
   for (const n of parsed.notes) {
-    const startStep = Math.max(0, Math.round(n.startSec / stepSec));
-    if (Math.floor(startStep / patSteps) >= maxPatterns) continue;
     const v = n.isDrum ? 'drums' : programToVoice(n.program || 0);
     rawVoices.add(v);
     if (v === 'piano') {
@@ -2011,25 +2056,9 @@ function importMidiBytes(bytes, filename) {
   if (!trackDefs.length) trackDefs.push({ key: 'piano', voice: 'piano', label: null, clef: 'treble' });
   const cappedDefs = trackDefs.slice(0, 6);
 
-  const maxPatIdx = Math.min(
-    maxPatterns - 1,
-    Math.max(0, ...parsed.notes.map((n) => Math.floor(Math.max(0, Math.round(n.startSec / stepSec)) / patSteps)))
-  );
-
-  const newClefs = {};
-  const patterns = [];
-  for (let pi = 0; pi <= maxPatIdx; pi++) {
-    const tracks = cappedDefs.map((def) => {
-      const tr = makeTrack(def.voice, def.label);
-      tr.groupKey = def.key;
-      if (def.color) tr.color = def.color;
-      newClefs[tr.id] = def.clef;
-      return tr;
-    });
-    const byKey = new Map(cappedDefs.map((def, i) => [def.key, tracks[i]]));
-    patterns.push(makePattern(`Teil ${pi + 1}`, patBars, tracks));
-    patterns[pi]._byKey = byKey;
-  }
+  const maxStep = Math.max(0, ...parsed.notes.map((n) => Math.max(0, Math.round(n.startSec / stepSec))));
+  const totalBars = Math.max(1, Math.min(maxVisualBars, Math.ceil((maxStep + 1) / spb)));
+  const totalSteps = totalBars * spb;
 
   // Tag every raw MIDI note with its matching track groupKey so Mute/Solo/Volume work in Original mode too!
   const taggedNotes = parsed.notes.map((n) => {
@@ -2039,22 +2068,36 @@ function importMidiBytes(bytes, filename) {
   });
   const taggedParsed = { ...parsed, notes: taggedNotes };
 
+  const newClefs = {};
+  const tracks = cappedDefs.map((def) => {
+    const tr = makeTrack(def.voice, def.label);
+    tr.groupKey = def.key;
+    if (def.color) tr.color = def.color;
+    newClefs[tr.id] = def.clef;
+    return tr;
+  });
+  const byKey = new Map(cappedDefs.map((def, i) => [def.key, tracks[i]]));
+
   for (const n of taggedNotes) {
-    const startStep = Math.max(0, Math.round(n.startSec / stepSec));
-    const patIdx = Math.floor(startStep / patSteps);
-    if (patIdx > maxPatIdx) continue;
-    const tr = patterns[patIdx]._byKey.get(n.groupKey);
+    let step = Math.max(0, Math.round(n.startSec / stepSec));
+    if (step >= totalSteps) continue;
+    const tr = byKey.get(n.groupKey);
     if (!tr) continue;
-    let localStep = startStep % patSteps;
-    const lenSteps = Math.max(1, Math.min(patSteps - localStep, Math.round(n.durSec / stepSec)));
-    // Avoid crushing adjacent semitone triplet notes (e.g. D# + E in Schubert's Forelle) onto the same step
-    if (!tr.isDrum && localStep + 1 < patSteps && tr.notes.some((e) => e.step === localStep && Math.abs(e.midi - n.midi) === 1)) {
-      if (!tr.notes.some((e) => e.step === localStep + 1 && e.midi === n.midi)) localStep++;
+    const lenSteps = Math.max(1, Math.min(totalSteps - step, Math.round(n.durSec / stepSec)));
+    // Avoid crushing adjacent semitone triplet notes onto the same step
+    if (!tr.isDrum && step + 1 < totalSteps && tr.notes.some((e) => e.step === step && Math.abs(e.midi - n.midi) === 1)) {
+      if (!tr.notes.some((e) => e.step === step + 1 && e.midi === n.midi)) step++;
     }
-    const dup = tr.notes.some((e) => e.midi === n.midi && e.step === localStep);
-    if (!dup) tr.notes.push({ midi: n.midi, step: localStep, len: lenSteps, vel: Math.max(0.2, Math.min(1, n.vel ?? 0.8)) });
+    const dup = tr.notes.some((e) => e.midi === n.midi && e.step === step);
+    if (!dup) tr.notes.push({ midi: n.midi, step, len: lenSteps, vel: Math.max(0.2, Math.min(1, n.vel ?? 0.8)) });
   }
-  for (const p of patterns) delete p._byKey;
+
+  const singlePat = makePattern(
+    String(filename || 'Importiert').replace(/\.midi?$/i, '').replace(/[_-]+/g, ' ').trim() || 'Importiert',
+    totalBars,
+    tracks
+  );
+  const patterns = [singlePat];
 
   pushUndo();
   stopPlayback();
@@ -2062,8 +2105,7 @@ function importMidiBytes(bytes, filename) {
   rawMidi = { bytes, parsed: taggedParsed, filename, bpm };
   origOffsetSec = 0;
   playMode = 'original';
-  // Collapse the part strip automatically on long imported MIDIs so the screen stays clean!
-  arrangerCollapsed = patterns.length > 4;
+  arrangerCollapsed = true;
   song = {
     name: String(filename || 'Importiert').replace(/\.midi?$/i, '').replace(/[_-]+/g, ' ').trim() || 'Importiert',
     bpm,
@@ -2100,7 +2142,7 @@ function renderTemplateButtons(container, modalId) {
       origOffsetSec = 0;
       arrangerCollapsed = false;
       if (playMode === 'original') playMode = 'pattern';
-      song = tpl.create();
+      song = flattenSongToSinglePiece(tpl.create());
       selectedArrIndex = 0;
       closeModal(modalId);
       renderAll();
@@ -2200,7 +2242,7 @@ async function openLibraryModal() {
       stopPlayback();
       rawMidi = null;
       if (playMode === 'original') playMode = 'pattern';
-      song = deepClone(p);
+      song = flattenSongToSinglePiece(deepClone(p));
       if (!song.activePatternId && song.patterns[0]) song.activePatternId = song.patterns[0].id;
       const ap = getActivePattern();
       if (ap && !ap.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = ap.tracks[0]?.id || null;
@@ -2558,7 +2600,7 @@ patBarsSel.addEventListener('change', () => {
   const cur = getActivePattern();
   if (!cur) return;
   pushUndo();
-  cur.bars = Math.max(1, Math.min(8, Number(patBarsSel.value) || 2));
+  cur.bars = Math.max(1, Math.min(64, Number(patBarsSel.value) || 4));
   const maxSteps = patternSteps(cur);
   for (const t of cur.tracks) t.notes = t.notes.filter((n) => n.step < maxSteps);
   renderPatterns();
@@ -2784,7 +2826,7 @@ $('mkImportJson').addEventListener('change', async (e) => {
     stopPlayback();
     rawMidi = null;
     if (playMode === 'original') playMode = 'pattern';
-    song = parsed;
+    song = flattenSongToSinglePiece(parsed);
     selectedArrIndex = 0;
     closeModal('mkOpenModal');
     renderAll();

@@ -357,6 +357,29 @@
   min-width: 0;
   min-height: 0;
 }
+.mk-bars-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.mk-bars-inline select {
+  width: auto !important;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.mk-seek-bar-only {
+  padding: 5px 10px;
+}
 .mk-arranger {
   background: var(--surface);
   border: 1px solid var(--line);
