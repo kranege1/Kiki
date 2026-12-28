@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>3D-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=84" />
-<link rel="stylesheet" href="/3d-studio.css?v=84" />
+<link rel="stylesheet" href="/styles.css?v=85" />
+<link rel="stylesheet" href="/3d-studio.css?v=85" />
 <script type="importmap">
 {
   "imports": {
@@ -22,7 +22,7 @@
     <div class="studio3d-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧊 3D-Werkstatt</h1>
-      <span class="ide-version-badge" id="studioVersion">v84</span>
+      <span class="ide-version-badge" id="studioVersion">v85</span>
     </div>
     <div class="studio3d-head-actions">
       <button type="button" class="btn small ghost" id="s3dNew" title="Neue leere Szene">📄 Neu</button>
@@ -30,7 +30,8 @@
       <button type="button" class="btn small" id="s3dSave" title="Lokal in IndexedDB speichern">💾 Speichern</button>
       <label class="btn small ghost" for="s3dImportGlb" title="3D-Datei (.glb / .gltf) hochladen" style="cursor:pointer">⬆ .glb</label>
       <input type="file" id="s3dImportGlb" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
-      <button type="button" class="btn small ghost" id="s3dExportGlb" title="Als 3D-Datei (.glb inkl. Texturen) für Blender exportieren">⬇ .glb</button>
+      <button type="button" class="btn small ghost" id="s3dExportGlb" title="Als 3D-Datei (.glb inkl. Texturen &amp; Animationen) für Blender exportieren">⬇ .glb</button>
+      <button type="button" class="btn small ghost" id="s3dRecordVideo" title="Animation als Video aufnehmen (.mp4/.webm)">🎥 Video</button>
       <button type="button" class="btn small ghost" id="s3dScreenshot" title="Bild (PNG) speichern">📸 Bild</button>
       <a class="btn small ghost" href="/programmieren" title="Zum Programmieren">💻 Code</a>
     </div>
@@ -273,6 +274,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/3d-studio.js?v=84"></script>
+<script type="module" src="/3d-studio.js?v=85"></script>
 </body>
 </html>

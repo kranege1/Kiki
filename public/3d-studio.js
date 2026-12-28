@@ -1206,19 +1206,170 @@ viewport.addEventListener('drop', (e) => {
   if (file) importGlbFile(file);
 });
 
+function buildExportAnimationClips() {
+  const clips = [];
+  const sampleRate = 12;
+
+  objectsGroup.children.forEach((obj, objIdx) => {
+    // Ensure a unique node name so glTF tracks bind cleanly in Blender/viewers
+    const safeName = (obj.userData.name || `Objekt_${objIdx + 1}`).replace(/[^a-zA-Z0-9_-]+/g, '_');
+    obj.name = `${safeName}_${objIdx}`;
+
+    // 1) Forward any embedded GLB clips
+    const info = glbAnimMap.get(obj);
+    if (info?.clips?.length) {
+      for (const clip of info.clips) clips.push(clip);
+    }
+
+    // 2) Bake timeline keyframes into a smooth THREE.AnimationClip
+    const keys = obj.userData.keyframes;
+    if (!Array.isArray(keys) || keys.length < 2) return;
+
+    const startT = keys[0].t;
+    const endT = keys[keys.length - 1].t;
+    const span = Math.max(0.1, endT - startT);
+    const steps = Math.max(2, Math.ceil(span * sampleRate));
+    const times = [];
+    const posVals = [];
+    const quatVals = [];
+    const sclVals = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const t = startT + (span * s) / steps;
+      times.push(t);
+
+      let a = keys[0];
+      let b = keys[1];
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (t >= keys[i].t && t <= keys[i + 1].t) {
+          a = keys[i];
+          b = keys[i + 1];
+          break;
+        }
+      }
+      const rawU = (t - a.t) / Math.max(0.0001, b.t - a.t);
+      const u = smoothstep(Math.max(0, Math.min(1, rawU)));
+
+      posVals.push(
+        a.pos[0] + (b.pos[0] - a.pos[0]) * u,
+        a.pos[1] + (b.pos[1] - a.pos[1]) * u,
+        a.pos[2] + (b.pos[2] - a.pos[2]) * u
+      );
+      tmpE1.set(a.rot[0] * DEG2RAD, a.rot[1] * DEG2RAD, a.rot[2] * DEG2RAD);
+      tmpE2.set(b.rot[0] * DEG2RAD, b.rot[1] * DEG2RAD, b.rot[2] * DEG2RAD);
+      tmpQ1.setFromEuler(tmpE1);
+      tmpQ2.setFromEuler(tmpE2);
+      tmpQ1.slerp(tmpQ2, u);
+      quatVals.push(tmpQ1.x, tmpQ1.y, tmpQ1.z, tmpQ1.w);
+
+      sclVals.push(
+        a.scale[0] + (b.scale[0] - a.scale[0]) * u,
+        a.scale[1] + (b.scale[1] - a.scale[1]) * u,
+        a.scale[2] + (b.scale[2] - a.scale[2]) * u
+      );
+    }
+
+    const tracks = [
+      new THREE.VectorKeyframeTrack(`${obj.name}.position`, times, posVals),
+      new THREE.QuaternionKeyframeTrack(`${obj.name}.quaternion`, times, quatVals),
+      new THREE.VectorKeyframeTrack(`${obj.name}.scale`, times, sclVals),
+    ];
+    clips.push(new THREE.AnimationClip(`KikiAnim_${obj.name}`, endT, tracks));
+  });
+
+  return clips;
+}
+
 el('s3dExportGlb').addEventListener('click', () => {
   const exporter = new GLTFExporter();
-  setStatus('Exportiere .glb für Blender…');
+  const animations = buildExportAnimationClips();
+  setStatus(animations.length ? `Exportiere .glb inkl. ${animations.length} Animation(en)…` : 'Exportiere .glb für Blender…');
   exporter.parse(
     objectsGroup,
     (result) => {
       const blob = new Blob([result], { type: 'model/gltf-binary' });
       downloadBlob(blob, `${(currentSceneName || 'kiki-3d-modell').replace(/[^a-zA-Z0-9_-]+/g, '_')}.glb`);
-      setStatus('.glb exportiert (direkt in Blender importierbar)!');
+      setStatus(animations.length
+        ? `.glb inkl. ${animations.length} Animation(en) exportiert!`
+        : '.glb exportiert (direkt in Blender importierbar)!');
     },
     (err) => setStatus(`GLB-Export-Fehler: ${err?.message || err}`),
-    { binary: true }
+    { binary: true, animations }
   );
+});
+
+// Video recording (MediaRecorder -> .mp4 on Safari or .webm on Chrome/Firefox)
+let activeRecorder = null;
+let recordTimer = null;
+
+function stopVideoRecording() {
+  if (recordTimer) { clearTimeout(recordTimer); recordTimer = null; }
+  if (activeRecorder && activeRecorder.state !== 'inactive') {
+    activeRecorder.stop();
+  }
+}
+
+el('s3dRecordVideo')?.addEventListener('click', () => {
+  const btn = el('s3dRecordVideo');
+  if (activeRecorder && activeRecorder.state !== 'inactive') {
+    stopVideoRecording();
+    return;
+  }
+  if (typeof MediaRecorder === 'undefined' || typeof renderer.domElement.captureStream !== 'function') {
+    setStatus('Video-Aufnahme wird von diesem Browser nicht unterstützt.');
+    return;
+  }
+
+  const mimeCandidates = [
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+  const wasSelected = selected;
+  const wasGizmo = transform.visible;
+  transform.detach();
+
+  const hasTimelineKeys = objectsGroup.children.some((o) => Array.isArray(o.userData.keyframes) && o.userData.keyframes.length >= 2);
+  const autoDurMs = Math.max(2000, Math.round(tlDuration * 1000));
+  if (hasTimelineKeys) {
+    tlTime = 0;
+    applyKeyframesAt(0);
+    tlPlaying = true;
+    updateTimelineUI();
+  }
+  if (!globalAnimPlaying) {
+    globalAnimPlaying = true;
+    if (el('s3dPlayAll')) el('s3dPlayAll').textContent = '⏸';
+  }
+
+  const stream = renderer.domElement.captureStream(30);
+  const chunks = [];
+  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  activeRecorder = recorder;
+  recorder.ondataavailable = (ev) => { if (ev.data?.size) chunks.push(ev.data); };
+  recorder.onstop = () => {
+    activeRecorder = null;
+    if (recordTimer) { clearTimeout(recordTimer); recordTimer = null; }
+    if (btn) btn.textContent = '🎥 Video';
+    if (wasSelected && currentMode !== 'select' && wasGizmo) transform.attach(wasSelected);
+    stream.getTracks().forEach((tr) => tr.stop());
+    if (chunks.length) {
+      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      downloadBlob(blob, `${(currentSceneName || 'kiki-3d-animation').replace(/[^a-zA-Z0-9_-]+/g, '_')}.${ext}`);
+      setStatus(`Video (.${ext}) gespeichert!`);
+    } else {
+      setStatus('Keine Videodaten aufgenommen.');
+    }
+  };
+
+  recorder.start();
+  if (btn) btn.textContent = '⏹ Stop';
+  setStatus(`⏺ Aufnahme läuft (${Math.round(autoDurMs / 1000)} s, klicken zum Stoppen)…`);
+  recordTimer = setTimeout(stopVideoRecording, autoDurMs);
 });
 
 el('s3dScreenshot').addEventListener('click', () => {
