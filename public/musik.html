@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=118" />
-<link rel="stylesheet" href="/musik-studio.css?v=118" />
+<link rel="stylesheet" href="/styles.css?v=119" />
+<link rel="stylesheet" href="/musik-studio.css?v=119" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v118</span>
+      <span class="ide-version-badge" id="musikVersion">v119</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -38,6 +38,7 @@
       <button type="button" class="btn small ghost mk-toggle" id="mkLoop" aria-pressed="true" title="Schleife an/aus">🔁</button>
       <button type="button" class="btn small ghost mk-toggle mk-rec" id="mkRec" aria-pressed="false" title="Aufnehmen: ohne Play frei aufnehmen, mit Play ins Muster">● Rec</button>
       <button type="button" class="btn small ghost mk-toggle" id="mkMidiConnect" aria-pressed="false" title="USB/Bluetooth MIDI-Keyboard verbinden (Chrome/Edge)">🎹 MIDI</button>
+      <button type="button" class="btn small ghost mk-toggle" id="mkSf2Btn" aria-pressed="false" title="SoundFont (.sf2/.sf3) für alle 128 echten MIDI-Instrumente laden">🔊 SF2</button>
     </div>
 
     <div class="mk-tr-group mk-mode-switch" role="group" aria-label="Abspielmodus">
@@ -343,7 +344,33 @@
       </div>
     </div>
   </div>
+  <div class="ide-modal-backdrop" id="mkSf2Modal" hidden role="dialog" aria-modal="true" aria-labelledby="mkSf2Title">
+    <div class="ide-modal-card">
+      <div class="mk-panel-head">
+        <h2 id="mkSf2Title">🔊 SoundFont (.sf2 / .sf3)</h2>
+        <button type="button" class="btn small ghost" data-close="mkSf2Modal">✕</button>
+      </div>
+      <div class="mk-sf2-status" id="mkSf2StatusBox">
+        <strong>Aktiv:</strong> <span id="mkSf2ActiveName">Eingebaute Studio-Samples (9 Instrumente)</span>
+      </div>
+      <p class="muted" style="font-size:.84rem;margin:8px 0 10px;line-height:1.45">
+        Lade eine kostenlose General-MIDI-SoundFont wie <strong>GeneralUser GS (~32 MB)</strong> hoch.
+        Sie wird <strong>nur lokal auf diesem Gerät</strong> (IndexedDB) gespeichert und schaltet sofort
+        <strong>alle 128 echten GM-Instrumente &amp; Drum-Kits</strong> frei (für Live-Klaviatur, MIDI-Keyboard und Original-MIDIs).
+      </p>
+      <div class="mk-sf2-actions">
+        <label class="btn small" for="mkSf2FileInput" style="cursor:pointer">📂 .sf2 / .sf3 auswählen</label>
+        <input type="file" id="mkSf2FileInput" accept=".sf2,.sf3,.dls,.sfogg" hidden />
+        <button type="button" class="btn small ghost" id="mkSf2ClearBtn" hidden>↩ Zurück zu Studio-Samples</button>
+      </div>
+      <p class="muted" style="font-size:.78rem;margin:10px 0 0">
+        Tipp zum Download:
+        <a href="https://www.schristiancollins.com/generaluser.php" target="_blank" rel="noopener noreferrer">GeneralUser GS (frei, ~32 MB) ↗</a>
+        · Engine: SpessaSynth (Apache-2.0)
+      </p>
+    </div>
+  </div>
 </main>
-<script type="module" src="/musik-studio.js?v=118"></script>
+<script type="module" src="/musik-studio.js?v=119"></script>
 </body>
 </html>

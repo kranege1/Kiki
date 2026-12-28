@@ -1,7 +1,15 @@
-Instrument MP3 samples (guitar, strings, organ, flute, trumpet)
-SoundFont: FluidR3_GM by Frank Wen (MIT License)
-Pre-rendered MP3 mirror: https://github.com/gleitz/midi-js-soundfonts
-
 Piano MP3 samples (public/sounds/piano/)
 Salamander Grand Piano V3 by Alexander Holm (CC-BY 3.0)
 Mirror: https://tonejs.github.io/audio/salamander/
+
+Instrument MP3 samples (guitar, strings, organ, flute, trumpet, bass)
+Source: https://github.com/nbrosowsky/tonejs-instruments (CC-BY 3.0)
+Includes acoustic guitar, cello, violin, pipe organ, flute, trumpet & electric bass recordings.
+
+Percussion & Glockenspiel MP3 samples (public/sounds/spieluhr/, public/sounds/drums/)
+Source: Versilian Community Sample Library (VCSL) by Versilian Studios (CC0 1.0 Public Domain)
+https://github.com/sgossner/VCSL
+
+SoundFont2 / SF3 / DLS browser engine (public/vendor/spessasynth/)
+spessasynth_lib & spessasynth_core (Apache-2.0 License)
+https://github.com/spessasus/spessasynth_lib

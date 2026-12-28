@@ -10,19 +10,25 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=116';
+} from '/code-audio.js?v=119';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=116';
+} from '/musik-notation.js?v=119';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=118';
-import { createWebMidiInput } from '/musik-midi.js?v=118';
+} from '/musik-falling.js?v=119';
+import { createWebMidiInput } from '/musik-midi.js?v=119';
+import {
+  clearSoundFontFromDb,
+  createSoundFontEngine,
+  loadSoundFontFromDb,
+  saveSoundFontToDb,
+} from '/musik-soundfont.js?v=119';
 
-const APP_VERSION = 'v118';
+const APP_VERSION = 'v119';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -405,6 +411,10 @@ const stopBtn = $('mkStop');
 const loopBtn = $('mkLoop');
 const recBtn = $('mkRec');
 const midiConnectBtn = $('mkMidiConnect');
+const sf2Btn = $('mkSf2Btn');
+const sf2StatusEl = $('mkSf2ActiveName');
+const sf2ClearBtn = $('mkSf2ClearBtn');
+const sf2FileInput = $('mkSf2FileInput');
 const modePatternBtn = $('mkModePattern');
 const modeSongBtn = $('mkModeSong');
 const modeOriginalBtn = $('mkModeOriginal');
@@ -454,6 +464,59 @@ const keysWrapEl = $('mkKeysWrap');
 
 const audio = createAudioEngine({ onStatus: (m, err) => setStatus(m, err) });
 audio.setVolume(Number(volRange?.value ?? 70));
+const sf2Engine = createSoundFontEngine();
+audio.setSoundFontSynth(sf2Engine);
+let sf2RestoreTried = false;
+
+function formatMb(bytes) {
+  return `${(Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function updateSf2Ui() {
+  const info = sf2Engine.getInfo();
+  if (sf2Btn) {
+    sf2Btn.classList.toggle('midi-connected', info.ready);
+    sf2Btn.setAttribute('aria-pressed', String(info.ready));
+    sf2Btn.textContent = info.ready ? '🔊 SF2 ✓' : '🔊 SF2';
+    sf2Btn.title = info.ready
+      ? `SoundFont aktiv: ${info.name} (${formatMb(info.size)})`
+      : 'SoundFont (.sf2/.sf3) für alle 128 echten MIDI-Instrumente laden';
+  }
+  if (sf2StatusEl) {
+    sf2StatusEl.textContent = info.ready
+      ? `${info.name} (${formatMb(info.size)}) – alle 128 GM-Instrumente`
+      : 'Eingebaute Studio-Samples (9 Instrumente)';
+  }
+  if (sf2ClearBtn) sf2ClearBtn.hidden = !info.ready;
+}
+
+function preloadPatternTracks(pat = getActivePattern()) {
+  if (sf2Engine.isReady() || !pat?.tracks?.length) return;
+  const voices = new Set();
+  for (const t of pat.tracks) {
+    voices.add(t.isDrum ? 'drums' : t.voice);
+  }
+  for (const v of voices) {
+    if (v) audio.preloadInstrument?.(v);
+  }
+}
+
+async function tryRestoreSavedSoundFont() {
+  if (sf2RestoreTried) return;
+  sf2RestoreTried = true;
+  try {
+    const saved = await loadSoundFontFromDb();
+    if (!saved?.buffer) return;
+    setStatus(`⏳ Lade gespeicherte SoundFont „${saved.name}“…`);
+    const ctx = audio.getAudioContext();
+    const bus = audio.getMasterBus();
+    await sf2Engine.initAndLoad(ctx, bus, saved.name, saved.buffer);
+    updateSf2Ui();
+    setStatus(`🔊 SoundFont bereit: ${saved.name} (alle 128 GM-Instrumente)`);
+  } catch (err) {
+    console.warn('SF2 restore failed:', err);
+  }
+}
 
 /* -------------------------------- State ---------------------------------- */
 
@@ -688,6 +751,7 @@ function renderTracks() {
     item.addEventListener('click', (e) => {
       if (e.target.closest('button, input')) return;
       song.activeTrackId = tr.id;
+      if (!sf2Engine.isReady()) audio.preloadInstrument?.(tr.isDrum ? 'drums' : tr.voice);
       renderTracks();
       renderGrid();
       renderPiano();
@@ -2189,6 +2253,7 @@ function openVoicePicker() {
       const tr = makeTrack(vp.voice);
       pat.tracks.push(tr);
       song.activeTrackId = tr.id;
+      if (!sf2Engine.isReady()) audio.preloadInstrument?.(tr.isDrum ? 'drums' : tr.voice);
       closeModal('mkAddTrackModal');
       renderTracks();
       renderGrid();
@@ -2248,6 +2313,34 @@ midiConnectBtn?.addEventListener('click', async () => {
   } else if (!res.names.length) {
     setStatus('MIDI bereit – schließe jetzt dein USB- oder Bluetooth-Keyboard an!');
   }
+});
+sf2Btn?.addEventListener('click', () => {
+  updateSf2Ui();
+  openModal('mkSf2Modal');
+});
+sf2FileInput?.addEventListener('change', async () => {
+  const file = sf2FileInput.files?.[0];
+  sf2FileInput.value = '';
+  if (!file) return;
+  try {
+    setStatus(`⏳ Lade SoundFont „${file.name}“ (${formatMb(file.size)})…`);
+    const buf = await file.arrayBuffer();
+    const ctx = audio.getAudioContext();
+    const bus = audio.getMasterBus();
+    await sf2Engine.initAndLoad(ctx, bus, file.name, buf);
+    await saveSoundFontToDb(file.name, buf);
+    updateSf2Ui();
+    setStatus(`✓ SoundFont aktiv: ${file.name} – jetzt klingen alle 128 GM-Instrumente echt!`);
+  } catch (err) {
+    setStatus(`SoundFont konnte nicht geladen werden: ${err.message}`, true);
+  }
+});
+sf2ClearBtn?.addEventListener('click', async () => {
+  sf2Engine.unload();
+  try { await clearSoundFontFromDb(); } catch {}
+  updateSf2Ui();
+  preloadPatternTracks();
+  setStatus('Zurück auf eingebaute Studio-Samples (9 Instrumente).');
 });
 sidebarToggleBtn?.addEventListener('click', () => {
   sidebarHidden = !sidebarHidden;
@@ -2771,7 +2864,10 @@ window.addEventListener('blur', releaseAllLiveKeys);
 
 renderSfxPads();
 renderAll();
-// Preload grand piano samples lazily after first user gesture
+updateSf2Ui();
+// On first user gesture: restore saved SoundFont (.sf2) if present, else preload pattern studio samples
 window.addEventListener('pointerdown', () => {
+  tryRestoreSavedSoundFont();
   if (!audio.isPianoSampled?.()) audio.preloadPiano?.();
+  preloadPatternTracks();
 }, { once: true });
