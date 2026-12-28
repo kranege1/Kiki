@@ -1253,6 +1253,149 @@ export function createAudioEngine({ onStatus } = {}) {
     };
   }
 
+  /**
+   * Starts a live held note (noteOn) that sustains as long as the key is held down.
+   * Returns a release() function that smoothly damps the note like lifting a piano finger.
+   */
+  function startLiveNote(midi, { wave = 'triangle', voice = 'piano', vel = 0.85, isDrum = false } = {}) {
+    const c = ensureContext();
+    if (!c || !master) return () => {};
+    const start = c.currentTime + 0.004;
+    const safeVel = Math.max(0.05, Math.min(1, Number(vel) || 0.82));
+
+    if (isDrum) {
+      playStudioNote(midi, 0.16, { wave, voice, vel: safeVel, isDrum: true, when: start });
+      return () => {};
+    }
+
+    let released = false;
+    const removeNode = (node) => {
+      const idx = activeNodes.indexOf(node);
+      if (idx !== -1) activeNodes.splice(idx, 1);
+    };
+
+    // Real Salamander Grand Piano sustain (natural string decay until key release)
+    if (voice === 'piano' && pianoBuffers.size > 0) {
+      const { sample, playbackRate } = findNearestPianoSample(midi);
+      let buf = pianoBuffers.get(sample.midi);
+      let usedMidi = sample.midi;
+      if (!buf) {
+        let bestDist = Infinity;
+        for (const [m, b] of pianoBuffers.entries()) {
+          const d = Math.abs(midi - m);
+          if (d < bestDist) { bestDist = d; buf = b; usedMidi = m; }
+        }
+      }
+      if (buf) {
+        const rate = Math.max(0.25, Math.min(4, Math.pow(2, (midi - usedMidi) / 12)));
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        const g = c.createGain();
+        const peak = Math.max(0.06, Math.min(1.05, safeVel * 0.92));
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(peak, start + 0.006);
+        src.connect(g);
+        g.connect(master);
+        if (reverbSend) g.connect(reverbSend);
+        src.start(start);
+        activeNodes.push(src);
+        src.onended = () => removeNode(src);
+        return () => {
+          if (released) return;
+          released = true;
+          const now = c.currentTime;
+          try {
+            g.gain.cancelScheduledValues(now);
+            g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+            src.stop(now + 0.34);
+          } catch {}
+        };
+      }
+    } else if (voice === 'piano') {
+      preloadPiano();
+    }
+
+    // Synth Piano fallback: warm multi-harmonic sustain + hammer click until release
+    if (voice === 'piano') {
+      const freq = midiToFreq(midi);
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(5200, freq * 6 + 900), start);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 2.1), start + 0.9);
+      filter.Q.value = 0.8;
+
+      const env = c.createGain();
+      const peak = Math.max(0.08, Math.min(1, safeVel * 0.62));
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(peak, start + 0.008);
+      env.gain.exponentialRampToValueAtTime(peak * 0.48, start + 0.25);
+
+      const oscs = [];
+      for (const o of [
+        { type: 'triangle', ratio: 1, detune: -3, gain: 0.72 },
+        { type: 'sine', ratio: 1, detune: 3, gain: 0.42 },
+        { type: 'sine', ratio: 2, detune: 0, gain: 0.22 },
+        { type: 'sine', ratio: 3, detune: 1, gain: 0.08 },
+      ]) {
+        const osc = c.createOscillator();
+        const og = c.createGain();
+        osc.type = o.type;
+        osc.frequency.setValueAtTime(freq * o.ratio, start);
+        osc.detune.value = o.detune;
+        og.gain.value = o.gain;
+        osc.connect(og).connect(filter);
+        osc.start(start);
+        activeNodes.push(osc);
+        oscs.push(osc);
+        osc.onended = () => removeNode(osc);
+      }
+      playNoiseOn(filter, start, 0.022, { filterType: 'bandpass', freq: Math.min(4000, freq * 3 + 700), q: 1.5, gain: safeVel * 0.14 });
+      filter.connect(env);
+      env.connect(master);
+      if (reverbSend) env.connect(reverbSend);
+      return () => {
+        if (released) return;
+        released = true;
+        const now = c.currentTime;
+        try {
+          env.gain.cancelScheduledValues(now);
+          env.gain.setValueAtTime(Math.max(0.0001, env.gain.value), now);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+          for (const osc of oscs) osc.stop(now + 0.36);
+        } catch {}
+      };
+    }
+
+    // All other melodic instruments: clean sustain until release()
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    const resolvedWave = VOICE_MAP[wave] || wave || 'triangle';
+    osc.type = resolvedWave;
+    osc.frequency.setValueAtTime(midiToFreq(midi), start);
+    const peak = resolvedWave === 'sawtooth' || resolvedWave === 'square' ? safeVel * 0.32 : safeVel * 0.68;
+    const relSec = voice === 'spieluhr' || voice === 'bell' ? 0.55 : 0.18;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak, start + 0.012);
+    osc.connect(g).connect(master);
+    if (reverbSend && (voice === 'spieluhr' || voice === 'bell' || voice === 'strings')) g.connect(reverbSend);
+    osc.start(start);
+    activeNodes.push(osc);
+    osc.onended = () => removeNode(osc);
+    return () => {
+      if (released) return;
+      released = true;
+      const now = c.currentTime;
+      try {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + relSec);
+        osc.stop(now + relSec + 0.04);
+      } catch {}
+    };
+  }
+
   async function playParsedMidi(seq, { loop = false } = {}) {
     stop();
     const token = schedToken;
@@ -1272,6 +1415,7 @@ export function createAudioEngine({ onStatus } = {}) {
     playMidi,
     playParsedMidi,
     playStudioNote,
+    startLiveNote,
     preloadPiano,
     isPianoSampled: () => pianoBuffers.size > 0,
     getAudioTime: () => { const c = ensureContext(); return c ? c.currentTime : 0; },

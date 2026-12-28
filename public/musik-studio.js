@@ -7,14 +7,14 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=104';
+} from '/code-audio.js?v=105';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=104';
+} from '/musik-notation.js?v=105';
 
-const APP_VERSION = 'v104';
+const APP_VERSION = 'v105';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -1019,8 +1019,12 @@ function renderPiano() {
     el.innerHTML = `<span>${formatMidiNote(midi)}</span><small style="opacity:.55">${k.label}</small>`;
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      triggerLiveNote(midi, el);
+      try { el.setPointerCapture?.(e.pointerId); } catch {}
+      pressLiveKey(`ptr:${e.pointerId}:${midi}`, midi, el);
     });
+    const relWhite = (e) => releaseLiveKey(`ptr:${e.pointerId}:${midi}`);
+    el.addEventListener('pointerup', relWhite);
+    el.addEventListener('pointercancel', relWhite);
     pianoEl.append(el);
     // Attach matching sharp/black key right after this white key
     const nextBlack = KEYBOARD_MAP.find((b) => b.black && b.off === k.off + 1);
@@ -1035,8 +1039,12 @@ function renderPiano() {
       bEl.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        triggerLiveNote(bm, bEl);
+        try { bEl.setPointerCapture?.(e.pointerId); } catch {}
+        pressLiveKey(`ptr:${e.pointerId}:${bm}`, bm, bEl);
       });
+      const relBlack = (e) => releaseLiveKey(`ptr:${e.pointerId}:${bm}`);
+      bEl.addEventListener('pointerup', relBlack);
+      bEl.addEventListener('pointercancel', relBlack);
       pianoEl.append(bEl);
     }
   });
@@ -1073,33 +1081,65 @@ function escapeHtml(s) {
 
 /* ----------------------------- Live Playing ------------------------------ */
 
-function triggerLiveNote(midi, keyEl = null) {
+const heldLiveKeys = new Map(); // keyId -> { release, keyEl, midi, recordNote, startAudioTime, patSteps }
+
+function pressLiveKey(keyId, midi, keyEl = null) {
+  if (heldLiveKeys.has(keyId)) return;
   const tr = getActiveTrack();
   const isDrum = Boolean(tr?.isDrum);
-  const wave = VOICE_MAP[tr?.voice || 'piano'] || 'triangle';
-  audio.playStudioNote(midi, isDrum ? 0.16 : 0.38, { wave, voice: tr?.voice || 'piano', vel: 0.85, isDrum });
+  const voice = tr?.voice || 'piano';
+  const wave = VOICE_MAP[voice] || 'triangle';
+  const release = audio.startLiveNote(midi, { wave, voice, vel: 0.85, isDrum });
 
-  if (keyEl) {
-    keyEl.classList.add('active');
-    setTimeout(() => keyEl.classList.remove('active'), 170);
-  }
+  if (keyEl) keyEl.classList.add('active');
+
+  let recordNote = null;
+  let patSteps = 16;
+  const startAudioTime = audio.getAudioTime();
 
   // Live recording when playing + Rec active
   if (isRecording && isPlaying && tr) {
     const pat = getActivePattern();
-    if (!pat) return;
-    const totalSteps = patternSteps(pat);
-    const curStep = getCurrentGlobalStep();
-    const localStep = Math.round(curStep) % totalSteps;
-    const exists = tr.notes.some((n) => n.midi === midi && n.step === localStep);
-    if (!exists) {
-      pushUndo();
-      tr.notes.push({ midi, step: localStep, len: isDrum ? 1 : 2, vel: 0.85 });
-      renderTracks();
-      renderGrid();
-      setStatus(`Aufgenommen: ${isDrum ? 'Drum' : formatMidiNote(midi)} auf Schritt ${localStep + 1}`);
+    if (pat) {
+      patSteps = patternSteps(pat);
+      const curStep = getCurrentGlobalStep();
+      const localStep = Math.round(curStep) % patSteps;
+      const exists = tr.notes.some((n) => n.midi === midi && n.step === localStep);
+      if (!exists) {
+        pushUndo();
+        recordNote = { midi, step: localStep, len: isDrum ? 1 : 2, vel: 0.85 };
+        tr.notes.push(recordNote);
+        renderTracks();
+        renderGrid();
+        setStatus(`Aufgenommen: ${isDrum ? 'Drum' : formatMidiNote(midi)} auf Schritt ${localStep + 1}`);
+      }
     }
   }
+
+  heldLiveKeys.set(keyId, { release, keyEl, midi, recordNote, startAudioTime, patSteps, isDrum });
+}
+
+function releaseLiveKey(keyId) {
+  const entry = heldLiveKeys.get(keyId);
+  if (!entry) return;
+  heldLiveKeys.delete(keyId);
+  try { entry.release?.(); } catch {}
+  if (entry.keyEl) entry.keyEl.classList.remove('active');
+  // Stretch recorded note length to match how long the key was actually held!
+  if (entry.recordNote && !entry.isDrum) {
+    const heldSec = Math.max(0, audio.getAudioTime() - entry.startAudioTime);
+    const heldSteps = Math.max(1, Math.round(heldSec / stepDurationSec()));
+    const maxLen = Math.max(1, entry.patSteps - entry.recordNote.step);
+    const newLen = Math.min(maxLen, heldSteps);
+    if (newLen !== entry.recordNote.len) {
+      entry.recordNote.len = newLen;
+      renderGrid();
+    }
+  }
+}
+
+function releaseAllLiveKeys() {
+  for (const keyId of [...heldLiveKeys.keys()]) releaseLiveKey(keyId);
 }
 
 /* -------------------------- Lookahead Scheduler -------------------------- */
@@ -1964,9 +2004,14 @@ window.addEventListener('keydown', (e) => {
   if (hit) {
     const midi = (liveOctave + 1) * 12 + hit.off;
     const keyEl = pianoEl.querySelector(`[data-midi="${midi}"]`);
-    triggerLiveNote(midi, keyEl);
+    pressLiveKey(`kbd:${hit.key}`, midi, keyEl);
   }
 });
+
+window.addEventListener('keyup', (e) => {
+  releaseLiveKey(`kbd:${String(e.key || '').toLowerCase()}`);
+});
+window.addEventListener('blur', releaseAllLiveKeys);
 
 renderSfxPads();
 renderAll();
