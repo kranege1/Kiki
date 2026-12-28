@@ -462,6 +462,25 @@ PRINT zahl; " mal 2 ist "; zahl * 2</pre><button class="btn small ghost" data-tr
     <p class="ref-note">Sieht die Antwort wie eine Zahl aus, wird sie als Zahl gespeichert – sonst als Text.</p>
   </section>
 
+  <section class="card" id="audio-sprites-daten">
+    <h2>Musik, Sprache, Sprites &amp; Spielstand</h2>
+    <p>Für Spiele, Adventures und Musik-Apps kennt Kiki BASIC diese Extra-Befehle:</p>
+    <table class="ref-params">
+      <tr><th>Befehl</th><th>Bedeutung</th><th>Beispiel</th></tr>
+      <tr><td><code>PLAY mml$ [, loop]</code></td><td>Spielt eine Melodie (aus der <a href="/musik">🎵 Musik-Werkstatt</a>)</td><td><code>PLAY "T120 C D E F G", TRUE</code></td></tr>
+      <tr><td><code>PLAYMIDI pfad$ [, loop]</code></td><td>Spielt eine MIDI-Datei ab</td><td><code>PLAYMIDI "/music/ruhige_klaviermusik.mid", TRUE</code></td></tr>
+      <tr><td><code>STOPMUSIC</code></td><td>Stoppt laufende Musik &amp; Sprache</td><td><code>STOPMUSIC</code></td></tr>
+      <tr><td><code>SFX name$</code></td><td>Spielt einen Soundeffekt (<code>click, pickup, win, error, laser, hit, explosion, powerup</code>)</td><td><code>SFX "powerup"</code></td></tr>
+      <tr><td><code>SAY text$ [, "M/W" [, stimme$]]</code></td><td>Spricht einen Satz laut aus</td><td><code>SAY "Willkommen in Kiki!", "W"</code></td></tr>
+      <tr><td><code>DRAWIMAGE url$, x, y, gr [, wink [, alpha]]</code></td><td>Zeichnet ein Bild/Sprite (negatives <code>gr</code> spiegelt links/rechts)</td><td><code>DRAWIMAGE "/images/brawl-player.png", 50, 30, 12</code></td></tr>
+      <tr><td><code>SAVEDATA key$, wert$</code></td><td>Speichert Spielstand dauerhaft im Browser</td><td><code>SAVEDATA "highscore", STR(punkte)</code></td></tr>
+      <tr><td><code>LOADDATA key$, var$</code></td><td>Lädt gespeicherten Spielstand aus dem Browser</td><td><code>LOADDATA "highscore", raw$</code></td></tr>
+      <tr><td><code>SAVEFILE name$, text$</code></td><td>Lädt eine Text-/Map-Datei herunter</td><td><code>SAVEFILE "meine-map.txt", mapText$</code></td></tr>
+      <tr><td><code>LOADFILE var$</code></td><td>Öffnet Datei-Auswahl &amp; liest Text/Map ein</td><td><code>LOADFILE mapText$</code></td></tr>
+    </table>
+    <p class="ref-note">Mit <strong>🚀 Als App</strong> startest du dein Programm im Vollbild-Player (<a href="/play.html">/play.html</a>), und mit <strong>📦 Export</strong> lädst du es als eigenständige <code>.html</code>-Datei herunter.</p>
+  </section>
+
   <section class="card" id="fehler">
     <h2>Wenn etwas nicht geht</h2>
     <table class="ref-params">

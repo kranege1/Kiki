@@ -207,3 +207,64 @@ Ein interaktiver Lesetrainer für Kinder, der beim lauten Vorlesen Wort für Wor
   - Elternbereich (oder passwortgeschützter Tab) zum Einfügen eigener Hausübungs- oder Lesebuchtexte.
   - Foto-Upload / Zwischenablage mit KI-Texterkennung (`/api/readalong/extract`), um gedruckte Lesebuchseiten direkt als Lesetext zu übernehmen, sowie KI-Textgenerator (`/api/readalong/generate`) für altersgerechte Übungstexte.
   - Zentrale Speicherung pro Kind in Netlify Blobs (`/api/readalong`), sodass Texte, Punkte, Sterne, Abzeichen und Shop-Belohnungen auf allen Geräten synchron bleiben.
+
+
+---
+
+## Musik-Werkstatt („Kiki Musik Studio“ – `/musik`)
+
+Eine vollwertige, kindgerechte Web-DAW und Klavier-/MIDI-Lern-App in Kiki (`public/musik.html`, `public/musik-studio.js`, `public/musik-notation.js`, `public/musik-falling.js`, `public/musik-midi.js`, `public/musik-soundfont.js`, `public/code-audio.js`), nahtlos verbunden mit Kikis Audio- und BASIC-System.
+
+### 1. Ansichten & Bearbeitung
+- **🎹 Piano-Roll (Horizontal):** Interaktives Raster zum Setzen, Verschieben, Verlängern und Löschen von Noten; farbige Spuren, direktes Vorhören und unterbrechungsfreies Editieren.
+- **⬇ Fallende Noten (Vertikale Piano-Roll):** Synthesia-artige Notenbalken laufen vertikal direkt auf die Live-Klaviatur zu und zeigen exakt, wann und wie lange jede Taste gedrückt werden muss.
+- **🎼 Musiknoten-Ansicht (Klavier-Doppelsystem):**
+  - Klassisches **Violinschlüssel- und Bassschlüssel-System** mit sauberer Positionierung der Notenschlüssel (G-Linie / F-Linie) und übersichtlichem Notenabstand.
+  - Direktes Setzen und Bearbeiten von Noten per Maus/Touch inklusive Live-Vorschau-Schatten an der exakten Zielposition.
+  - **Flüssiges Mitscrollen / Vorab-Umblättern** während der Wiedergabe, sodass der Positionszeiger (Playhead) nie aus dem sichtbaren Bereich verschwindet.
+- **Durchgängiger Song-Aufbau:** Keine künstliche Aufteilung in „Teile“/Muster und kein 3.000-Noten-Limit — auch lange klassische MIDI-Stücke werden vollständig als ein zusammenhängendes Stück mit exakter Gesamt-Notenzahl geladen und abgespielt.
+
+### 2. Live-Klaviatur, Tastatur & Web-MIDI-Keyboard
+- **Live-Klaviatur:**
+  - **2 bis 8 Oktaven** stufenlos einstellbar über einen kompakten Inline-Slider direkt neben dem `＋`-Button sowie Oktav-Verschiebung (`−` / `＋`).
+  - **QWERTZ-Tastaturbelegung** (deutschsprachiges Layout mit `Z` statt `Y`).
+  - **Echtes Noten-Halten:** Solange eine Taste (Maus, Touch, Tastatur, MIDI-Keyboard oder Song-Wiedergabe) gehalten wird, klingt der Ton realistisch weiter und die entsprechende Taste leuchtet timing-genau auf der Klaviatur auf.
+- **Web-MIDI-Keyboard-Anbindung (`public/musik-midi.js`):**
+  - Automatische Hot-Plug-Erkennung von angeschlossenen USB- oder Bluetooth-MIDI-Keyboards.
+  - Unterstützung für **Anschlagsdynamik (Velocity)** und **Sustain-Pedal (CC 64)**.
+  - **Aufnahme direkt in Kiki (`● Rec`):** Gespielte Noten werden live mit exaktem Timing (freies Einspielen oder Raster-Aufnahme) direkt in die aktive Spur aufgenommen.
+
+### 3. Studio-Instrumente, SoundFonts & Kiki-SFX
+- **9 gesampelte Studio-Instrumente (110 MP3-Samples, ~4,2 MB, Offline-Cache `kiki-instruments-v2`):**
+  - Echte Multi-Samples (CC-BY 3.0 `tonejs-instruments` + CC0 `VCSL`) für **Klavier (Flügel), Gitarre, Streicher, Orgel, Flöte, Trompete, Marimba, Bass und Synth** — automatisches Vorladen beim Spurwechsel.
+- **Eigene SoundFonts (`.sf2` / `.sf3`) via `spessasynth_lib` (`public/musik-soundfont.js`):**
+  - Beliebige externe SoundFont-Dateien können lokal geladen und dauerhaft in **IndexedDB** gespeichert werden, um alle General-MIDI-Instrumente in voller Orchesterqualität abzuspielen.
+- **Spuren-Mixer:**
+  - Beliebig viele Spuren mit **Mute (`M`)**, **Solo (`S`)**, Lautstärke-Regler, Notenzähler rechts oben und ein-/ausblendbarer Spuren-Seitenleiste.
+- **Live-Tempo (5–240 BPM):**
+  - Tempo-Änderungen während der Wiedergabe wirken sofort, ohne an den Song-Anfang zurückzuspringen.
+- **12 Kiki-SFX-Effekte:** Direkt anspielbar und nutzbar in eigenen Songs oder BASIC-Spielen.
+
+### 4. MIDI-Bibliothek, Import & Export
+- **Eingebaute MIDI-Bibliothek:** Mehrere vorkategorisierte Untergruppen (Klassik, Klavier, Ensemble, Melodien) mit spielfertigen `.mid`-Beispielsongs.
+- **Import & Export:** Beliebige `.mid`-Dateien vom Gerät importieren, eigene Kompositionen als `.mid` exportieren oder als MML/BASIC-Code (`PLAY`, `PLAYMIDI`) direkt in `/programmieren` weiterverwenden.
+
+---
+
+## 3D-Werkstatt („Kiki 3D Studio“ – `/3d`)
+
+- Interaktiver **Three.js 3D-Editor** (`public/3d.html`, `public/3d-studio.js`, `public/3d-studio.css`) für Kinder zum Erstellen eigener 3D-Figuren und Szenen.
+- **Funktionen:** Grundkörper (Box, Kugel, Zylinder, Kegel, Torus), Farb- & Bild-Texturen, Materialeigenschaften (Glanz/Spiegelung/Metall), Licht & Schatten, Keyframe-Animationen, Foto-zu-3D-Modellierung mit Detailgrad-Steuerung sowie **`.glb`-Export und `.glb`-Import** zur Nutzung in Kiki-Projekten.
+
+---
+
+## Kiki Arena, Standalone-Player (`/play.html`), HTML-Export & 60-FPS JS-Ableger (`/arena.html`)
+
+- **⚔️ Kiki Arena (BASIC-Beispiel & nativer 60-FPS-JS-Ableger `/arena.html`):**
+  - **12 spielbare Brawler** (3 Klassiker + 9 neue Arena-Helden mit eigenen Waffen, Supers & Gadgets).
+  - **5 Spielmodi:** 💎 Juwelenjagd (3v3 mit Team-KI), ☠️ Showdown (6er Battle Royale mit Giftwolken & Power-Cubes), ⚽ Brawl Ball (3v3), 🔥 Hot Zone (3v3) und 🏦 Heist / Tresor (3v3).
+  - **5 Starter-Maps & interaktiver Map-Editor:** 9 Werkzeuge (Boden, Mauer, Busch, Kiste, See, Brunnen, Turbo-Feld, Sprungpad, Teleporter), automatische Punktsymmetrie (`⚖ SYM`), 4 Themes sowie `.txt`-Download/Upload (`SAVEFILE`/`LOADFILE`).
+  - **2.5D-Optik & Game-Feel (`/arena.html`):** Tiefen-Sortierung (Y-Sorting), Bodenschatten, waffenabhängige Projektile inkl. Bogenwürfe über Mauern, Rauch-/Trümmer-Explosionen bei zerstörbaren Mauern, Ziel-Kegel/-Kreise am Boden, Hypercharge, Match-Timer, Emote-Pins (`1–3`), Lobby-/Match-Hintergrundmusik und automatische **Dual-Joystick Touch-Steuerung** für Handy & iPad.
+  - **Dauerhafter Spielstand:** `SAVEDATA`/`LOADDATA` (`localStorage`, synchron zwischen BASIC-Version und `/arena.html`) für Trophäen, Münzen, XP-Level, Shop-Upgrades, freigeschaltete Brawler und Live-Quests.
+- **Vollbild-Player (`/play.html`) & 1-Klick-Export (`kiki-export.js`):**
+  - Jedes Kiki-BASIC-Programm lässt sich über **`🚀 Als App`** ohne IDE-Overhead im Vollbild starten oder über **`📦 Export`** als eigenständige, direkt per Doppelklick (`file://`) ausführbare `.html`-Datei herunterladen.
