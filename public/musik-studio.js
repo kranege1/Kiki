@@ -7,14 +7,18 @@ import {
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=106';
+} from '/code-audio.js?v=107';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=106';
+} from '/musik-notation.js?v=107';
+import {
+  LIVE_OCTAVE_COUNT,
+  renderFallingNotesCanvas,
+} from '/musik-falling.js?v=107';
 
-const APP_VERSION = 'v106';
+const APP_VERSION = 'v107';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -411,8 +415,12 @@ const gridScrollEl = $('mkGridScroll');
 const gridInnerEl = $('mkGridInner');
 const viewRollBtn = $('mkViewRoll');
 const viewScoreBtn = $('mkViewScore');
+const viewFallBtn = $('mkViewFall');
 const scoreToolbarEl = $('mkScoreToolbar');
 const scoreScrollEl = $('mkScoreScroll');
+const fallingWrapEl = $('mkFallingWrap');
+const fallingCanvasEl = $('mkFallingCanvas');
+const workspaceEl = document.querySelector('.musik-workspace');
 const scoreSharpBtn = $('mkScoreSharp');
 const scoreEraseBtn = $('mkScoreErase');
 const scoreClefBtn = $('mkScoreClef');
@@ -441,9 +449,13 @@ let rawMidi = null; // { bytes, parsed, filename, bpm } for unquantized original
 let origEndTimer = null;
 let isPlaying = false;
 let isRecording = false;
-let liveOctave = 4;
+let liveOctave = 3; // 3 full octaves: O3..O5 (C3..B5)
+let pianoKeyEls = new Map(); // midi -> button element (fast per-frame highlights)
+let activePlayNoteEls = new Set();
+let cachedTimelineNotes = [];
+let cachedTimelineTotalSec = 0;
 let selectedArrIndex = 0;
-let editorView = 'pianoroll'; // 'pianoroll' | 'score'
+let editorView = 'pianoroll'; // 'pianoroll' | 'score' | 'falling'
 let scoreNoteLen = 4; // 16, 8, 4, 2, 1
 let scoreSharp = false;
 let scoreErase = false;
@@ -815,10 +827,14 @@ function renderGrid() {
   const pat = getActivePattern();
   const tr = getActiveTrack();
   const isScore = editorView === 'score';
-  viewRollBtn.setAttribute('aria-pressed', String(!isScore));
+  const isFalling = editorView === 'falling';
+  viewRollBtn.setAttribute('aria-pressed', String(editorView === 'pianoroll'));
   viewScoreBtn.setAttribute('aria-pressed', String(isScore));
-  gridScrollEl.hidden = isScore;
+  viewFallBtn?.setAttribute('aria-pressed', String(isFalling));
+  workspaceEl?.classList.toggle('is-falling', isFalling);
+  gridScrollEl.hidden = isScore || isFalling;
   scoreScrollEl.hidden = !isScore;
+  if (fallingWrapEl) fallingWrapEl.hidden = !isFalling;
   scoreToolbarEl.hidden = !isScore;
   printScoreBtn.hidden = !isScore;
 
@@ -833,6 +849,18 @@ function renderGrid() {
 
   activeTrackBadge.textContent = `${meta.icon} ${tr.name}`;
   activeTrackBadge.style.background = tr.color || meta.color;
+
+  if (isFalling) {
+    editorHintEl.textContent = 'Vertikale Piano-Roll · Orange = Rechte Hand · Blau = Linke Hand / Bass';
+    // Ensure Live-Klaviatur is visible directly underneath the falling notes
+    keysWrapEl.hidden = false;
+    sfxGridEl.hidden = true;
+    $('mkTabKeys')?.setAttribute('aria-pressed', 'true');
+    $('mkTabSfx')?.setAttribute('aria-pressed', 'false');
+    rebuildTimelineNotesSec();
+    drawFallingFrame(getCurrentVisualTimeSec());
+    return;
+  }
 
   if (isScore) {
     renderScoreView(pat, tr);
@@ -1003,51 +1031,66 @@ function renderGrid() {
 }
 
 function renderPiano() {
-  octLabelEl.textContent = `O${liveOctave}`;
+  const endOct = liveOctave + LIVE_OCTAVE_COUNT - 1;
+  octLabelEl.textContent = `O${liveOctave}–O${endOct}`;
   pianoEl.innerHTML = '';
-  const baseMidi = (liveOctave + 1) * 12;
-  const whites = KEYBOARD_MAP.filter((k) => !k.black);
-  const whiteCount = whites.length;
+  pianoKeyEls = new Map();
+  activePlayNoteEls.clear();
 
-  whites.forEach((k, idx) => {
-    const midi = baseMidi + k.off;
-    const sc = isInScale(midi);
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = `mk-pkey-white${sc.inScale && song.scale !== 'all' ? ' in-scale' : ''}`;
-    el.dataset.midi = String(midi);
-    el.innerHTML = `<span>${formatMidiNote(midi)}</span><small style="opacity:.55">${k.label}</small>`;
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      try { el.setPointerCapture?.(e.pointerId); } catch {}
-      pressLiveKey(`ptr:${e.pointerId}:${midi}`, midi, el);
-    });
-    const relWhite = (e) => releaseLiveKey(`ptr:${e.pointerId}:${midi}`);
-    el.addEventListener('pointerup', relWhite);
-    el.addEventListener('pointercancel', relWhite);
-    pianoEl.append(el);
-    // Attach matching sharp/black key right after this white key
-    const nextBlack = KEYBOARD_MAP.find((b) => b.black && b.off === k.off + 1);
-    if (nextBlack) {
-      const bm = baseMidi + nextBlack.off;
-      const bEl = document.createElement('button');
-      bEl.type = 'button';
-      bEl.className = 'mk-pkey-black';
-      bEl.dataset.midi = String(bm);
-      bEl.style.left = `${((idx + 1) / whiteCount) * 100}%`;
-      bEl.textContent = nextBlack.label;
-      bEl.addEventListener('pointerdown', (e) => {
+  const totalWhite = LIVE_OCTAVE_COUNT * 7; // 21 white keys
+  const whiteOffsets = [0, 2, 4, 5, 7, 9, 11];
+  const blackOffsets = [1, 3, 6, 8, 10];
+  const kbdOct = liveOctave + 1; // PC keys A..K sit right in the middle octave!
+  let whiteIdx = 0;
+
+  for (let oct = liveOctave; oct < liveOctave + LIVE_OCTAVE_COUNT; oct++) {
+    for (const off of whiteOffsets) {
+      const midi = (oct + 1) * 12 + off;
+      const sc = isInScale(midi);
+      const isC = off === 0;
+      const kbdMatch = oct === kbdOct ? KEYBOARD_MAP.find((k) => !k.black && k.off === off) : null;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `mk-pkey-white${sc.inScale && song.scale !== 'all' ? ' in-scale' : ''}`;
+      el.dataset.midi = String(midi);
+      const label = isC ? `C${oct}` : '';
+      el.innerHTML = `${label ? `<span>${label}</span>` : ''}${kbdMatch ? `<small style="opacity:.52">${kbdMatch.label}</small>` : ''}`;
+      el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        e.stopPropagation();
-        try { bEl.setPointerCapture?.(e.pointerId); } catch {}
-        pressLiveKey(`ptr:${e.pointerId}:${bm}`, bm, bEl);
+        try { el.setPointerCapture?.(e.pointerId); } catch {}
+        pressLiveKey(`ptr:${e.pointerId}:${midi}`, midi, el);
       });
-      const relBlack = (e) => releaseLiveKey(`ptr:${e.pointerId}:${bm}`);
-      bEl.addEventListener('pointerup', relBlack);
-      bEl.addEventListener('pointercancel', relBlack);
-      pianoEl.append(bEl);
+      const relWhite = (e) => releaseLiveKey(`ptr:${e.pointerId}:${midi}`);
+      el.addEventListener('pointerup', relWhite);
+      el.addEventListener('pointercancel', relWhite);
+      pianoEl.append(el);
+      pianoKeyEls.set(midi, el);
+
+      // Attach sharp/black key on boundary after this white key
+      if (blackOffsets.includes(off + 1)) {
+        const bm = midi + 1;
+        const bKbd = oct === kbdOct ? KEYBOARD_MAP.find((k) => k.black && k.off === off + 1) : null;
+        const bEl = document.createElement('button');
+        bEl.type = 'button';
+        bEl.className = 'mk-pkey-black';
+        bEl.dataset.midi = String(bm);
+        bEl.style.left = `${((whiteIdx + 1) / totalWhite) * 100}%`;
+        bEl.textContent = bKbd ? bKbd.label : '';
+        bEl.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try { bEl.setPointerCapture?.(e.pointerId); } catch {}
+          pressLiveKey(`ptr:${e.pointerId}:${bm}`, bm, bEl);
+        });
+        const relBlack = (e) => releaseLiveKey(`ptr:${e.pointerId}:${bm}`);
+        bEl.addEventListener('pointerup', relBlack);
+        bEl.addEventListener('pointercancel', relBlack);
+        pianoEl.append(bEl);
+        pianoKeyEls.set(bm, bEl);
+      }
+      whiteIdx++;
     }
-  });
+  }
 }
 
 function renderSfxPads() {
@@ -1229,13 +1272,107 @@ function schedulerTick() {
   }
 }
 
+function rebuildTimelineNotesSec() {
+  if (playMode === 'original' && rawMidi?.parsed?.notes?.length) {
+    cachedTimelineNotes = rawMidi.parsed.notes.map((n) => ({
+      midi: n.midi,
+      startSec: n.startSec,
+      durSec: n.durSec,
+      voice: n.voice || 'piano',
+      isDrum: Boolean(n.isDrum),
+      isLeftHand: !n.isDrum && ((n.voice === 'bass') || (n.voice === 'piano' && n.midi < 60)),
+    }));
+    cachedTimelineTotalSec = Math.max(0.2, rawMidi.parsed.totalSec || 1);
+    return;
+  }
+  const stepSec = stepDurationSec();
+  const list = [];
+  for (const seg of timelineSegments) {
+    const pat = song.patterns.find((p) => p.id === seg.patternId);
+    if (!pat) continue;
+    const hasSolo = pat.tracks.some((t) => t.solo);
+    for (const tr of pat.tracks) {
+      if (tr.muted || (hasSolo && !tr.solo) || tr.isDrum) continue;
+      const isLHTrack = /links|\(lh\)/i.test(tr.name) || tr.voice === 'bass';
+      for (const n of tr.notes) {
+        if (n.step >= seg.steps) continue;
+        list.push({
+          midi: n.midi,
+          startSec: (seg.startStep + n.step) * stepSec,
+          durSec: Math.max(0.06, (n.len || 1) * stepSec * 0.96),
+          voice: tr.voice,
+          isDrum: false,
+          isLeftHand: isLHTrack || (tr.voice === 'piano' && n.midi < 60),
+        });
+      }
+    }
+  }
+  cachedTimelineNotes = list;
+  cachedTimelineTotalSec = Math.max(0.2, totalTimelineSteps * stepSec);
+}
+
+function getCurrentVisualTimeSec() {
+  if (!isPlaying) return 0;
+  const elapsed = Math.max(0, audio.getAudioTime() - playStartAudioTime);
+  if (playMode === 'original' && rawMidi) {
+    const period = Math.max(0.2, cachedTimelineTotalSec + (loopEnabled ? 0.04 : 0));
+    return loopEnabled ? (elapsed % period) : Math.min(cachedTimelineTotalSec, elapsed);
+  }
+  const period = Math.max(0.2, cachedTimelineTotalSec);
+  return loopEnabled ? (elapsed % period) : Math.min(period, elapsed);
+}
+
+function clearPianoHighlights() {
+  for (const el of activePlayNoteEls) {
+    el.classList.remove('playing-rh', 'playing-lh');
+  }
+  activePlayNoteEls.clear();
+}
+
+function syncPianoHighlights(nowSec) {
+  const nextActive = new Map(); // el -> 'playing-rh' | 'playing-lh'
+  for (const n of cachedTimelineNotes) {
+    if (n.isDrum) continue;
+    if (nowSec >= n.startSec && nowSec < n.startSec + n.durSec) {
+      const el = pianoKeyEls.get(n.midi);
+      if (!el) continue;
+      // Right hand takes visual precedence if both hands share the same key
+      const cls = n.isLeftHand ? 'playing-lh' : 'playing-rh';
+      if (nextActive.get(el) !== 'playing-rh') nextActive.set(el, cls);
+    }
+  }
+  for (const el of activePlayNoteEls) {
+    if (!nextActive.has(el)) el.classList.remove('playing-rh', 'playing-lh');
+  }
+  for (const [el, cls] of nextActive.entries()) {
+    const other = cls === 'playing-rh' ? 'playing-lh' : 'playing-rh';
+    el.classList.remove(other);
+    el.classList.add(cls);
+  }
+  activePlayNoteEls = new Set(nextActive.keys());
+}
+
+function drawFallingFrame(nowSec) {
+  if (editorView !== 'falling' || !fallingCanvasEl) return;
+  renderFallingNotesCanvas(fallingCanvasEl, {
+    notes: cachedTimelineNotes,
+    nowSec,
+    totalSec: cachedTimelineTotalSec,
+    loop: loopEnabled,
+    baseOctave: liveOctave,
+    lookAheadSec: 2.8,
+    bpm: playMode === 'original' && rawMidi ? rawMidi.bpm : song.bpm,
+  });
+}
+
 function updatePlayheadRaf() {
   if (!isPlaying) return;
+  const nowSec = getCurrentVisualTimeSec();
+  syncPianoHighlights(nowSec);
+  drawFallingFrame(nowSec);
+
   if (playMode === 'original' && rawMidi) {
-    const elapsedSec = Math.max(0, audio.getAudioTime() - playStartAudioTime);
-    const totalSec = Math.max(0.2, rawMidi.parsed.totalSec || 1);
-    const posSec = loopEnabled ? (elapsedSec % totalSec) : Math.min(totalSec, elapsedSec);
-    const gStep = posSec / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
+    const gStep = nowSec / (60 / Math.max(40, Math.min(240, rawMidi.bpm || 120)) / STEPS_PER_BEAT);
     const seg = timelineSegments.find((s) => gStep >= s.startStep && gStep < s.startStep + s.steps) || timelineSegments[0];
     if (seg) {
       arrLaneEl.querySelectorAll('.mk-arr-block').forEach((el) => {
@@ -1248,7 +1385,7 @@ function updatePlayheadRaf() {
         if (p && !p.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = p.tracks[0]?.id || null;
         renderPatterns();
         renderTracks();
-        renderGrid();
+        if (editorView !== 'falling') renderGrid();
       }
       const localStep = gStep - seg.startStep;
       const ph = $('mkPlayhead');
@@ -1279,7 +1416,7 @@ function updatePlayheadRaf() {
       if (p && !p.tracks.some((t) => t.id === song.activeTrackId)) song.activeTrackId = p.tracks[0]?.id || null;
       renderPatterns();
       renderTracks();
-      renderGrid();
+      if (editorView !== 'falling') renderGrid();
     }
   }
 
@@ -1303,9 +1440,11 @@ function updatePlayheadRaf() {
 
 async function startPlayback() {
   audio.stop();
+  clearPianoHighlights();
   if (origEndTimer) { clearTimeout(origEndTimer); origEndTimer = null; }
   if (playMode === 'original' && rawMidi) {
     buildTimeline();
+    rebuildTimelineNotesSec();
     isPlaying = true;
     renderHeaderAndTransport();
     setStatus(`♪ Lade Original „${rawMidi.filename}“…`);
@@ -1334,6 +1473,7 @@ async function startPlayback() {
     });
   }
   buildTimeline();
+  rebuildTimelineNotesSec();
   if (!totalTimelineSteps) return;
   isPlaying = true;
   playStartAudioTime = audio.getAudioTime() + 0.04;
@@ -1351,6 +1491,8 @@ function stopPlayback() {
   if (origEndTimer) { clearTimeout(origEndTimer); origEndTimer = null; }
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   audio.stop();
+  clearPianoHighlights();
+  drawFallingFrame(0);
   const ph = $('mkPlayhead');
   if (ph) ph.style.display = 'none';
   const sph = $('mkScorePlayhead');
@@ -1665,17 +1807,20 @@ modePatternBtn.addEventListener('click', () => {
   playMode = 'pattern';
   renderHeaderAndTransport();
   if (isPlaying) startPlayback();
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
 });
 modeSongBtn.addEventListener('click', () => {
   playMode = 'song';
   renderHeaderAndTransport();
   if (isPlaying) startPlayback();
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
 });
 modeOriginalBtn?.addEventListener('click', () => {
   if (!rawMidi) return;
   playMode = 'original';
   renderHeaderAndTransport();
   if (isPlaying) startPlayback();
+  else if (editorView === 'falling') { buildTimeline(); rebuildTimelineNotesSec(); drawFallingFrame(0); }
 });
 
 const applyBpm = (val) => {
@@ -1772,6 +1917,11 @@ viewScoreBtn.addEventListener('click', () => {
   editorView = 'score';
   renderGrid();
 });
+viewFallBtn?.addEventListener('click', () => {
+  editorView = 'falling';
+  buildTimeline();
+  renderGrid();
+});
 document.querySelectorAll('[data-nlen]').forEach((btn) => {
   btn.addEventListener('click', () => {
     scoreNoteLen = Number(btn.dataset.nlen) || 4;
@@ -1848,8 +1998,21 @@ $('mkTabSfx').addEventListener('click', () => {
   keysWrapEl.hidden = true;
   sfxGridEl.hidden = false;
 });
-$('mkOctDown').addEventListener('click', () => { liveOctave = Math.max(2, liveOctave - 1); renderPiano(); });
-$('mkOctUp').addEventListener('click', () => { liveOctave = Math.min(6, liveOctave + 1); renderPiano(); });
+$('mkOctDown').addEventListener('click', () => {
+  releaseAllLiveKeys();
+  liveOctave = Math.max(1, liveOctave - 1);
+  renderPiano();
+  drawFallingFrame(getCurrentVisualTimeSec());
+});
+$('mkOctUp').addEventListener('click', () => {
+  releaseAllLiveKeys();
+  liveOctave = Math.min(5, liveOctave + 1);
+  renderPiano();
+  drawFallingFrame(getCurrentVisualTimeSec());
+});
+window.addEventListener('resize', () => {
+  if (editorView === 'falling') drawFallingFrame(getCurrentVisualTimeSec());
+});
 
 // Header actions
 $('mkNew').addEventListener('click', () => {
@@ -2002,8 +2165,9 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const hit = KEYBOARD_MAP.find((k) => k.key === e.key.toLowerCase());
   if (hit) {
-    const midi = (liveOctave + 1) * 12 + hit.off;
-    const keyEl = pianoEl.querySelector(`[data-midi="${midi}"]`);
+    // PC keys A..K play the middle octave (liveOctave + 1) of the 3-octave keyboard
+    const midi = (liveOctave + 2) * 12 + hit.off;
+    const keyEl = pianoKeyEls.get(midi) || pianoEl.querySelector(`[data-midi="${midi}"]`);
     pressLiveKey(`kbd:${hit.key}`, midi, keyEl);
   }
 });

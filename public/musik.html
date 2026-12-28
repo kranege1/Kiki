@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=106" />
-<link rel="stylesheet" href="/musik-studio.css?v=106" />
+<link rel="stylesheet" href="/styles.css?v=107" />
+<link rel="stylesheet" href="/musik-studio.css?v=107" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v106</span>
+      <span class="ide-version-badge" id="musikVersion">v107</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -134,8 +134,9 @@
         <div class="mk-editor-head">
           <span id="mkActiveTrackBadge" class="mk-track-badge">🎹 Piano</span>
           <div class="mk-mode-switch" role="group" aria-label="Ansicht">
-            <button type="button" class="mk-seg" id="mkViewRoll" aria-pressed="true" title="Piano-Roll (Balken-Ansicht)">🎹 Piano-Roll</button>
+            <button type="button" class="mk-seg" id="mkViewRoll" aria-pressed="true" title="Piano-Roll (waagrecht)">🎹 Piano-Roll</button>
             <button type="button" class="mk-seg" id="mkViewScore" aria-pressed="false" title="Klassische Noten auf 5 Linien">🎼 Noten</button>
+            <button type="button" class="mk-seg" id="mkViewFall" aria-pressed="false" title="Vertikal fallende Noten direkt auf die 3-Oktaven-Klaviatur">⬇ Fallend</button>
           </div>
           <span class="muted mk-editor-hint" id="mkEditorHint">Klick: Note setzen/löschen · Rechter Rand ziehen: länger ziehen · Rechtsklick: löschen</span>
           <div class="mk-mini-btns">
@@ -163,26 +164,29 @@
           <div class="mk-grid-inner" id="mkGridInner"></div>
         </div>
         <div class="mk-score-scroll" id="mkScoreScroll" hidden></div>
+        <div class="mk-falling-wrap" id="mkFallingWrap" hidden>
+          <canvas id="mkFallingCanvas" class="mk-falling-canvas"></canvas>
+        </div>
       </div>
+
+      <footer class="musik-dock" id="mkDock" aria-label="SFX-Soundboard und Live-Klaviatur">
+        <div class="mk-keys-wrap" id="mkKeysWrap">
+          <div class="mk-piano" id="mkPiano" role="group" aria-label="3-Oktaven-Bildschirmklavier"></div>
+        </div>
+        <div class="mk-sfx-grid" id="mkSfxGrid" hidden></div>
+        <div class="mk-dock-tabs">
+          <button type="button" class="mk-dock-tab" id="mkTabKeys" aria-pressed="true">🎹 Live-Klaviatur (3 Okt.)</button>
+          <button type="button" class="mk-dock-tab" id="mkTabSfx" aria-pressed="false">✨ Kiki-SFX (12)</button>
+          <div class="mk-oct-ctrl-inline" title="Oktave der Klaviatur verschieben">
+            <button type="button" class="mk-icon-btn" id="mkOctDown" title="Eine Oktave tiefer">−</button>
+            <span id="mkOctLabel">O3–O5</span>
+            <button type="button" class="mk-icon-btn" id="mkOctUp" title="Eine Oktave höher">＋</button>
+          </div>
+          <span class="mk-status" id="mkStatus">Bereit · Leertaste: Play/Stop · Tasten A–K: mittlere Oktave</span>
+        </div>
+      </footer>
     </section>
   </div>
-
-  <footer class="musik-dock" aria-label="SFX-Soundboard und Live-Klaviatur">
-    <div class="mk-dock-tabs">
-      <button type="button" class="mk-dock-tab" id="mkTabKeys" aria-pressed="true">🎹 Live-Klaviatur</button>
-      <button type="button" class="mk-dock-tab" id="mkTabSfx" aria-pressed="false">✨ Kiki-SFX (12)</button>
-      <span class="mk-status" id="mkStatus">Bereit · Leertaste: Play/Stop · Tasten A–K: live spielen</span>
-    </div>
-    <div class="mk-keys-wrap" id="mkKeysWrap">
-      <div class="mk-piano" id="mkPiano" role="group" aria-label="Bildschirmklavier"></div>
-      <div class="mk-oct-ctrl">
-        <button type="button" class="mk-icon-btn" id="mkOctDown" title="Tiefer">−</button>
-        <span id="mkOctLabel">O4</span>
-        <button type="button" class="mk-icon-btn" id="mkOctUp" title="Höher">＋</button>
-      </div>
-    </div>
-    <div class="mk-sfx-grid" id="mkSfxGrid" hidden></div>
-  </footer>
 
   <!-- Modals -->
   <div class="ide-modal-backdrop" id="mkOpenModal" hidden role="dialog" aria-modal="true" aria-labelledby="mkOpenTitle">
@@ -284,6 +288,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=106"></script>
+<script type="module" src="/musik-studio.js?v=107"></script>
 </body>
 </html>
