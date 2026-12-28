@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>3D-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=81" />
-<link rel="stylesheet" href="/3d-studio.css?v=81" />
+<link rel="stylesheet" href="/styles.css?v=82" />
+<link rel="stylesheet" href="/3d-studio.css?v=82" />
 <script type="importmap">
 {
   "imports": {
@@ -22,7 +22,7 @@
     <div class="studio3d-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🧊 3D-Werkstatt</h1>
-      <span class="ide-version-badge" id="studioVersion">v81</span>
+      <span class="ide-version-badge" id="studioVersion">v82</span>
     </div>
     <div class="studio3d-head-actions">
       <button type="button" class="btn small ghost" id="s3dNew" title="Neue leere Szene">📄 Neu</button>
@@ -69,6 +69,7 @@
       <div id="s3dViewport" class="studio3d-viewport"></div>
       <div class="studio3d-hud" id="s3dStatus">Bereit · Ziehen: drehen · Scroll: zoom · G/R/S · Entf</div>
       <div class="studio3d-cam-bar">
+        <button type="button" class="s3d-cam-btn" id="s3dPlayAll" title="Alle Animationen Play/Pause (Leertaste)">⏸</button>
         <button type="button" class="s3d-cam-btn" id="s3dUndo" title="Rückgängig (⌘/Ctrl+Z)">↩︎</button>
         <button type="button" class="s3d-cam-btn" id="s3dResetCam" title="Kamera zurücksetzen">🎯</button>
         <button type="button" class="s3d-cam-btn" id="s3dDuplicate" title="Auswahl duplizieren (⌘/Ctrl+D)">⧉</button>
@@ -162,6 +163,32 @@
             <input type="range" id="pRepeat" min="1" max="8" step="1" value="1" />
             <em id="pRepeatVal">1×</em>
           </label>
+
+          <div class="s3d-subhead">Animation</div>
+          <label class="s3d-field">
+            <span>Effekt (für jedes Objekt)</span>
+            <select id="pAnimMode">
+              <option value="none">Keine</option>
+              <option value="spin">Drehen (Turntable)</option>
+              <option value="float">Schweben / Atmen</option>
+              <option value="bounce">Hüpfen</option>
+              <option value="sway">Winken / Pendeln</option>
+            </select>
+          </label>
+          <div id="pGlbAnimWrap" hidden style="margin-top:6px">
+            <label class="s3d-field">
+              <span>.glb-Clip</span>
+              <select id="pAnimClip"></select>
+            </label>
+          </div>
+          <div class="s3d-row" style="margin-top:6px">
+            <button type="button" class="btn small ghost" id="pAnimToggle" style="flex:1">▶ Abspielen</button>
+          </div>
+          <label class="s3d-slider">
+            <span>Tempo</span>
+            <input type="range" id="pAnimSpeed" min="0.2" max="3" step="0.1" value="1" />
+            <em id="pAnimSpeedVal">1.0×</em>
+          </label>
         </div>
       </section>
 
@@ -220,6 +247,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/3d-studio.js?v=81"></script>
+<script type="module" src="/3d-studio.js?v=82"></script>
 </body>
 </html>

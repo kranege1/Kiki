@@ -260,11 +260,17 @@ orbit.target.set(0, 1.0, 0);
 orbit.maxPolarAngle = Math.PI * 0.49;
 
 const transform = new TransformControls(camera, renderer.domElement);
+let isGizmoDragging = false;
 transform.addEventListener('dragging-changed', (e) => {
   orbit.enabled = !e.value;
+  isGizmoDragging = Boolean(e.value);
   if (e.value) pushUndo();
+  else if (selected) updateAnimBase(selected);
 });
-transform.addEventListener('objectChange', () => syncInspectorFromSelection());
+transform.addEventListener('objectChange', () => {
+  if (selected && isGizmoDragging) updateAnimBase(selected);
+  syncInspectorFromSelection();
+});
 scene.add(transform.getHelper());
 
 // Lighting
@@ -304,8 +310,42 @@ let nextId = 1;
 let selected = null;
 let currentMode = 'translate';
 let currentSceneName = '';
+let globalAnimPlaying = true;
 const undoStack = [];
 const lightState = { azimuth: 42, elevation: 54, intensity: 2.2, env: 0.9, shadows: true, grid: true, mood: 'studio' };
+const glbAnimMap = new WeakMap();  // obj -> { mixer, clips, activeAction, activeClip }
+const animBaseMap = new WeakMap(); // obj -> { pos: Vector3, rot: Euler, phase: number }
+
+function updateAnimBase(obj) {
+  if (!obj) return;
+  const prev = animBaseMap.get(obj);
+  animBaseMap.set(obj, {
+    pos: obj.position.clone(),
+    rot: obj.rotation.clone(),
+    phase: prev?.phase || 0,
+  });
+}
+
+function restoreAnimBase(obj) {
+  const base = animBaseMap.get(obj);
+  if (!base) return;
+  obj.position.copy(base.pos);
+  obj.rotation.copy(base.rot);
+}
+
+function playGlbClip(obj, clipIdx) {
+  const info = glbAnimMap.get(obj);
+  if (!info || !info.clips.length) return;
+  const idx = Math.max(0, Math.min(info.clips.length - 1, Number(clipIdx) || 0));
+  if (info.activeAction) info.activeAction.stop();
+  const action = info.mixer.clipAction(info.clips[idx]);
+  action.reset();
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  if (obj.userData.animPlaying !== false && globalAnimPlaying) action.play();
+  info.activeAction = action;
+  info.activeClip = idx;
+  obj.userData.animClip = idx;
+}
 
 function makeGeometry(shape) {
   switch (shape) {
@@ -426,8 +466,19 @@ function loadGlbBuffer(buffer, name = 'Modell', opts = {}) {
           opacity: opts.opacity ?? 1,
           emissive: opts.emissive ?? 0,
           repeat: opts.repeat ?? 1,
+          animMode: opts.animMode || 'none',
+          animSpeed: opts.animSpeed ?? 1,
+          animPlaying: opts.animPlaying ?? true,
+          animClip: opts.animClip ?? 0,
         };
         objectsGroup.add(wrapper);
+        updateAnimBase(wrapper);
+        if (gltf.animations && gltf.animations.length > 0) {
+          const mixer = new THREE.AnimationMixer(root);
+          glbAnimMap.set(wrapper, { mixer, clips: gltf.animations, activeAction: null, activeClip: 0 });
+          playGlbClip(wrapper, wrapper.userData.animClip);
+          setStatus(`„${wrapper.userData.name}“ geladen (${gltf.animations.length} Animation${gltf.animations.length === 1 ? '' : 'en'}).`);
+        }
         resolve(wrapper);
       },
       (err) => reject(err || new Error('GLB konnte nicht geladen werden.'))
@@ -474,9 +525,13 @@ function addShape(shape, opts = {}) {
     opacity: opts.opacity ?? 1,
     emissive: opts.emissive ?? 0,
     repeat: opts.repeat ?? 1,
+    animMode: opts.animMode || 'none',
+    animSpeed: opts.animSpeed ?? 1,
+    animPlaying: opts.animPlaying ?? true,
   };
   applyMaterialProps(mesh);
   objectsGroup.add(mesh);
+  updateAnimBase(mesh);
   return mesh;
 }
 
@@ -554,6 +609,10 @@ function serializeScene() {
       opacity: m.userData.opacity,
       emissive: m.userData.emissive,
       repeat: m.userData.repeat,
+      animMode: m.userData.animMode || 'none',
+      animSpeed: m.userData.animSpeed ?? 1,
+      animPlaying: m.userData.animPlaying ?? true,
+      animClip: m.userData.animClip ?? 0,
     })),
   };
 }
@@ -663,6 +722,28 @@ function syncInspectorFromSelection() {
   el('pEmissiveVal').textContent = Number(u.emissive ?? 0).toFixed(2);
   el('pRepeat').value = String(u.repeat ?? 1);
   el('pRepeatVal').textContent = `${u.repeat ?? 1}×`;
+  el('pAnimMode').value = u.animMode || 'none';
+  el('pAnimSpeed').value = String(u.animSpeed ?? 1);
+  el('pAnimSpeedVal').textContent = `${Number(u.animSpeed ?? 1).toFixed(1)}×`;
+  el('pAnimToggle').textContent = (u.animPlaying !== false) ? '⏸ Pause' : '▶ Abspielen';
+
+  const clipWrap = el('pGlbAnimWrap');
+  const clipSel = el('pAnimClip');
+  const info = glbAnimMap.get(selected);
+  if (info && info.clips.length > 0) {
+    clipWrap.hidden = false;
+    clipSel.innerHTML = '';
+    info.clips.forEach((clip, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = clip.name || `Clip ${idx + 1}`;
+      clipSel.append(opt);
+    });
+    clipSel.value = String(info.activeClip ?? u.animClip ?? 0);
+  } else {
+    clipWrap.hidden = true;
+    clipSel.innerHTML = '';
+  }
 }
 
 function applyLighting() {
@@ -753,6 +834,7 @@ document.querySelectorAll('[data-preset]').forEach((b) => {
 const bindNum = (id, fn) => el(id).addEventListener('input', () => {
   if (!selected) return;
   fn(parseFloat(el(id).value) || 0);
+  updateAnimBase(selected);
 });
 el('pName').addEventListener('input', () => {
   if (!selected) return;
@@ -783,6 +865,59 @@ bindMat('pRough', 'roughness', (v) => v.toFixed(2));
 bindMat('pOpacity', 'opacity', (v) => v.toFixed(2));
 bindMat('pEmissive', 'emissive', (v) => v.toFixed(2));
 bindMat('pRepeat', 'repeat', (v) => `${v}×`);
+
+// Animation controls
+el('pAnimMode').addEventListener('change', () => {
+  if (!selected) return;
+  const next = el('pAnimMode').value;
+  selected.userData.animMode = next;
+  if (next === 'none') restoreAnimBase(selected);
+  else {
+    updateAnimBase(selected);
+    selected.userData.animPlaying = true;
+    if (!globalAnimPlaying) {
+      globalAnimPlaying = true;
+      el('s3dPlayAll').textContent = '⏸';
+    }
+  }
+  syncInspectorFromSelection();
+});
+el('pAnimClip').addEventListener('change', () => {
+  if (!selected) return;
+  selected.userData.animPlaying = true;
+  playGlbClip(selected, Number(el('pAnimClip').value));
+  syncInspectorFromSelection();
+});
+el('pAnimSpeed').addEventListener('input', () => {
+  if (!selected) return;
+  const sp = parseFloat(el('pAnimSpeed').value) || 1;
+  selected.userData.animSpeed = sp;
+  el('pAnimSpeedVal').textContent = `${sp.toFixed(1)}×`;
+});
+el('pAnimToggle').addEventListener('click', () => {
+  if (!selected) return;
+  const next = selected.userData.animPlaying === false;
+  selected.userData.animPlaying = next;
+  const info = glbAnimMap.get(selected);
+  if (info?.activeAction) {
+    if (next && globalAnimPlaying) { info.activeAction.paused = false; info.activeAction.play(); }
+    else info.activeAction.paused = true;
+  }
+  if (!next && (selected.userData.animMode || 'none') !== 'none') restoreAnimBase(selected);
+  syncInspectorFromSelection();
+});
+el('s3dPlayAll').addEventListener('click', () => {
+  globalAnimPlaying = !globalAnimPlaying;
+  el('s3dPlayAll').textContent = globalAnimPlaying ? '⏸' : '▶';
+  for (const obj of objectsGroup.children) {
+    const info = glbAnimMap.get(obj);
+    if (info?.activeAction) {
+      if (globalAnimPlaying && obj.userData.animPlaying !== false) { info.activeAction.paused = false; info.activeAction.play(); }
+      else info.activeAction.paused = true;
+    }
+  }
+  setStatus(globalAnimPlaying ? 'Animationen laufen.' : 'Animationen pausiert.');
+});
 
 el('pTexUpload').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -826,17 +961,30 @@ el('lMood').addEventListener('change', () => { lightState.mood = el('lMood').val
 // Actions
 el('s3dUndo').addEventListener('click', doUndo);
 el('s3dResetCam').addEventListener('click', () => { camera.position.set(6.5, 4.8, 8.2); orbit.target.set(0, 1, 0); orbit.update(); });
-el('s3dDuplicate').addEventListener('click', () => {
+el('s3dDuplicate').addEventListener('click', async () => {
   if (!selected) return;
   pushUndo();
   const u = selected.userData;
   let copy;
-  if (u.shape === 'glb') {
+  if (u.shape === 'glb' && u.modelId) {
+    const buf = await dbGetModel(u.modelId).catch(() => null);
+    if (buf) {
+      copy = await loadGlbBuffer(buf, `${u.name} Kopie`, {
+        ...u,
+        name: `${u.name} Kopie`,
+        pos: [selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4],
+        rot: [selected.rotation.x * RAD2DEG, selected.rotation.y * RAD2DEG, selected.rotation.z * RAD2DEG],
+        scale: [selected.scale.x, selected.scale.y, selected.scale.z],
+      });
+    }
+  }
+  if (!copy && u.shape === 'glb') {
     copy = selected.clone(true);
     copy.position.set(selected.position.x + 0.8, selected.position.y, selected.position.z + 0.4);
     copy.userData = { ...u, name: `${u.name} Kopie` };
     objectsGroup.add(copy);
-  } else {
+    updateAnimBase(copy);
+  } else if (!copy) {
     copy = addShape(u.shape, {
       ...u,
       name: `${u.name} Kopie`,
@@ -1035,6 +1183,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'g') setMode('translate');
   else if (k === 'r') setMode('rotate');
   else if (k === 's') setMode('scale');
+  else if (k === ' ') { e.preventDefault(); el('s3dPlayAll').click(); }
   else if (k === 'delete' || k === 'backspace') el('s3dDelete').click();
   else if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); doUndo(); }
   else if ((e.metaKey || e.ctrlKey) && k === 'd') { e.preventDefault(); el('s3dDuplicate').click(); }
@@ -1053,8 +1202,49 @@ if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).obse
 handleResize();
 loadStarterScene();
 
+const animClock = new THREE.Clock();
+
 function animate() {
   requestAnimationFrame(animate);
+  const dt = Math.min(0.05, animClock.getDelta());
+
+  if (globalAnimPlaying) {
+    for (const obj of objectsGroup.children) {
+      const u = obj.userData;
+      const speed = Math.max(0.1, Number(u.animSpeed ?? 1));
+      const playing = u.animPlaying !== false;
+      if (!playing) continue;
+
+      // 1) Embedded GLB AnimationMixer
+      const info = glbAnimMap.get(obj);
+      if (info?.mixer) {
+        info.mixer.update(dt * speed);
+      }
+
+      // 2) Simple procedural click animations (skipped while dragging with gizmo)
+      const mode = u.animMode || 'none';
+      if (mode !== 'none' && !(obj === selected && isGizmoDragging)) {
+        let base = animBaseMap.get(obj);
+        if (!base) { updateAnimBase(obj); base = animBaseMap.get(obj); }
+        base.phase += dt * speed;
+        const p = base.phase;
+        if (mode === 'spin') {
+          obj.position.copy(base.pos);
+          obj.rotation.set(base.rot.x, base.rot.y + p * 1.15, base.rot.z);
+        } else if (mode === 'float') {
+          obj.position.set(base.pos.x, base.pos.y + Math.sin(p * 2.1) * 0.28, base.pos.z);
+          obj.rotation.set(base.rot.x + Math.sin(p * 1.1) * 0.04, base.rot.y, base.rot.z + Math.cos(p * 0.9) * 0.04);
+        } else if (mode === 'bounce') {
+          obj.position.set(base.pos.x, base.pos.y + Math.abs(Math.sin(p * 3.2)) * 0.62, base.pos.z);
+          obj.rotation.copy(base.rot);
+        } else if (mode === 'sway') {
+          obj.position.copy(base.pos);
+          obj.rotation.set(base.rot.x, base.rot.y, base.rot.z + Math.sin(p * 2.6) * 0.32);
+        }
+      }
+    }
+  }
+
   orbit.update();
   renderer.render(scene, camera);
 }
