@@ -954,6 +954,53 @@
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
   gap: 6px;
 }
+.mk-search-input {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  width: 150px;
+}
+.mk-midi-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbf6ee;
+  padding: 6px 8px;
+  margin-top: 6px;
+}
+.mk-midi-group summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink);
+  padding: 2px 2px 4px;
+  user-select: none;
+}
+.mk-midi-group summary small {
+  color: var(--muted);
+  font-weight: 600;
+}
+.mk-midi-group[open] .mk-tpl-grid {
+  margin-top: 6px;
+}
+.mk-local-mid-bar {
+  margin: 6px 0;
+}
+.mk-local-mid-item {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.mk-local-mid-item .btn {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mk-voice-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

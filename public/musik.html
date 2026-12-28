@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Musik-Werkstatt – Kiki</title>
 <meta name="theme-color" content="#FFF8EE" />
-<link rel="stylesheet" href="/styles.css?v=115" />
-<link rel="stylesheet" href="/musik-studio.css?v=115" />
+<link rel="stylesheet" href="/styles.css?v=116" />
+<link rel="stylesheet" href="/musik-studio.css?v=116" />
 </head>
 <body class="kid musik-body">
 <main class="musik-shell">
@@ -14,7 +14,7 @@
     <div class="musik-head-left">
       <a class="back" href="/">← Chat</a>
       <h1>🎵 Musik-Werkstatt</h1>
-      <span class="ide-version-badge" id="musikVersion">v115</span>
+      <span class="ide-version-badge" id="musikVersion">v116</span>
       <span class="musik-song-title" id="mkSongTitle" title="Aktueller Song">Fröhliche Melodie</span>
     </div>
     <div class="musik-head-actions">
@@ -206,22 +206,55 @@
       <ul class="mk-saved-list" id="mkSavedList"></ul>
       <h3>Starter-Vorlagen</h3>
       <div class="mk-tpl-grid" id="mkOpenTplGrid"></div>
-      <h3>Eingebaute MIDI-Stücke laden</h3>
-      <div class="mk-tpl-grid">
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/mozart_alla_turca.mid">🎹 Mozart – Alla Turca</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/chopin_etude_10_3.mid">🎹 Chopin – Etüde Op. 10/3</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/schubert_forelle.mid">🎹 Schubert – Die Forelle</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/the_entertainer.mid">🎹 Scott Joplin – The Entertainer</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/jingle_bells.mid">🔔 Jingle Bells</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/amazing_grace.mid">🎼 Amazing Grace (5 Spuren)</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/emperor_waltz.mid">🎹 Strauss – Kaiserwalzer (kurz)</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/kaiserwalzer.mid">🎻 Strauss – Kaiserwalzer (Orchester)</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/bella_ciao.mid">🎶 Bella Ciao</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/oh_happy_day.mid">🎤 Oh Happy Day</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/schubert_forelle_ensemble.mid">🎻 Schubert – Forelle (Ensemble)</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/ruhige_klaviermusik.mid">🎹 Ruhige Klaviermusik</button>
-        <button type="button" class="btn small ghost" data-builtin-mid="/music/bekannte_melodien_klavier_5min.mid">🎼 Bekannte Melodien (5 min)</button>
+      <div class="mk-panel-head" style="margin-top:12px">
+        <h3 style="margin:0">Eingebaute &amp; lokale MIDI-Stücke</h3>
+        <input type="search" id="mkMidiSearch" class="mk-search-input" placeholder="🔍 Suchen…" aria-label="MIDI suchen" />
       </div>
+
+      <details class="mk-midi-group" open>
+        <summary>🎹 Klassik &amp; Klavier <small>(5)</small></summary>
+        <div class="mk-tpl-grid">
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/mozart_alla_turca.mid">🎹 Mozart – Alla Turca</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/chopin_etude_10_3.mid">🎹 Chopin – Etüde Op. 10/3</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/schubert_forelle.mid">🎹 Schubert – Die Forelle</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/the_entertainer.mid">🎹 Scott Joplin – The Entertainer</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/emperor_waltz.mid">🎹 Strauss – Kaiserwalzer (kurz)</button>
+        </div>
+      </details>
+
+      <details class="mk-midi-group" open>
+        <summary>🎻 Orchester &amp; Mehrspurig <small>(3)</small></summary>
+        <div class="mk-tpl-grid">
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/kaiserwalzer.mid">🎻 Strauss – Kaiserwalzer (Orchester)</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/schubert_forelle_ensemble.mid">🎻 Schubert – Forelle (Ensemble)</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/amazing_grace.mid">🎼 Amazing Grace (7 Spuren)</button>
+        </div>
+      </details>
+
+      <details class="mk-midi-group" open>
+        <summary>🎶 Traditionell &amp; Weihnachten <small>(3)</small></summary>
+        <div class="mk-tpl-grid">
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/bella_ciao.mid">🎶 Bella Ciao</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/oh_happy_day.mid">🎤 Oh Happy Day</button>
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/jingle_bells.mid">🔔 Jingle Bells</button>
+        </div>
+      </details>
+
+      <details class="mk-midi-group">
+        <summary>🌙 Ruhig &amp; Entspannung <small>(1)</small></summary>
+        <div class="mk-tpl-grid">
+          <button type="button" class="btn small ghost" data-builtin-mid="/music/ruhige_klaviermusik.mid">🎹 Ruhige Klaviermusik</button>
+        </div>
+      </details>
+
+      <details class="mk-midi-group" id="mkLocalMidiGroup" open>
+        <summary>📁 Meine eigenen MIDIs (nur auf diesem Gerät) <small id="mkLocalMidiCount">(0)</small></summary>
+        <div class="mk-local-mid-bar">
+          <label class="btn small" for="mkImportManyMid" style="cursor:pointer">＋ Mehrere .mid aus iCloud/Ordner hinzufügen</label>
+          <input type="file" id="mkImportManyMid" accept=".mid,.midi,audio/midi,audio/x-midi" multiple hidden />
+        </div>
+        <div class="mk-tpl-grid" id="mkLocalMidiGrid"></div>
+      </details>
       <div class="ide-modal-actions">
         <label class="btn small ghost" for="mkImportJson" style="cursor:pointer">📥 .json laden</label>
         <input type="file" id="mkImportJson" accept=".json,.kikimusic.json" hidden />
@@ -301,6 +334,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/musik-studio.js?v=115"></script>
+<script type="module" src="/musik-studio.js?v=116"></script>
 </body>
 </html>

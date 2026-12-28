@@ -1,24 +1,27 @@
 /* Kiki Musik-Werkstatt (/musik) */
 import {
   createAudioEngine,
+  deleteMidiFile,
   encodeMidi,
+  listMidiFiles,
+  loadMidiFile,
   notesToMml,
   parseMidi,
   programToVoice,
   saveMidiFile,
   VOICE_MAP,
-} from '/code-audio.js?v=115';
+} from '/code-audio.js?v=116';
 import {
   defaultClefForTrack,
   printSheetMusic,
   renderNotationView,
-} from '/musik-notation.js?v=115';
+} from '/musik-notation.js?v=116';
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=115';
+} from '/musik-falling.js?v=116';
 
-const APP_VERSION = 'v115';
+const APP_VERSION = 'v116';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -1890,10 +1893,73 @@ function renderTemplateButtons(container, modalId) {
   }
 }
 
+async function renderLocalMidiLibrary(filterText = '') {
+  const grid = $('mkLocalMidiGrid');
+  const countEl = $('mkLocalMidiCount');
+  if (!grid) return;
+  const q = String(filterText || '').trim().toLowerCase();
+  const names = await listMidiFiles();
+  if (countEl) countEl.textContent = `(${names.length})`;
+  grid.innerHTML = '';
+  const visible = q ? names.filter((n) => n.toLowerCase().includes(q)) : names;
+  if (!visible.length) {
+    grid.innerHTML = `<span class="muted" style="font-size:.78rem;grid-column:1/-1">${names.length ? 'Kein Treffer.' : 'Noch keine eigenen MIDIs gespeichert – klicke oben auf „＋ Mehrere .mid…“, um Lieder privat aus iCloud zu laden.'}</span>`;
+    return;
+  }
+  for (const name of visible) {
+    const row = document.createElement('div');
+    row.className = 'mk-local-mid-item';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small ghost';
+    b.textContent = `🎵 ${name.replace(/\.midi?$/i, '')}`;
+    b.title = `${name} öffnen`;
+    b.addEventListener('click', async () => {
+      const bytes = await loadMidiFile(name);
+      if (!bytes) { setStatus(`Konnte „${name}“ nicht lesen.`, true); return; }
+      try {
+        importMidiBytes(bytes, name);
+        closeModal('mkOpenModal');
+      } catch (err) {
+        setStatus('MIDI-Import fehlgeschlagen: ' + err.message, true);
+      }
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mk-icon-btn danger';
+    del.textContent = '×';
+    del.title = `${name} löschen`;
+    del.addEventListener('click', async () => {
+      await deleteMidiFile(name);
+      renderLocalMidiLibrary($('mkMidiSearch')?.value || '');
+    });
+    row.append(b, del);
+    grid.append(row);
+  }
+}
+
+function filterLibraryGroups(query) {
+  const q = String(query || '').trim().toLowerCase();
+  document.querySelectorAll('#mkOpenModal .mk-midi-group').forEach((grp) => {
+    if (grp.id === 'mkLocalMidiGroup') return;
+    let shown = 0;
+    grp.querySelectorAll('[data-builtin-mid]').forEach((btn) => {
+      const hit = !q || btn.textContent.toLowerCase().includes(q) || (btn.dataset.builtinMid || '').toLowerCase().includes(q);
+      btn.hidden = !hit;
+      if (hit) shown++;
+    });
+    grp.hidden = q.length > 0 && shown === 0;
+    if (q.length > 0 && shown > 0) grp.open = true;
+  });
+  renderLocalMidiLibrary(q);
+}
+
 async function openLibraryModal() {
   const listEl = $('mkSavedList');
   listEl.innerHTML = '<li class="muted" style="font-size:.82rem">Lade…</li>';
   renderTemplateButtons($('mkOpenTplGrid'), 'mkOpenModal');
+  if ($('mkMidiSearch')) $('mkMidiSearch').value = '';
+  filterLibraryGroups('');
   openModal('mkOpenModal');
   const projects = await listProjectsDb();
   listEl.innerHTML = '';
@@ -2369,6 +2435,24 @@ $('mkImportMid').addEventListener('change', async (e) => {
   } catch (err) {
     setStatus('MIDI-Import fehlgeschlagen: ' + err.message, true);
   }
+});
+
+$('mkMidiSearch')?.addEventListener('input', (e) => filterLibraryGroups(e.target.value));
+$('mkImportManyMid')?.addEventListener('change', async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = '';
+  if (!files.length) return;
+  let saved = 0;
+  let failed = 0;
+  for (const f of files) {
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      await saveMidiFile(f.name, buf);
+      saved++;
+    } catch { failed++; }
+  }
+  await renderLocalMidiLibrary($('mkMidiSearch')?.value || '');
+  setStatus(`✓ ${saved} MIDI(s) lokal gespeichert${failed ? ` (${failed} übersprungen)` : ''}.`);
 });
 
 document.querySelectorAll('[data-builtin-mid]').forEach((btn) => {
