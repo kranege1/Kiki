@@ -19,10 +19,10 @@ import {
 import {
   LIVE_OCTAVE_COUNT,
   renderFallingNotesCanvas,
-} from '/musik-falling.js?v=117';
-import { createWebMidiInput } from '/musik-midi.js?v=117';
+} from '/musik-falling.js?v=118';
+import { createWebMidiInput } from '/musik-midi.js?v=118';
 
-const APP_VERSION = 'v117';
+const APP_VERSION = 'v118';
 const versionEl = document.getElementById('musikVersion');
 if (versionEl) versionEl.textContent = APP_VERSION;
 
@@ -448,6 +448,7 @@ const activeTrackBadge = $('mkActiveTrackBadge');
 const editorHintEl = $('mkEditorHint');
 const pianoEl = $('mkPiano');
 const octLabelEl = $('mkOctLabel');
+const octCountEl = $('mkOctCount');
 const sfxGridEl = $('mkSfxGrid');
 const keysWrapEl = $('mkKeysWrap');
 
@@ -472,7 +473,30 @@ let arrangerCollapsed = false;
 let sidebarHidden = false;
 let isPlaying = false;
 let isRecording = false;
-let liveOctave = 3; // 3 full octaves: O3..O5 (C3..B5)
+const OCT_PREFS_KEY = 'kiki_musik_octaves_v1';
+function loadOctavePrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OCT_PREFS_KEY) || 'null');
+    if (raw && Number.isFinite(raw.count)) {
+      const count = Math.max(2, Math.min(8, Math.round(raw.count)));
+      const maxBase = Math.max(1, 9 - count);
+      const base = Math.max(1, Math.min(maxBase, Number.isFinite(raw.base) ? Math.round(raw.base) : 3));
+      return { count, base };
+    }
+  } catch {}
+  return { count: LIVE_OCTAVE_COUNT, base: 3 };
+}
+function saveOctavePrefs() {
+  try {
+    localStorage.setItem(OCT_PREFS_KEY, JSON.stringify({ count: liveOctaveCount, base: liveOctave }));
+  } catch {}
+}
+const initOct = loadOctavePrefs();
+let liveOctaveCount = initOct.count; // configurable 2..8 full octaves
+let liveOctave = initOct.base;       // base octave O1..O(9 - count)
+function getKbdOctave() {
+  return liveOctave + Math.floor((liveOctaveCount - 1) / 2);
+}
 let pianoKeyEls = new Map(); // midi -> button element (fast per-frame highlights)
 let activePlayNoteEls = new Set();
 let cachedTimelineNotes = [];
@@ -1124,19 +1148,32 @@ function renderGrid() {
 }
 
 function renderPiano() {
-  const endOct = liveOctave + LIVE_OCTAVE_COUNT - 1;
+  const maxBase = Math.max(1, 9 - liveOctaveCount);
+  liveOctave = Math.max(1, Math.min(maxBase, liveOctave));
+  const endOct = liveOctave + liveOctaveCount - 1;
   octLabelEl.textContent = `O${liveOctave}–O${endOct}`;
+  if (octCountEl) octCountEl.value = String(liveOctaveCount);
+  const tabKeysEl = $('mkTabKeys');
+  if (tabKeysEl) tabKeysEl.textContent = `🎹 Live-Klaviatur (${liveOctaveCount} Okt.)`;
+  pianoEl.setAttribute('aria-label', `${liveOctaveCount}-Oktaven-Bildschirmklavier`);
+  const octDownBtn = $('mkOctDown');
+  const octUpBtn = $('mkOctUp');
+  if (octDownBtn) octDownBtn.disabled = liveOctave <= 1;
+  if (octUpBtn) octUpBtn.disabled = liveOctave >= maxBase;
+
   pianoEl.innerHTML = '';
   pianoKeyEls = new Map();
   activePlayNoteEls.clear();
 
-  const totalWhite = LIVE_OCTAVE_COUNT * 7; // 21 white keys
+  const totalWhite = liveOctaveCount * 7;
+  pianoEl.style.setProperty('--mk-white-keys', String(totalWhite));
+  pianoEl.classList.toggle('is-dense', liveOctaveCount >= 6);
   const whiteOffsets = [0, 2, 4, 5, 7, 9, 11];
   const blackOffsets = [1, 3, 6, 8, 10];
-  const kbdOct = liveOctave + 1; // PC keys A..K sit right in the middle octave!
+  const kbdOct = getKbdOctave(); // PC keys A..K sit right in the middle octave!
   let whiteIdx = 0;
 
-  for (let oct = liveOctave; oct < liveOctave + LIVE_OCTAVE_COUNT; oct++) {
+  for (let oct = liveOctave; oct < liveOctave + liveOctaveCount; oct++) {
     for (const off of whiteOffsets) {
       const midi = (oct + 1) * 12 + off;
       const sc = isInScale(midi);
@@ -1612,6 +1649,7 @@ function drawFallingFrame(nowSec) {
     totalSec: cachedTimelineTotalSec,
     loop: loopEnabled,
     baseOctave: liveOctave,
+    octaveCount: liveOctaveCount,
     lookAheadSec: 2.8,
     bpm: playMode === 'original' && rawMidi ? rawMidi.bpm : song.bpm,
   });
@@ -2525,12 +2563,24 @@ $('mkTabSfx').addEventListener('click', () => {
 $('mkOctDown').addEventListener('click', () => {
   releaseAllLiveKeys();
   liveOctave = Math.max(1, liveOctave - 1);
+  saveOctavePrefs();
   renderPiano();
   drawFallingFrame(getCurrentVisualTimeSec());
 });
 $('mkOctUp').addEventListener('click', () => {
   releaseAllLiveKeys();
-  liveOctave = Math.min(5, liveOctave + 1);
+  const maxBase = Math.max(1, 9 - liveOctaveCount);
+  liveOctave = Math.min(maxBase, liveOctave + 1);
+  saveOctavePrefs();
+  renderPiano();
+  drawFallingFrame(getCurrentVisualTimeSec());
+});
+octCountEl?.addEventListener('change', () => {
+  releaseAllLiveKeys();
+  liveOctaveCount = Math.max(2, Math.min(8, Number(octCountEl.value) || LIVE_OCTAVE_COUNT));
+  const maxBase = Math.max(1, 9 - liveOctaveCount);
+  liveOctave = Math.max(1, Math.min(maxBase, liveOctave));
+  saveOctavePrefs();
   renderPiano();
   drawFallingFrame(getCurrentVisualTimeSec());
 });
@@ -2707,8 +2757,8 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const hit = KEYBOARD_MAP.find((k) => k.key === e.key.toLowerCase());
   if (hit) {
-    // PC keys A..K play the middle octave (liveOctave + 1) of the 3-octave keyboard
-    const midi = (liveOctave + 2) * 12 + hit.off;
+    // PC keys A..K play the middle octave of the visible keyboard
+    const midi = (getKbdOctave() + 1) * 12 + hit.off;
     const keyEl = pianoKeyEls.get(midi) || pianoEl.querySelector(`[data-midi="${midi}"]`);
     pressLiveKey(`kbd:${hit.key}`, midi, keyEl);
   }

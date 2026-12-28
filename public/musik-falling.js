@@ -12,15 +12,17 @@ export const TOTAL_WHITE_KEYS = LIVE_OCTAVE_COUNT * WHITE_KEYS_PER_OCTAVE; // 21
  * Computes exact horizontal lane geometry { x, w, isBlack } inside [0..width]
  * matching the CSS 3-octave Live-Klaviatur pixel-for-pixel.
  */
-export function getKeyGeometry(midi, baseOctave, width) {
+export function getKeyGeometry(midi, baseOctave, width, octaveCount = LIVE_OCTAVE_COUNT) {
+  const safeCount = Math.max(2, Math.min(8, Math.round(octaveCount || LIVE_OCTAVE_COUNT)));
+  const totalWhite = safeCount * WHITE_KEYS_PER_OCTAVE;
   const startMidi = (baseOctave + 1) * 12;
   const rel = midi - startMidi;
-  const totalSemis = LIVE_OCTAVE_COUNT * 12;
+  const totalSemis = safeCount * 12;
   if (rel < 0 || rel >= totalSemis) return null;
 
   const oct = Math.floor(rel / 12);
   const pc = rel % 12;
-  const whiteW = width / TOTAL_WHITE_KEYS;
+  const whiteW = width / totalWhite;
 
   if (!IS_BLACK[pc]) {
     const wi = oct * 7 + WHITE_OFFSETS.indexOf(pc);
@@ -57,10 +59,13 @@ export function renderFallingNotesCanvas(canvas, {
   totalSec = 0,
   loop = false,
   baseOctave = 3,
+  octaveCount = LIVE_OCTAVE_COUNT,
   lookAheadSec = 2.8,
   bpm = 120,
 }) {
   if (!canvas) return;
+  const safeOctCount = Math.max(2, Math.min(8, Math.round(octaveCount || LIVE_OCTAVE_COUNT)));
+  const totalWhite = safeOctCount * WHITE_KEYS_PER_OCTAVE;
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(240, Math.floor(rect.width));
   const cssH = Math.max(120, Math.floor(rect.height));
@@ -81,11 +86,11 @@ export function renderFallingNotesCanvas(canvas, {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, cssW, cssH);
 
-  const whiteW = cssW / TOTAL_WHITE_KEYS;
+  const whiteW = cssW / totalWhite;
   const startMidi = (baseOctave + 1) * 12;
 
   // Vertical key lane columns (subtle octave lines + dark black-key tracks)
-  for (let wi = 0; wi < TOTAL_WHITE_KEYS; wi++) {
+  for (let wi = 0; wi < totalWhite; wi++) {
     const x = wi * whiteW;
     const isOct = wi % 7 === 0;
     ctx.strokeStyle = isOct ? 'rgba(255,244,230,0.16)' : 'rgba(255,244,230,0.05)';
@@ -104,9 +109,9 @@ export function renderFallingNotesCanvas(canvas, {
   }
 
   // Slight darker lanes behind black keys
-  for (let m = startMidi; m < startMidi + LIVE_OCTAVE_COUNT * 12; m++) {
+  for (let m = startMidi; m < startMidi + safeOctCount * 12; m++) {
     if (!IS_BLACK[m % 12]) continue;
-    const g = getKeyGeometry(m, baseOctave, cssW);
+    const g = getKeyGeometry(m, baseOctave, cssW, safeOctCount);
     if (!g) continue;
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(g.x, 0, g.w, cssH);
@@ -141,7 +146,7 @@ export function renderFallingNotesCanvas(canvas, {
       const t1 = t0 + Math.max(0.05, n.durSec);
       if (t1 < nowSec - 0.02 || t0 > nowSec + lookAheadSec + 0.05) continue;
 
-      const geo = getKeyGeometry(n.midi, baseOctave, cssW);
+      const geo = getKeyGeometry(n.midi, baseOctave, cssW, safeOctCount);
       if (!geo) continue;
 
       const yBottom = cssH - 4 - (t0 - nowSec) * pxPerSec;
