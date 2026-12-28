@@ -1141,6 +1141,37 @@ imgModal?.addEventListener('click', (e) => {
   }
 });
 
+function loadImageFromDataUrl(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Bild-Decode fehlgeschlagen.'));
+    img.src = dataUrl;
+  });
+}
+
+function cropUvTexture(img, uv, outSize = 256) {
+  if (!img || !Array.isArray(uv) || uv.length !== 4) return null;
+  let [x1, y1, x2, y2] = uv;
+  const w = Math.max(0.02, x2 - x1);
+  const h = Math.max(0.02, y2 - y1);
+  // Subtle 8% inward inset avoids pulling background edge pixels onto the 3D surface
+  const padX = w * 0.08;
+  const padY = h * 0.08;
+  const sx = Math.max(0, (x1 + padX) * img.width);
+  const sy = Math.max(0, (y1 + padY) * img.height);
+  const sw = Math.max(4, Math.min(img.width - sx, (w - padX * 2) * img.width));
+  const sh = Math.max(4, Math.min(img.height - sy, (h - padY * 2) * img.height));
+  const c = document.createElement('canvas');
+  c.width = outSize;
+  c.height = outSize;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, outSize, outSize);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
 el('s3dImgStart')?.addEventListener('click', async () => {
   const file = pendingImageFile;
   if (!file) return;
@@ -1151,6 +1182,7 @@ el('s3dImgStart')?.addEventListener('click', async () => {
   try { childId = localStorage.getItem('ks_child_id'); } catch {}
   const detail = imgDetailSel?.value || 'medium';
   const hint = imgHintInput?.value?.trim() || '';
+  const copyTex = el('s3dImgCopyTex')?.checked !== false;
   const detailLabel = { low: 'Einfach', medium: 'Mittel', high: 'Hoch', ultra: 'Ultra' }[detail] || 'Mittel';
 
   setStatus(`✨ Kiki baut dein 3D-Modell (Detailgrad: ${detailLabel})…`);
@@ -1166,6 +1198,8 @@ el('s3dImgStart')?.addEventListener('click', async () => {
       throw new Error(data.error || 'Kein 3D-Modell erhalten.');
     }
 
+    const sourceImg = copyTex ? await loadImageFromDataUrl(dataUrl).catch(() => null) : null;
+
     pushUndo();
     const shouldReplace = objectsGroup.children.length === 0 || confirm(`Aktuelle Szene durch „${data.title}“ ersetzen? (Abbrechen = daneben hinzufügen)`);
     let offsetX = 0;
@@ -1176,9 +1210,28 @@ el('s3dImgStart')?.addEventListener('click', async () => {
     }
 
     const created = [];
-    for (const o of data.objects) {
+    let mappedCount = 0;
+    for (let i = 0; i < data.objects.length; i++) {
+      const o = data.objects[i];
+      let customTexId = null;
+      let customTexData = null;
+      let useColor = o.color || '#d99b66';
+      if (copyTex && sourceImg && Array.isArray(o.uv) && o.uv.length === 4) {
+        const cropUrl = cropUvTexture(sourceImg, o.uv, 256);
+        if (cropUrl) {
+          customTexId = `tex_uv_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+          customTexData = cropUrl;
+          // Use white base tint so the copied photo texture renders in its true colors
+          useColor = '#ffffff';
+          dbPutTexture(customTexId, cropUrl).catch(() => {});
+          mappedCount += 1;
+        }
+      }
       const m = addShape(o.shape || 'box', {
         ...o,
+        color: useColor,
+        customTexId,
+        customTexData,
         pos: [(o.pos?.[0] || 0) + offsetX, o.pos?.[1] || 0.7, o.pos?.[2] || 0],
       });
       created.push(m);
@@ -1198,7 +1251,11 @@ el('s3dImgStart')?.addEventListener('click', async () => {
     }
     if (shouldReplace) currentSceneName = data.title || '';
     refreshObjectList();
-    setStatus(`✨ „${data.title}“ (${detailLabel}) aus ${created.length} 3D-Teilen gebaut!`);
+    setStatus(
+      mappedCount
+        ? `✨ „${data.title}“ (${detailLabel}) · ${created.length} Teile (${mappedCount}× Bild-Textur kopiert)!`
+        : `✨ „${data.title}“ (${detailLabel}) aus ${created.length} 3D-Teilen gebaut!`
+    );
   } catch (err) {
     setStatus(`Bild→3D fehlgeschlagen: ${err?.message || err}`);
   }
