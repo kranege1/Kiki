@@ -21,7 +21,7 @@ import {
   getPropsForKind,
 } from '/code-intellisense.js';
 
-const APP_VERSION = 'v136';
+const APP_VERSION = 'v139';
 const ideVersionEl = document.getElementById('ideVersion');
 if (ideVersionEl) ideVersionEl.textContent = APP_VERSION;
 
@@ -3253,7 +3253,7 @@ const openPlayerAppBtn = document.getElementById('openPlayerApp');
 if (openPlayerAppBtn) {
   openPlayerAppBtn.addEventListener('click', () => {
     const code = editor.value || '';
-    const title = (document.getElementById('progTitle')?.value || 'Meine Kiki App').trim();
+    const title = (document.getElementById('saveName')?.value || 'Meine Kiki App').trim();
     try {
       localStorage.setItem('kiki-player-launch-code', code);
       localStorage.setItem('kiki-player-launch-title', title);
@@ -3266,7 +3266,7 @@ const exportStandaloneAppBtn = document.getElementById('exportStandaloneApp');
 if (exportStandaloneAppBtn) {
   exportStandaloneAppBtn.addEventListener('click', async () => {
     const code = editor.value || '';
-    const title = (document.getElementById('progTitle')?.value || 'Kiki App').trim();
+    const title = (document.getElementById('saveName')?.value || 'Kiki App').trim();
     try {
       setStatus('📦 Erstelle Standalone-HTML...');
       await exportStandaloneHtml(code, title);
